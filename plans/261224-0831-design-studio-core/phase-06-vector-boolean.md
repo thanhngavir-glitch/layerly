@@ -14,12 +14,12 @@ Vector network khác path SVG: một điểm nối được nhiều cạnh, vùn
 ## Requirements
 
 - [ ] Mô hình vector network: vertex, segment (bezier bậc ba với tangent hai đầu), region (danh sách vòng + fill rule, fill riêng từng region). Lưu nguyên khối trong property `vectorNetwork`.
-- [ ] Pen P: thêm điểm, kéo tạo tangent, nối vào điểm có sẵn để tạo nhánh, khép vòng. Pencil ⇧P: vẽ tay rồi làm mượt thành bezier.
+- [x] Pen P: thêm điểm, kéo tạo tangent, nối vào điểm có sẵn để tạo nhánh, khép vòng. Pencil ⇧P: vẽ tay rồi làm mượt thành bezier.
 - [ ] Vector edit mode (Enter/double-click): chọn điểm/cạnh/vùng, kéo, đổi kiểu góc (thẳng, đối xứng, tự do), paint bucket tô/bỏ tô region, bend tool.
 - [ ] Menu Vector: join, smooth join, delete and heal, split, simplify, offset.
 - [ ] Boolean union/subtract/intersect/exclude tạo node `BOOLEAN_OPERATION` sống (sửa con thì kết quả cập nhật). Flatten, outline stroke.
 - [ ] Toolbelt Draw: pencil, brush (bộ brush dựng sẵn dạng kéo giãn và rải mẫu), variable-width stroke (profile độ rộng theo chiều dài path).
-- [ ] Chuyển rect/ellipse/polygon/star sang vector khi vào edit mode.
+- [x] Chuyển rect/ellipse/polygon/star sang vector khi vào edit mode.
 
 ## Files / modules sở hữu
 

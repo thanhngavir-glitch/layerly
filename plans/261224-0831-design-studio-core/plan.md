@@ -3,7 +3,7 @@ title: "design-studio: lõi Design editor + multiplayer"
 description: "Web app thiết kế realtime cho team nội bộ, tính năng tương đương Figma Design, TS/React + Loro + CanvasKit + Taffy, Docker Compose trên server công ty."
 status: pending
 priority: P1
-effort: 167pw
+effort: 168pw
 branch: main
 tags: [design-editor, multiplayer, crdt, canvaskit, self-host, psd]
 created: 2026-12-24
@@ -25,7 +25,9 @@ Web app thiết kế cho team dùng nội bộ: vẽ, sửa cùng nhau realtime,
 | Phạm vi | Chỉ Figma Design. Không Dev Mode, FigJam, Slides, Sites, Buzz, Make, Motion, AI, `.fig`, billing/SSO |
 | Stack | TypeScript/React, Rust/WASM cho layout. Loro (CRDT) + server tự viết, CanvasKit sau interface Renderer, Taffy, path ops của Skia, Postgres + volume file |
 | Plugin API | Để sau, ngoài plan này. Seam rẻ: thư mục `features/*` và `DocumentStore.transact` |
-| Đăng nhập | Email công ty + mật khẩu mail, kiểm bằng SMTP AUTH (587, STARTTLS), không lưu mật khẩu, giới hạn đăng nhập sai, fingerprint chứng chỉ mail trong `.env` |
+| Đăng nhập | Tự đăng ký tài khoản của app (đổi 2026-12-24 14:49): Sign up bằng tên, email bất kỳ, mật khẩu tối thiểu 8 ký tự, vào luôn. Người đăng ký đầu tiên là admin. Trang Admin khóa/mở, đặt lại mật khẩu (link 24 giờ), cấp/thu admin. `ALLOW_SIGNUP` (mặc định `true`) để tắt đăng ký. Mật khẩu băm bằng scrypt. App không gửi mail. Chi tiết ở `architecture.md` mục 7, làm ở P03 |
+| Đăng nhập (đã thay thế lúc 14:49) | ~~Tài khoản riêng của app (2026-12-24 14:28): admin tạo người dùng và gửi link mời dùng một lần qua chat, người dùng tự đặt mật khẩu, admin reset và khóa/mở trên trang Admin~~. Chưa triển khai. Được thay bằng tự đăng ký |
+| Đăng nhập (đã thay thế) | ~~Email công ty + mật khẩu mail, kiểm bằng SMTP AUTH (587, STARTTLS), không lưu mật khẩu, giới hạn đăng nhập sai, fingerprint chứng chỉ mail trong `.env`~~. Đã làm ở P02, được thay bằng tài khoản app lúc 2026-12-24 14:28 |
 | PSD | Kho PSD tối thiểu làm trước, rồi trang viewer chỉ đọc để export. Thiết kế vẫn làm bằng Photoshop. Không tạo file thiết kế CRDT từ PSD. Tag, tìm theo layer, lịch sử, kéo vào file thiết kế, xuất ngược PSD: để sau |
 | Triển khai | Docker Compose (app + Postgres + volume) trên server công ty, HTTPS do app tự phục vụ, `backup.sh` |
 | Giao diện | Người dùng đã duyệt ngày 2026-12-24. Chuẩn giao diện cho mọi phase có UI là `docs/design-guidelines.md`, tokens trong `design/prototype/assets/css/tokens.css` và prototype `design/prototype/` (bố cục, phím tắt, trạng thái panel, màu kiểu Figma, không neon) |
@@ -85,7 +87,7 @@ Kết thúc:                    tất cả -> P15
 
 Quy tắc sở hữu file: mỗi phase ghi rõ thư mục nó sở hữu. Tính năng mới đặt trong `apps/web/src/features/<tên>` và `apps/server/src/modules/<tên>`, nên phase song song không sửa cùng file. Migration DB sinh theo thứ tự merge; phase merge sau rebase rồi sinh lại (`architecture.md` mục 2).
 
-Ước lượng 167 người-tuần (155 cũ, trừ audio và mirror, cộng 7 cho P16 và 5 cho P17), tức khoảng 8–10 tháng với 4–5 kỹ sư nếu chạy song song hai nhánh. Mốc 1 khoảng 24 người-tuần, Mốc 2 (PSD) thêm 12. Con số này nằm ở mức lạc quan: báo cáo brainstorm ước 4–6 kỹ sư trong 12–18 tháng cho khoảng 70% Figma Design theo hướng tự viết, và hướng C rút ngắn 30–40%. Các phase dễ vượt nhất là P06, P07, P10, P14. Nên đánh giá lại ước lượng sau Mốc 1.
+Ước lượng 168 người-tuần (155 cũ, trừ audio và mirror, cộng 7 cho P16 và 5 cho P17, cộng 1 cho tài khoản app tự đăng ký ở P03). Phần 1 gồm đăng ký, đăng nhập và link đặt lại khoảng 0,4, trang Admin và menu tài khoản khoảng 0,3, CLI, test và gỡ mã SMTP/`DEV_LOGIN` khoảng 0,3. Mô hình link mời (14:28) từng ước 1,5; tự đăng ký bỏ được luồng mời nên giảm 0,5. Bỏ SMTP không làm giảm ước lượng, vì P02 đã xong và công sức đó đã bỏ ra. Tổng này tương đương khoảng 8–10 tháng với 4–5 kỹ sư nếu chạy song song hai nhánh. Mốc 1 khoảng 25 người-tuần, Mốc 2 (PSD) thêm 12. Con số này nằm ở mức lạc quan: báo cáo brainstorm ước 4–6 kỹ sư trong 12–18 tháng cho khoảng 70% Figma Design theo hướng tự viết, và hướng C rút ngắn 30–40%. Các phase dễ vượt nhất là P06, P07, P10, P14. Nên đánh giá lại ước lượng sau Mốc 1.
 
 ## Acceptance criteria
 
@@ -110,7 +112,7 @@ AC1–AC5 lấy nguyên từ acceptance criteria ở mục 10 của báo cáo br
 | Unit | Vitest | Schema, command, geometry, vector network, constraints, layout, resolve component/variable, biểu thức prototype, `roleFor` |
 | Hội tụ (fuzz) | fast-check | Nhiều bản `DocumentStore` trao đổi update ngẫu nhiên phải cho cùng kết quả; boolean trên hình ngẫu nhiên |
 | Golden image | CanvasKit + pixelmatch | Paint, stroke, effect, text, vector, export |
-| Tích hợp server | Vitest + Postgres thật + SMTP giả | Đăng nhập (gồm các ca TLS và test mật khẩu không lộ), sync, ghi bền, quyền |
+| Tích hợp server | Vitest + Postgres thật | Tài khoản app (đăng ký, admin đầu tiên, `ALLOW_SIGNUP`, đổi mật khẩu, link đặt lại, khóa, cấp/thu admin, rate limit, test mật khẩu không lộ), sync, ghi bền, quyền |
 | PSD | Vitest + 8 file đại diện từ thư mục file PSD thật của team (đường dẫn do phiên điều phối giữ, không đưa vào repo) + 10–20 ảnh xuất chuẩn do artist cung cấp | Độ khớp ghép, ảnh xuất từng layer, file độc/hỏng, RAM tiến trình con |
 | E2E | Playwright (Chromium, Firefox, WebKit) | Luồng người dùng của từng phase, nhiều context cho cộng tác |
 | Hiệu năng | Trang benchmark + script đo | 10.000 node, độ trễ sync, layout, resolve instance |
@@ -129,6 +131,25 @@ AC1–AC5 lấy nguyên từ acceptance criteria ở mục 10 của báo cáo br
 4. HTTPS cho app: ưu tiên chứng chỉ IT cấp. Nếu không có thì dùng chứng chỉ tự ký và cài CA lên máy của team.
 5. Font mặc định: Inter, Be Vietnam Pro, Noto Sans, Noto Color Emoji. Font khác admin thêm qua thư mục `fonts`.
 6. Màn hình nghiệm thu AC1: một file UI game hiện có của team.
-7. Ngưỡng đăng nhập sai giữ 5 lần mỗi 15 phút. Việc cần làm trước go-live: hỏi IT ngưỡng khóa của mail server.
+7. Ngưỡng đăng nhập sai giữ 5 lần mỗi 15 phút. ~~Việc cần làm trước go-live: hỏi IT ngưỡng khóa của mail server.~~ Việc này không còn cần, vì app không còn kiểm mật khẩu mail (xem điểm 10).
 8. PSD: làm kho PSD tối thiểu (P16) rồi trang mở PSD chỉ để xem và export (P17), ngay sau Mốc 1. Phần kho đầy đủ (tag, tìm theo tên layer, lịch sử phiên bản, kéo PSD vào file thiết kế) và xuất ngược ra PSD để sau.
 9. PSD, người dùng xác nhận ngày 2026-12-24: thư mục `derived/` (PNG, preview, thumbnail sinh ra từ PSD) không nằm trong backup và được tạo lại bằng lệnh CLI sau khi restore; chỉ file gốc trong `blobs/` được backup. Mỗi file upload giới hạn 1 GB (cấu hình được trong `.env`).
+10. (Đã thay bằng điểm 11 lúc 14:49; giữ để lưu lịch sử.) Đổi quyết định đăng nhập (2026-12-24 14:28): bỏ kiểm mật khẩu mail qua SMTP AUTH, chuyển sang tài khoản riêng của app. Lý do: đơn giản hơn, không phụ thuộc mail server, chứng chỉ mail hay IT.
+    - Mô hình: admin tạo người dùng, gửi link mời dùng một lần (7 ngày) qua chat, người dùng tự đặt mật khẩu (tối thiểu 8 ký tự), băm bằng scrypt. Admin reset và khóa/mở trên trang Admin. Đầu tiên chạy `pnpm admin:create <email>`. `ALLOWED_EMAIL_DOMAINS` thành tùy chọn.
+    - Thay thế: quyết định đăng nhập bằng mail công ty, pin fingerprint chứng chỉ mail, và việc hỏi IT ngưỡng khóa hộp thư ở điểm 7.
+    - Bỏ: module SMTP probe, biến `MAIL_*`, phần chứng chỉ mail trong tài liệu triển khai, chế độ `DEV_LOGIN`. Demo dùng `pnpm demo` (chỉ trong development).
+    - Làm ở P03. P02 giữ nguyên checklist đã đánh, có ghi chú trỏ sang P03.
+11. Đổi quyết định đăng nhập lần nữa (2026-12-24 14:49): người dùng tự đăng ký tài khoản, không cần email công ty, không cần link mời. Lý do: cho nhanh.
+    - Mô hình:
+      - Sign up bằng tên, email bất kỳ (chỉ kiểm định dạng) và mật khẩu tối thiểu 8 ký tự, xong là vào luôn.
+      - Người đăng ký đầu tiên trên một bản cài là admin.
+      - Trang Admin: danh sách, khóa/mở, đặt lại mật khẩu bằng link dùng một lần 24 giờ, cấp/thu quyền admin.
+      - Người dùng tự đổi mật khẩu.
+      - `pnpm admin:create <email>` vẫn giữ.
+      - `ALLOW_SIGNUP` mặc định `true`. `ALLOWED_EMAIL_DOMAINS` mặc định trống, nghĩa là mọi domain.
+    - Giữ: scrypt, session, rate limit cho đăng nhập và đăng ký (theo IP), redact log, `DEMO_AUTO_LOGIN` (chỉ development).
+    - Bỏ: link mời bắt buộc của điểm 10, SMTP, `DEV_LOGIN`.
+    - Rủi ro chấp nhận: ai truy cập được server đều tự tạo được tài khoản. Chấp nhận được vì app chạy trong mạng nội bộ. Nếu mở ra Internet thì đặt `ALLOW_SIGNUP=false`.
+    - Effort P03 giảm từ 11,5 xuống 11 người-tuần, vì đơn giản hơn link mời một chút.
+12. Người dùng yêu cầu ngày 2026-12-24 21:52: làm trước phần dùng hằng ngày của Pen, Text, Comment, chèn ảnh và export (trích từ P06, P07, P08, P12), rồi mới tới kho PSD (P16, P17). Endpoint blob làm luôn trong lượt này và P16 dùng lại. Phần nâng cao của các phase đó giữ nguyên vị trí cũ.
+13. PSD, người dùng đổi ý ngày 2026-12-24 23:38 sau khi dùng thử, thay phần "kéo PSD vào file thiết kế để sau" ở điểm 8: làm cả bốn kiểu kéo thả. (a) Kéo layer/group từ kho vào file thiết kế. (b) Di chuyển layer tạm thời trên trang PSD, không ghi vào .psd. (c) Kéo layer ra Desktop thành PNG. (d) "Open as design file": cả PSD thành file thiết kế, mỗi layer là một ảnh. Xuất ngược ra PSD vẫn để sau.

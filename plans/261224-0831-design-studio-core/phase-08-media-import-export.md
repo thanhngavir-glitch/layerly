@@ -15,7 +15,7 @@ Export dùng chung render tree với canvas, chạy trong trình duyệt. PNG/JP
 
 - [ ] Ảnh: tool Image/video ⇧⌘K, File > Place image, kéo thả file, dán ảnh. Fill ảnh với chế độ fill, fit, crop, tile, chỉnh exposure/contrast/saturation cơ bản.
 - [ ] Video fill (mp4, webm): editor hiện frame đầu, phát trong present (P14).
-- [ ] Upload lên server theo SHA-256, trùng thì không lưu lại, giới hạn kích thước cấu hình được.
+- [x] Upload lên server theo SHA-256, trùng thì không lưu lại, giới hạn kích thước cấu hình được.
 - [ ] Export panel: nhiều cấu hình mỗi node (scale 0.5x–4x hoặc theo width/height, PNG, JPG chất lượng, SVG, PDF, suffix). Export slice. File > Export, Export frames to PDF (nhiều trang). View > Slices.
 - [ ] Copy as text, CSS, CSS all layers, SVG, PNG. Paste to replace. Copy/paste trong app và giữa hai tab/hai file (giữ đầy đủ property).
 - [ ] Import SVG (dán hoặc kéo thả) thành node có thể sửa. Import PDF thành vector, text, ảnh. Import ảnh.

@@ -138,20 +138,87 @@ Không dùng nguyên `loro-websocket`: `SimpleServer` của gói này được m
 
 ## 7. Đăng nhập
 
-Đã chốt: email công ty + mật khẩu mail của chính người đó, kiểm bằng SMTP AUTH. App không gửi thư và không lưu mật khẩu.
+Đã chốt (đổi lúc 2026-12-24 14:49): người dùng tự đăng ký tài khoản của app bằng email bất kỳ và mật khẩu tự đặt. Không cần email công ty, không cần link mời. Lý do: cho nhanh.
 
-1. Kiểm domain email có nằm trong `ALLOWED_EMAIL_DOMAINS` không. Sai domain thì từ chối, không kết nối mail server.
-2. Kiểm giới hạn đăng nhập sai theo email và theo IP (Map trong bộ nhớ có TTL, mặc định 5 lần sai mỗi email và 20 lần sai mỗi IP trong 15 phút). Restart làm mất bộ đếm, chấp nhận được với một tiến trình.
-3. Kết nối `MAIL_SMTP_HOST:MAIL_SMTP_PORT` (587), EHLO, STARTTLS, kiểm chứng chỉ, EHLO lại, `AUTH PLAIN` (hoặc `LOGIN`). Mã 235 là đúng, 535 là sai. Gửi `QUIT` ngay, không bao giờ gửi `MAIL FROM`.
-4. Kiểm chứng chỉ:
-   - `MAIL_TLS_FINGERPRINT` để trống: xác thực TLS chuẩn (CA, hạn dùng, hostname).
-   - `MAIL_TLS_FINGERPRINT` có giá trị: bỏ qua CA và hạn dùng, nhưng vẫn kiểm hostname bằng `tls.checkServerIdentity`, và SHA-256 của chứng chỉ leaf phải khớp. Không khớp thì đóng kết nối trước khi gửi mật khẩu, ghi log lỗi rõ ràng kèm fingerprint mà server đang trình ra, và báo người dùng "Máy chủ mail chưa được xác thực, hãy báo admin" (không báo "sai mật khẩu").
-   - Không có chế độ tắt kiểm tra.
-   - Bước kiểm này phải tự viết sau handshake, vì Node bỏ qua `checkServerIdentity` khi chuỗi chứng chỉ đã lỗi, ví dụ hết hạn (hàm `onConnectSecure` trong https://github.com/nodejs/node/blob/main/lib/internal/tls/wrap.js). Vì vậy probe SMTP được viết thẳng trên `node:net` + `node:tls` (khoảng 150 dòng), không dùng thư viện gửi mail.
-5. Thành công: tạo user nếu chưa có. User có cột `disabled`, admin khóa bằng cách sửa trực tiếp trong DB. Tạo session: token ngẫu nhiên 32 byte trong cookie `HttpOnly`, `Secure`, `SameSite=Lax`. DB chỉ lưu SHA-256 của token. Thời hạn `SESSION_TTL_DAYS` (mặc định 30).
-6. Mật khẩu chỉ nằm trong biến cục bộ lúc xác thực: không DB, không log (pino `redact`), không đưa vào message lỗi. Có test chứng minh.
+Lịch sử quyết định (giữ để tra cứu):
 
-App nhận mật khẩu mail, nên HTTPS là bắt buộc. Fastify tự phục vụ HTTPS bằng file chứng chỉ khai báo trong `.env`, không cần thêm reverse proxy. Server từ chối khởi động nếu thiếu chứng chỉ, trừ khi `NODE_ENV=development`.
+- Ban đầu: kiểm mật khẩu mail công ty qua SMTP AUTH, kèm pin fingerprint chứng chỉ mail. Đã làm ở P02.
+- 2026-12-24 14:28: thay bằng tài khoản app do admin tạo, người dùng vào bằng link mời. Lý do: không phụ thuộc mail server, chứng chỉ mail hay IT. Chưa triển khai.
+- 2026-12-24 14:49: thay bằng tự đăng ký như mô tả ở mục này. Lý do: cho nhanh. Link mời bắt buộc bị bỏ. Link chỉ còn dùng để đặt lại mật khẩu.
+
+**Vòng đời tài khoản:**
+
+1. Trang Sign up gồm tên, email và mật khẩu.
+   - Email bất kỳ, chỉ kiểm định dạng, rồi chuẩn hóa (trim, lowercase) và kiểm trùng.
+   - Mật khẩu tối thiểu 8 ký tự.
+   - Đăng ký xong là vào luôn: tạo session ngay.
+2. Đăng ký có hai biến cấu hình:
+   - `ALLOW_SIGNUP` (mặc định `true`). Đặt `false` thì trang Sign up ẩn và route đăng ký trả 403.
+   - `ALLOWED_EMAIL_DOMAINS` (tùy chọn, mặc định trống, nghĩa là cho mọi domain). Nếu đặt thì chỉ nhận email thuộc các domain đó.
+3. Người đăng ký đầu tiên trên một bản cài thành admin.
+   - Server tạo user và gán vai trò trong cùng một transaction có `pg_advisory_xact_lock`, nên hai người đăng ký đồng thời trên DB trống không thể cùng thành admin.
+4. Đăng nhập bằng email + mật khẩu.
+5. Người dùng tự đổi mật khẩu trong menu tài khoản, phải nhập mật khẩu hiện tại.
+6. Trang Admin tối thiểu:
+   - danh sách người dùng;
+   - khóa/mở: khóa thì mọi session của người đó bị hủy và socket đang mở bị đóng;
+   - đặt lại mật khẩu: sinh link đặt lại dùng một lần, hết hạn sau 24 giờ (`RESET_LINK_TTL_HOURS`). App không gửi mail; admin copy link gửi qua chat;
+   - cấp/thu quyền admin. Không thu được quyền của admin cuối cùng.
+7. CLI `pnpm admin:create <email>`:
+   - email đã có tài khoản thì cấp quyền admin;
+   - chưa có thì tạo user admin và in ra link đặt mật khẩu.
+   - Dùng khi cần admin mà không ai đăng nhập được, hoặc khi người đăng ký đầu tiên không phải người cần làm admin.
+8. Demo, chỉ khi `NODE_ENV=development`:
+   - `pnpm demo` tạo 2–3 tài khoản demo và in mật khẩu ra terminal.
+   - `DEMO_AUTO_LOGIN=1` bật route `/api/auth/demo-login` để vào nhanh bằng tài khoản demo. Server đã từ chối khởi động nếu biến này bật ngoài development (`apps/server/src/config.ts`).
+   - `DEV_LOGIN` bị bỏ.
+
+**Link đặt lại mật khẩu:** bảng `auth_links`, chỉ dùng cho mục đích reset.
+
+- Token 32 byte ngẫu nhiên. DB chỉ lưu SHA-256 của token.
+- Dùng một lần (`used_at`), hết hạn theo `expires_at`.
+- Tạo link mới thì link chưa dùng trước đó của cùng user bị vô hiệu.
+- Đặt mật khẩu qua link thì mọi session cũ của user bị hủy.
+- Đổi mật khẩu trong menu tài khoản thì hủy các session khác, giữ session hiện tại.
+
+**Băm mật khẩu:**
+
+- `crypto.scrypt` của `node:crypto`, không thêm dependency native.
+- Mỗi mật khẩu một salt ngẫu nhiên 16 byte.
+- Tham số N = 2^17, r = 8, p = 1, là mức tối thiểu của OWASP Password Storage Cheat Sheet (https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+- Phải truyền `maxmem` lớn hơn mặc định 32 MiB, vì Node báo lỗi khi `128 * N * r > maxmem` (tài liệu `crypto.scrypt` của Node 22). Bộ tham số trên cần 128 MiB, nên đặt `maxmem` 256 MiB.
+- Lưu dạng `scrypt$N$r$p$salt$hash` (base64), để nâng tham số sau này mà vẫn kiểm được hash cũ.
+- So sánh hash bằng `crypto.timingSafeEqual`.
+- Email không tồn tại vẫn chạy scrypt với salt giả, để thời gian phản hồi không lộ email nào có tài khoản. Lỗi luôn là "Email hoặc mật khẩu không đúng".
+
+**Giới hạn tần suất:**
+
+- Map trong bộ nhớ có TTL. Đăng nhập: 5 lần sai mỗi email và 20 lần sai mỗi IP trong 15 phút. Đăng ký: 5 lần mỗi IP mỗi giờ. Cả hai cấu hình được.
+- Bộ đếm tính cả các lần thử đang chạy (in-flight), nên gửi song song không vượt được ngưỡng.
+- Số phép scrypt chạy đồng thời bị giới hạn (mặc định 4), vì mỗi phép cần khoảng 128 MiB.
+- Restart làm mất bộ đếm, chấp nhận được với một tiến trình.
+
+**Session:**
+
+- Token ngẫu nhiên 32 byte trong cookie `HttpOnly`, `Secure`, `SameSite=Lax`. DB chỉ lưu SHA-256 của token.
+- Thời hạn `SESSION_TTL_DAYS` (mặc định 30).
+- User bị khóa thì mọi request và socket đều bị từ chối.
+
+**Không lộ mật khẩu:**
+
+- Mật khẩu chỉ nằm trong biến cục bộ lúc băm hoặc kiểm.
+- Không log: pino `redact` cho `password`, `currentPassword`, `newPassword`, cookie và token của link.
+- Không đưa vào message lỗi. Có test chứng minh.
+
+**Seam:** module `apps/server/src/modules/auth` kiểm thông tin đăng nhập qua một hàm duy nhất. Muốn thêm cách đăng nhập khác sau này thì thay ở đó. Plan này không làm cách nào khác.
+
+**Rủi ro đã chấp nhận:**
+
+- Ai truy cập được server đều tự tạo được tài khoản. Chấp nhận được vì app chạy trong mạng nội bộ. Nếu mở ra Internet thì đặt `ALLOW_SIGNUP=false`.
+- Trên bản cài mới, ai đăng ký trước sẽ thành admin. Người cài nên đăng ký ngay sau khi cài. Nếu sai người, sửa bằng `pnpm admin:create` rồi thu quyền trên trang Admin.
+- Trang Sign up báo "email đã được dùng", nên lộ được email nào đã có tài khoản. Chấp nhận trong mạng nội bộ. Đăng nhập vẫn trả lỗi chung chung.
+
+Mật khẩu đi qua mạng, nên HTTPS là bắt buộc. Fastify tự phục vụ HTTPS bằng file chứng chỉ khai báo trong `.env`, không cần thêm reverse proxy. Server từ chối khởi động nếu thiếu chứng chỉ, trừ khi `NODE_ENV=development`.
 
 ## 8. Vận hành
 
@@ -178,4 +245,5 @@ App nhận mật khẩu mail, nên HTTPS là bắt buộc. Fastify tự phục v
 | Frontend | React 19.3.1, Vite 8.4.5, zustand 5.1.1, react-router 8.5.5 | Phổ biến, đúng hướng C | — | https://react.dev, https://vite.dev, https://www.npmjs.com/package/zustand |
 | Test | Vitest 5.1.2, fast-check 5.0.1, Playwright 1.66.1 (Chromium, Firefox, WebKit), pixelmatch 8.0.0, resvg-js 2.6.2 (MPL-2.0, chỉ dùng trong test) | Playwright phủ bốn trình duyệt mục tiêu (Edge dùng Chromium) | — | https://playwright.dev/docs/browsers, https://fast-check.dev |
 | Đọc PSD | ag-psd 34.2.8 (MIT), trong tiến trình Node con; mã hóa PNG/WebP bằng `sharp` 0.35.6 (Apache-2.0) | Đọc được 48/48 file thật của team, có mask, effect, blend, smart object, chế độ `useRawData` và `totalMemoryLimit` cho file tải lên, chạy trên Node không cần node-canvas. Ghép bằng CanvasKit trên Node lệch ≤ 0,23% so với ảnh ghép Photoshop | Team dùng PSB có section > 4 GB, hoặc file Lab/Duotone/Multichannel: dùng `psd` v4 (MIT) cho riêng phần đó | `reports/researcher-261224-1012-psd-import.md`, https://github.com/Agamnentzar/ag-psd |
+| Băm mật khẩu | `crypto.scrypt` của `node:crypto`, N = 2^17, r = 8, p = 1, salt riêng 16 byte, so sánh bằng `timingSafeEqual`. Thay cho kiểm mật khẩu mail qua SMTP AUTH (đổi 2026-12-24 14:28, giữ nguyên khi chuyển sang tự đăng ký lúc 14:49) | Có sẵn trong Node, không thêm dependency native vào image. Tham số theo mức tối thiểu của OWASP | Máy chủ thiếu RAM khi nhiều người đăng nhập cùng lúc: đã giới hạn số phép scrypt đồng thời; nếu vẫn thiếu thì dùng bộ tham số ít bộ nhớ hơn mà OWASP liệt kê (N = 2^16, p = 2) | https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html, https://nodejs.org/docs/latest-v22.x/api/crypto.html |
 | Lưu file | Volume Docker | Một server on-prem, backup bằng `tar` | Dung lượng vượt một ổ: chuyển thư mục sang ổ lớn hơn hoặc NAS | mục 8 |

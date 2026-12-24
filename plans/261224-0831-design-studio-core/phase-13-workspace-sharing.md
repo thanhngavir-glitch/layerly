@@ -9,14 +9,14 @@ depends_on: [phase-03]
 
 ## Context
 
-P02 cho mọi user đăng nhập quyền `editor` qua một hàm duy nhất `roleFor(user, file)`. Phase này thay hàm đó bằng mô hình quyền thật và làm trình duyệt file đầy đủ. Chạy song song được với P12 và nhánh thiết kế. Khóa user vẫn làm trực tiếp trong DB (đã chốt, không có trang admin).
+P02 cho mọi user đăng nhập quyền `editor` qua một hàm duy nhất `roleFor(user, file)`. Phase này thay hàm đó bằng mô hình quyền thật và làm trình duyệt file đầy đủ. Chạy song song được với P12 và nhánh thiết kế. Người dùng tự đăng ký tài khoản (P03, đổi 2026-12-24 14:49). Khóa/mở, đặt lại mật khẩu và cấp quyền admin nằm ở trang Admin của P03. Lịch sử: trước đó là tài khoản do admin tạo kèm link mời (14:28), và trước nữa là khóa trực tiếp trong DB.
 
 ## Requirements
 
 - [ ] Team (một team mặc định tạo sẵn, user mới tự vào), project trong team, file trong project hoặc trong Drafts cá nhân. Bảng `projects` (folder) đã có từ P16. Phase này thêm team và quyền vào chính bảng đó, và cho file thiết kế nằm cùng folder với PSD.
 - [ ] Trash và trình duyệt file hiện cả PSD (P16) lẫn file thiết kế. `roleFor` áp cho cả hai.
 - [ ] Quyền: team có thành viên và admin. Project và file có `viewer`, `editor`, `owner`. Quyền file kế thừa từ project, cấp riêng được ghi đè.
-- [ ] Share: mời người theo email công ty (người chưa đăng nhập lần nào vẫn mời được, quyền áp khi họ đăng nhập lần đầu), link chia sẻ với quyền xem hoặc sửa cho mọi người đã đăng nhập, thu hồi link.
+- [ ] Share: mời người dùng đã có tài khoản theo email. Người chưa có tài khoản thì tự đăng ký trước (P03); nếu `ALLOW_SIGNUP=false` thì admin tạo bằng `pnpm admin:create`. Link chia sẻ với quyền xem hoặc sửa cho mọi người đã đăng nhập, thu hồi link.
 - [ ] Trình duyệt file: Recents, Drafts, project (All folders), Starred, Trash (khôi phục, xóa hẳn), tab Recently viewed / Shared files / Shared folders, xem lưới hoặc danh sách, sắp xếp, tìm theo tên file và project.
 - [ ] Thumbnail file (frame được chọn qua Set as thumbnail, mặc định frame đầu tiên).
 - [ ] File > Duplicate (nhân bản file trên server). Save local copy và mở `.dstudio` thuộc P08.

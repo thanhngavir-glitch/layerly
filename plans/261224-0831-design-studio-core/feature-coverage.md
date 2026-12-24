@@ -38,6 +38,7 @@ Mỗi tính năng ở mục 3 (nhóm 1–11 và 13) và mục 8 của báo cáo 
 | 11 Import/Export | PNG/JPG/SVG/PDF theo slice và scale; copy as CSS/SVG/PNG/text; import SVG/PDF/ảnh | P08 |
 | 11 | `.fig` | Loại trừ (non-goal) |
 | 13 Workspace | Team, project, trình duyệt file, tìm kiếm, quyền view/edit/admin, chia sẻ link, offline cache | P13 (P02 chặn quyền ghi ở socket) |
+| 13 | Tài khoản app: tự đăng ký (Sign up), đăng nhập, đổi mật khẩu; trang Admin khóa/mở, đặt lại mật khẩu, cấp/thu quyền admin; `ALLOW_SIGNUP`. Đổi 2026-12-24 14:49, thay mô hình admin tạo kèm link mời (14:28), mô hình đó lại thay đăng nhập bằng mật khẩu mail | P03 |
 | 13 | SSO/SCIM, billing | Loại trừ (non-goal) |
 | 12 Mở rộng | Plugin API, widgets, REST API, MCP | Loại trừ. Plugin API đã chốt để sau. Seam: thư mục `features/*` và `DocumentStore.transact` |
 | 14 AI | Toàn bộ | Loại trừ (non-goal) |

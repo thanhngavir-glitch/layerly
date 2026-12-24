@@ -19,7 +19,12 @@ Kiểm toàn bộ acceptance criteria của báo cáo brainstorm (mục 10) trê
 - [ ] Dựng lại màn hình thật của team.
 - [ ] Kiểm export trên bộ mẫu và trên màn hình thật.
 - [ ] Diễn tập backup/restore và nâng cấp/rollback trên server công ty.
-- [ ] Xác nhận đã hỏi IT ngưỡng khóa hộp thư và ngưỡng đăng nhập sai của app thấp hơn.
+- [ ] Diễn tập tài khoản trên bản cài thật:
+  - người cài đăng ký đầu tiên và thành admin;
+  - cả team tự đăng ký;
+  - admin đặt lại mật khẩu cho một người, khóa rồi mở một người, cấp rồi thu quyền admin của một người;
+  - bật `ALLOW_SIGNUP=false` thì đăng ký bị chặn, người đã có tài khoản vẫn vào được;
+  - quyết định giữ hay tắt đăng ký mở cho bản chạy thật.
 - [ ] Hoàn thiện `infra/README.md` và `docs/` (hướng dẫn người dùng ngắn, phím tắt, giới hạn đã biết).
 
 ## Files / modules sở hữu

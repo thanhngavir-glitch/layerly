@@ -18,7 +18,7 @@ Text dùng Paragraph của CanvasKit (HarfBuzz shaping, ICU line break) qua inte
 - [ ] Style theo đoạn ký tự: font, weight, size, line height, letter spacing, paragraph spacing, case, decoration, màu (dùng paint của P04).
 - [ ] OpenType features (liga, tnum, ss01…) và trục variable font.
 - [ ] List có dấu đầu dòng và đánh số, thụt lề. Link.
-- [ ] Menu Text: căn trái/giữa/phải/đều, căn dọc trên/giữa/dưới.
+- [x] Menu Text: căn trái/giữa/phải/đều, căn dọc trên/giữa/dưới.
 - [ ] Text on path.
 - [ ] Font: bộ mặc định trong image (Inter, Be Vietnam Pro, Noto Sans, Noto Color Emoji), font admin chép vào thư mục `fonts` trên server (server liệt kê qua API), font local trên Chromium qua `queryLocalFonts`. Font thiếu thì hiện cảnh báo và thay bằng font fallback.
 

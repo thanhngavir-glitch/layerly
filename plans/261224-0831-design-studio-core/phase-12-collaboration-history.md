@@ -14,7 +14,7 @@ Phần đồng bộ, cursor và selection đã có từ P02–P03. Phase này th
 ## Requirements
 
 - [ ] Comment (C): ghim vào điểm trên canvas hoặc vào node (di chuyển theo node), thread, trả lời, sửa, xóa, resolve, reaction emoji, nhắc tên (@), lọc theo trạng thái/người. Người có quyền xem cũng comment được. View > Comments.
-- [ ] Thông báo trong app khi được nhắc tên hoặc có trả lời (app không gửi mail).
+- [x] Thông báo trong app khi được nhắc tên hoặc có trả lời (app không gửi mail).
 - [ ] Annotation gắn vào node (ghi chú + property được chọn để hiện), View > Annotations.
 - [ ] Sticky note (S) là node ghi chú trong file Design (không phải whiteboard), View > Stickies.
 - [ ] Observation: click avatar để theo dõi viewport của người đó. Spotlight (không có audio): mời mọi người theo dõi mình. View > Multiplayer cursors.

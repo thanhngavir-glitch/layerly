@@ -7,6 +7,8 @@ depends_on: [phase-01]
 
 # Phase 02: Server, đăng nhập, sync realtime, triển khai
 
+> **Ghi chú (2026-12-24 14:28):** phần đăng nhập SMTP đã được thay bằng tài khoản app, xem phase 03 (mục "Tài khoản app") và `architecture.md` mục 7. Checklist, verification và rủi ro về mail server bên dưới giữ nguyên như lúc hoàn thành, để lưu lịch sử. Phần sync, lưu bền, triển khai và backup vẫn có hiệu lực.
+
 ## Context
 
 Phase này đưa tài liệu lên server: đăng nhập bằng email công ty, phòng sync realtime, lưu bền, và một file Docker Compose để cài lên server công ty. Có thể làm song song với phần renderer của phase 01 khi `packages/document` đã xong. Kiến trúc: `architecture.md` mục 6, 7, 8.
