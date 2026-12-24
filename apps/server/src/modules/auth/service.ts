@@ -1,56 +1,324 @@
-import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt } from 'drizzle-orm';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { and, asc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
-import { sessions, users } from '../../db/schema.js';
+import { passwordResetTokens, sessions, users } from '../../db/schema.js';
 import { LoginRateLimiter } from './rate-limit.js';
-import { probeSmtpPassword } from './smtp.js';
+import { hashPassword, verifyPassword } from './password.js';
 import type { ServerConfig } from '../../config.js';
-import type { Logger } from 'pino';
-
-export type AuthFailure = 'invalid-email' | 'rate-limited' | 'invalid-password' | 'mail-untrusted' | 'mail-hostname' | 'mail-unavailable' | 'disabled';
+export type AuthFailure =
+  | 'invalid-password'
+  | 'rate-limited'
+  | 'signup-disabled'
+  | 'wrong-code'
+  | 'email-used'
+  | 'invalid-email'
+  | 'password-too-short'
+  | 'disabled'
+  | 'admin-last';
+export type AccountSummary = Pick<
+  typeof users.$inferSelect,
+  'id' | 'email' | 'name' | 'disabled' | 'isAdmin' | 'createdAt'
+>;
+export const MIN_PASSWORD_LENGTH = 8;
+const DEMO_PEOPLE = 3;
+const SIGNUPS_PER_ADDRESS = 5;
+const SIGNUP_WINDOW_MS = 3_600_000;
+const RESET_LINK_TTL_MS = 24 * 3_600_000;
+/** Serialises every change that decides who is an administrator. */
+const lockAdmins = sql`SELECT pg_advisory_xact_lock(918273645)`;
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+export type AuthResult =
+  | { user: typeof users.$inferSelect; token: string }
+  | { error: AuthFailure };
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export class AuthService {
   readonly limiter: LoginRateLimiter;
-  constructor(private readonly db: Database, private readonly config: ServerConfig, private readonly logger: Pick<Logger, 'error'>) { this.limiter = new LoginRateLimiter(config.LOGIN_EMAIL_MAX, config.LOGIN_IP_MAX, config.LOGIN_WINDOW_MINUTES * 60_000); }
-  async login(emailInput: string, password: string, ip: string): Promise<{ user: typeof users.$inferSelect; token: string } | { error: AuthFailure }> {
-    const email = emailInput.trim().toLowerCase();
+  readonly signupLimiter: LoginRateLimiter;
+  readonly codeLimiter: LoginRateLimiter;
+  constructor(
+    private readonly db: Database,
+    private readonly config: ServerConfig,
+    _logger?: unknown,
+  ) {
+    void _logger;
+    const window = config.LOGIN_WINDOW_MINUTES * 60_000;
+    this.limiter = new LoginRateLimiter(config.LOGIN_EMAIL_MAX, config.LOGIN_IP_MAX, window);
+    this.codeLimiter = new LoginRateLimiter(Infinity, config.LOGIN_IP_MAX, window);
+    this.signupLimiter = new LoginRateLimiter(Infinity, SIGNUPS_PER_ADDRESS, SIGNUP_WINDOW_MS);
+  }
+  private validEmail(input: string): string | undefined {
+    const email = input.trim().toLowerCase();
     const domain = email.split('@')[1] ?? '';
-    if (!email.includes('@') || !this.config.allowedDomains.includes(domain)) return { error: 'invalid-email' };
-    if (!this.limiter.tryStart(email, ip)) return { error: 'rate-limited' };
-    const result = await probeSmtpPassword({ host: this.config.MAIL_SMTP_HOST, port: this.config.MAIL_SMTP_PORT, email, password, fingerprint: this.config.MAIL_TLS_FINGERPRINT, timeoutMs: this.config.MAIL_PROBE_TIMEOUT_MS, logger: this.logger });
-    if (!result.ok) {
-      if (result.reason === 'tls-untrusted') { this.limiter.release(email, ip); return { error: 'mail-untrusted' }; }
-      if (result.reason === 'tls-hostname') { this.limiter.release(email, ip); return { error: 'mail-hostname' }; }
-      if (result.reason === 'invalid-password') { this.limiter.recordFailure(email, ip); return { error: 'invalid-password' }; }
-      this.limiter.release(email, ip);
-      return { error: 'mail-unavailable' };
-    }
-    this.limiter.clear(email, ip);
-    const existing = await this.db.select().from(users).where(eq(users.email, email)).limit(1);
-    let user = existing[0];
-    if (user?.disabled) return { error: 'disabled' };
-    if (!user) { const inserted = await this.db.insert(users).values({ email, name: email.split('@')[0] ?? email }).returning(); user = inserted[0]; }
-    if (!user) throw new Error('User creation failed');
+    if (
+      !emailPattern.test(email) ||
+      (this.config.allowedDomains.length > 0 && !this.config.allowedDomains.includes(domain))
+    )
+      return undefined;
+    return email;
+  }
+  private async session(user: typeof users.$inferSelect): Promise<AuthResult> {
     const token = randomBytes(32).toString('base64url');
-    const tokenHash = createHash('sha256').update(token).digest('hex');
-    const expiresAt = new Date(Date.now() + this.config.SESSION_TTL_DAYS * 86_400_000);
-    await this.db.insert(sessions).values({ tokenHash, userId: user.id, expiresAt });
+    await this.db
+      .insert(sessions)
+      .values({
+        tokenHash: sha256(token),
+        userId: user.id,
+        expiresAt: new Date(Date.now() + this.config.SESSION_TTL_DAYS * 86_400_000),
+      });
     return { user, token };
+  }
+  /** Comparing hashes takes the same time however much of the code is right. */
+  private checkCode(code: string, ip: string): AuthFailure | undefined {
+    const wanted = this.config.SIGNUP_CODE;
+    if (!wanted) return undefined;
+    if (!this.codeLimiter.tryStart('', ip)) return 'rate-limited';
+    const hash = (value: string) => createHash('sha256').update(value).digest();
+    if (timingSafeEqual(hash(code.trim()), hash(wanted))) {
+      this.codeLimiter.release('', ip);
+      return undefined;
+    }
+    this.codeLimiter.recordFailure('', ip);
+    return 'wrong-code';
+  }
+  async signup(
+    emailInput: string,
+    nameInput: string,
+    password: string,
+    ip: string,
+    code = '',
+  ): Promise<AuthResult | { error: AuthFailure }> {
+    if (this.config.ALLOW_SIGNUP !== 'true') return { error: 'signup-disabled' };
+    // First, so that nobody without the code learns which emails have an account.
+    const refused = this.checkCode(code, ip);
+    if (refused) return { error: refused };
+    const email = this.validEmail(emailInput);
+    if (!email) return { error: 'invalid-email' };
+    if (password.length < MIN_PASSWORD_LENGTH) return { error: 'password-too-short' };
+    // A whole team can share one address, and only invited people get past the code.
+    const isLimited = !this.config.SIGNUP_CODE;
+    if (isLimited && !this.signupLimiter.tryStart(email, ip)) return { error: 'rate-limited' };
+    try {
+      const passwordHash = await hashPassword(password);
+      const result: { user?: typeof users.$inferSelect; error?: AuthFailure } =
+        await this.db.transaction(async (tx) => {
+          await tx.execute(lockAdmins);
+          const exists = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.email, email))
+            .limit(1);
+          if (exists[0]) return { error: 'email-used' as const };
+          const admins = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.isAdmin, true))
+            .limit(1);
+          const inserted = await tx
+            .insert(users)
+            .values({
+              email,
+              name: nameInput.trim().slice(0, 120) || email.split('@')[0]!,
+              passwordHash,
+              isAdmin: admins.length === 0,
+            })
+            .returning();
+          return inserted[0] ? { user: inserted[0] } : { error: 'invalid-password' as const };
+        });
+      if (!result.user) return { error: result.error ?? 'invalid-password' };
+      return this.session(result.user);
+    } finally {
+      // Every attempt counts, or one address could create accounts without limit.
+      if (isLimited) this.signupLimiter.recordFailure(email, ip);
+    }
+  }
+  async login(emailInput: string, password: string, ip: string): Promise<AuthResult> {
+    const email = emailInput.trim().toLowerCase();
+    if (!this.limiter.tryStart(email, ip)) return { error: 'rate-limited' };
+    try {
+      const user = (await this.db.select().from(users).where(eq(users.email, email)).limit(1))[0];
+      // Hash something even without an account, so timing does not reveal which emails exist.
+      const valid = await verifyPassword(password, user?.passwordHash ?? (await placeholderHash()));
+      if (!valid || !user?.passwordHash || user.disabled) {
+        this.limiter.recordFailure(email, ip);
+        return { error: 'invalid-password' };
+      }
+      this.limiter.succeed(email, ip);
+      return this.session(user);
+    } catch (error) {
+      this.limiter.release(email, ip);
+      throw error;
+    }
+  }
+  async demoLogin(index: number): Promise<AuthResult> {
+    const user = await this.demoUser(Math.min(DEMO_PEOPLE, Math.max(1, Math.floor(index) || 1)));
+    return user.disabled ? { error: 'disabled' } : this.session(user);
+  }
+  /** Creates the demo people and lets them use the login form with this password. */
+  async setDemoPassword(password: string): Promise<void> {
+    const passwordHash = await hashPassword(password);
+    for (let index = 1; index <= DEMO_PEOPLE; index += 1) {
+      const { id } = await this.demoUser(index);
+      await this.db.update(users).set({ passwordHash }).where(eq(users.id, id));
+    }
+  }
+  private async demoUser(index: number): Promise<typeof users.$inferSelect> {
+    const email = `demo${index}@example.com`;
+    const isAdmin = index === 1;
+    await this.db
+      .insert(users)
+      .values({ email, name: `Demo ${index}`, isAdmin })
+      .onConflictDoNothing();
+    if (isAdmin)
+      await this.db.update(users).set({ isAdmin }).where(eq(users.email, email));
+    const user = (await this.db.select().from(users).where(eq(users.email, email)).limit(1))[0];
+    if (!user) throw new Error('User creation failed');
+    return user;
   }
   async getSession(token: string | undefined): Promise<typeof users.$inferSelect | undefined> {
     if (!token) return undefined;
-    const hash = createHash('sha256').update(token).digest('hex');
-    const rows = await this.db.select({ user: users }).from(sessions).innerJoin(users, eq(sessions.userId, users.id)).where(and(eq(sessions.tokenHash, hash), gt(sessions.expiresAt, new Date()))).limit(1);
+    const hash = sha256(token);
+    const rows = await this.db
+      .select({ user: users })
+      .from(sessions)
+      .innerJoin(users, eq(sessions.userId, users.id))
+      .where(and(eq(sessions.tokenHash, hash), gt(sessions.expiresAt, new Date())))
+      .limit(1);
     const user = rows[0]?.user;
     return user && !user.disabled ? user : undefined;
   }
-  async logout(token: string | undefined): Promise<void> { if (!token) return; const hash = createHash('sha256').update(token).digest('hex'); await this.db.delete(sessions).where(eq(sessions.tokenHash, hash)); }
+  async logout(token: string | undefined): Promise<void> {
+    if (!token) return;
+    await this.db
+      .delete(sessions)
+      .where(eq(sessions.tokenHash, sha256(token)));
+  }
+  /** Changes the password and signs out every session except the one that asked. */
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    password: string,
+    currentToken: string,
+  ): Promise<boolean> {
+    const user = (await this.db.select().from(users).where(eq(users.id, userId)).limit(1))[0];
+    if (!user || !(await verifyPassword(currentPassword, user.passwordHash))) return false;
+    const passwordHash = await hashPassword(password);
+    await this.db.transaction(async (tx) => {
+      await tx.update(users).set({ passwordHash }).where(eq(users.id, userId));
+      await tx
+        .delete(sessions)
+        .where(and(eq(sessions.userId, userId), ne(sessions.tokenHash, sha256(currentToken))));
+    });
+    return true;
+  }
+  /** Issues a link and withdraws the links issued before it. */
+  async createResetToken(
+    targetId: string,
+  ): Promise<{ token: string; expiresAt: Date } | undefined> {
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + RESET_LINK_TTL_MS);
+    return this.db.transaction(async (tx) => {
+      const target = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, targetId))
+        .for('update');
+      if (!target[0]) return undefined;
+      await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, targetId));
+      await tx
+        .insert(passwordResetTokens)
+        .values({ userId: targetId, tokenHash: sha256(token), expiresAt });
+      return { token, expiresAt };
+    });
+  }
+  /** Returns the id of the user whose password was set, or nothing for an unusable link. */
+  async resetPassword(token: string, password: string): Promise<string | undefined> {
+    const usable = and(
+      eq(passwordResetTokens.tokenHash, sha256(token)),
+      gt(passwordResetTokens.expiresAt, new Date()),
+      isNull(passwordResetTokens.usedAt),
+    );
+    const known = await this.db
+      .select({ id: passwordResetTokens.id })
+      .from(passwordResetTokens)
+      .where(usable)
+      .limit(1);
+    if (!known[0]) return undefined;
+    const passwordHash = await hashPassword(password);
+    return this.db.transaction(async (tx) => {
+      const claimed = await tx
+        .update(passwordResetTokens)
+        .set({ usedAt: new Date() })
+        .where(usable)
+        .returning({ userId: passwordResetTokens.userId });
+      const userId = claimed[0]?.userId;
+      if (!userId) return undefined;
+      await tx.update(users).set({ passwordHash }).where(eq(users.id, userId));
+      await tx.delete(sessions).where(eq(sessions.userId, userId));
+      return userId;
+    });
+  }
+  async listUsers(): Promise<AccountSummary[]> {
+    return this.db
+      .select({
+        id: users.id,
+        email: users.email,
+        name: users.name,
+        disabled: users.disabled,
+        isAdmin: users.isAdmin,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .orderBy(asc(users.createdAt), asc(users.id));
+  }
+  async setAdmin(targetId: string, isAdmin: boolean): Promise<boolean> {
+    return this.updateAccount(targetId, { isAdmin });
+  }
+  async setDisabled(targetId: string, disabled: boolean): Promise<boolean> {
+    return this.updateAccount(targetId, { disabled });
+  }
+  /** Refuses a change that would leave no active administrator. */
+  private async updateAccount(
+    targetId: string,
+    change: { isAdmin?: boolean; disabled?: boolean },
+  ): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(lockAdmins);
+      const target = (await tx.select().from(users).where(eq(users.id, targetId)).limit(1))[0];
+      if (!target) return false;
+      const wasActiveAdmin = target.isAdmin && !target.disabled;
+      const next = { ...target, ...change };
+      if (wasActiveAdmin && (!next.isAdmin || next.disabled)) {
+        const others = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.isAdmin, true), eq(users.disabled, false), ne(users.id, targetId)))
+          .limit(1);
+        if (!others[0]) return false;
+      }
+      await tx.update(users).set(change).where(eq(users.id, targetId));
+      if (change.disabled) await tx.delete(sessions).where(eq(sessions.userId, targetId));
+      return true;
+    });
+  }
 }
-
+let placeholder: Promise<string> | undefined;
+function placeholderHash(): Promise<string> {
+  placeholder ??= hashPassword(randomBytes(16).toString('hex'));
+  return placeholder;
+}
 export function authFailureStatus(error: AuthFailure): { status: number; message: string } {
-  if (error === 'rate-limited') return { status: 429, message: 'Quá nhiều lần đăng nhập, hãy thử lại sau' };
-  if (error === 'invalid-password') return { status: 401, message: 'Email hoặc mật khẩu không đúng' };
-  if (error === 'mail-untrusted' || error === 'mail-hostname') return { status: 503, message: 'Máy chủ mail chưa được xác thực, hãy báo admin' };
-  if (error === 'disabled') return { status: 403, message: 'Tài khoản đã bị khóa' };
-  if (error === 'invalid-email') return { status: 403, message: 'Email không thuộc miền công ty' };
-  return { status: 503, message: 'Không thể xác thực với máy chủ mail' };
+  if (error === 'rate-limited')
+    return { status: 429, message: 'Too many attempts, try again later' };
+  if (error === 'signup-disabled') return { status: 403, message: 'Sign up is disabled' };
+  if (error === 'wrong-code')
+    return { status: 403, message: 'This invite code is not right. Ask an admin for the current one.' };
+  if (error === 'email-used') return { status: 409, message: 'Email is already in use' };
+  if (error === 'invalid-email') return { status: 400, message: 'Enter a valid email address' };
+  if (error === 'password-too-short')
+    return {
+      status: 400,
+      message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters`,
+    };
+  if (error === 'admin-last') return { status: 409, message: 'The last admin cannot be removed' };
+  return { status: 401, message: 'Email or password is incorrect' };
 }

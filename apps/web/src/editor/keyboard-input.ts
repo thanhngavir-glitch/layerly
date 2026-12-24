@@ -1,0 +1,90 @@
+import { matchesKeys } from '@design-studio/editor-engine';
+import { pasteInto } from './system-clipboard.js';
+import type { EditorSession } from './session.js';
+
+const PASTE_WAIT_MS = 60;
+const TYPING = 'input, textarea, select, [contenteditable=true]';
+const CONTROLS = 'button, a, [role=slider], [role=tree]';
+/** Keys that move through or press a control when it has the focus. */
+const CONTROL_KEYS = new Set([
+  ' ',
+  'Enter',
+  'Tab',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Home',
+  'End',
+]);
+
+/** Sends keys to the editor, except when they are meant for a field, a control or a dialog. */
+export function listenToKeyboard(session: EditorSession): () => void {
+  const { controller } = session;
+  const onKeyDown = (event: KeyboardEvent) => {
+    const target = event.target instanceof Element ? event.target : document.body;
+    if (event.defaultPrevented || event.isComposing || !session.isLoaded.value) return;
+    if (target.closest(TYPING)) return;
+    const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
+    if (!hasModifier && CONTROL_KEYS.has(event.key) && target.closest(CONTROLS)) return;
+    if (session.textField) {
+      // The focus was left in a panel; what is typed now belongs to the text again.
+      session.textField.focus({ preventScroll: true });
+      if (event.key === 'Escape') controller.escape();
+      return;
+    }
+    if (event.key === ' ') {
+      event.preventDefault();
+      if (!event.repeat) controller.holdSpace(true);
+      return;
+    }
+    if (event.key === 'Escape' && session.layout.value.dialog) {
+      session.changeLayout({ dialog: undefined });
+      return;
+    }
+    if (event.key === 'Escape' && session.comments.opened.value) {
+      session.comments.close();
+      return;
+    }
+    if (isPasting(event)) return waitForPaste(event);
+    if (controller.keyDown(event)) event.preventDefault();
+  };
+  const isPasting = (event: KeyboardEvent) => {
+    const { keyboardLayout: layout } = controller.settings.value;
+    return !controller.gesture && matchesKeys('⌘V', event, { mac: session.mac, layout });
+  };
+
+  // Only a paste event may read what other programs copied. Browsers that do not send one for a
+  // canvas still paste layers.
+  let pasteTimer: ReturnType<typeof setTimeout> | undefined;
+  const waitForPaste = (event: KeyboardEvent) => {
+    clearTimeout(pasteTimer);
+    pasteTimer = setTimeout(() => controller.keyDown(event), PASTE_WAIT_MS);
+  };
+  const isElsewhere = ({ target }: Event) =>
+    !session.isLoaded.value ||
+    Boolean(session.layout.value.dialog) ||
+    (target instanceof Element && target.closest(TYPING) !== null);
+  const onPaste = (event: ClipboardEvent) => {
+    if (isElsewhere(event)) return;
+    event.preventDefault();
+    clearTimeout(pasteTimer);
+    pasteInto(session, event.clipboardData);
+  };
+
+  const onKeyUp = (event: KeyboardEvent) => {
+    if (event.key === ' ') controller.holdSpace(false);
+  };
+  const release = () => controller.holdSpace(false);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', release);
+  document.addEventListener('paste', onPaste);
+  return () => {
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    window.removeEventListener('blur', release);
+    document.removeEventListener('paste', onPaste);
+    clearTimeout(pasteTimer);
+  };
+}

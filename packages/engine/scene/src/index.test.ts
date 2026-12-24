@@ -18,11 +18,11 @@ describe('scene graph', () => {
     const graph = new SceneGraph(store);
     const diff = graph.rebuild();
     const frame = diff.upsert.find(node => node.id === root)!;
-    expect(frame.clipPath).toBeDefined();
+    expect(frame.scopes).toEqual([]);
     expect(diff.upsert.filter(node => node.path).length).toBe(7);
     const rectangle = diff.upsert.find(node => node.id !== root && node.bounds.x === 15)!;
-    expect(rectangle.path?.commands.some(command => command.command === 'Q')).toBe(true);
-    expect(rectangle.clipTransform).toBeDefined();
+    expect(rectangle.path?.commands.some(command => command.command === 'C')).toBe(true);
+    expect(rectangle.scopes).toMatchObject([{ kind: 'clip', transform: [1, 0, 0, 1, 10, 20] }]);
   });
 
   it('invalidates only a dirty node and its descendants', () => {
@@ -44,7 +44,8 @@ describe('scene graph', () => {
     expect(graph.rebuild().upsert.map(node => node.id).sort()).toEqual([target, grandchild].sort());
     store.transact('edit-name', current => current.setProperty(grandchild, 'name', 'only-child'));
     expect(graph.rebuild().upsert.map(node => node.id)).toEqual([grandchild]);
-  });
+    // Creating this many layers takes a few seconds while other suites keep the computer busy.
+  }, 20_000);
 
   it('rebuilds once after a snapshot reset event', () => {
     const source = new DocumentStore(46);

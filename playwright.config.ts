@@ -1,2 +1,23 @@
 import { defineConfig, devices } from '@playwright/test';
-export default defineConfig({ use:{baseURL:'http://127.0.0.1:4318'}, testDir:'apps/web/src/dev/bench', webServer:{command:'pnpm --filter @design-studio/web exec vite --host 127.0.0.1 --port 4318 --bypass-lock',url:'http://127.0.0.1:4318',reuseExistingServer:false,timeout:120000}, projects:[{name:'chromium',use:{...devices['Desktop Chrome'],launchOptions:{args:['--use-angle=metal','--enable-gpu','--ignore-gpu-blocklist']}}},{name:'firefox',use:{...devices['Desktop Firefox']}},{name:'webkit',use:{...devices['Desktop Safari']}}] });
+
+/** Runs against `pnpm demo`, which has to be started first. */
+export default defineConfig({
+  testDir: 'tests/acceptance',
+  timeout: 30_000,
+  // The tests share the sample accounts, and one of them changes a password.
+  workers: 1,
+  use: {
+    baseURL: 'http://localhost:4322',
+    ignoreHTTPSErrors: true,
+    trace: 'retain-on-failure',
+  },
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    // Safari only keeps the session with HTTPS, so the demo has a second address for it.
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'], baseURL: 'https://localhost:4323' },
+    },
+  ],
+});

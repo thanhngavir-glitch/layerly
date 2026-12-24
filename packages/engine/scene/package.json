@@ -13,6 +13,7 @@
   "dependencies": {
     "@design-studio/document": "workspace:*",
     "@design-studio/geometry": "workspace:*",
-    "@design-studio/renderer-api": "workspace:*"
+    "@design-studio/renderer-api": "workspace:*",
+    "rbush": "4.0.1"
   }
 }

@@ -11,5 +11,6 @@ export function createDatabase(databaseUrl = process.env.DATABASE_URL ?? 'postgr
   return { db: drizzle(sql, { schema }), sql };
 }
 
-export async function migrateDatabase(db: Database): Promise<void> { await migrate(db, { migrationsFolder: new URL('./migrations', import.meta.url).pathname }); }
+/** The files are not part of the compiled code, so they are found the same way from there. */
+export async function migrateDatabase(db: Database): Promise<void> { await migrate(db, { migrationsFolder: new URL('../../src/db/migrations', import.meta.url).pathname }); }
 export async function closeDatabase(sql: SqlClient): Promise<void> { await sql.end({ timeout: 5 }); }

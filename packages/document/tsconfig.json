@@ -1,1 +1,1 @@
-{"extends": "../../tsconfig.base.json", "compilerOptions": {"outDir": "dist", "baseUrl": ".", "paths": {"zod": ["src/external-shims.d.ts"], "loro-crdt/nodejs/index.js": ["src/external-shims.d.ts"]}}, "include": ["src"]}
+{"extends": "../../tsconfig.base.json", "compilerOptions": {"outDir": "dist", "baseUrl": ".", "paths": {"loro-crdt/nodejs/index.js": ["src/external-shims.d.ts"]}}, "include": ["src"]}

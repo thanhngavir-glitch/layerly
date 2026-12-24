@@ -1,0 +1,123 @@
+import { DocumentStore } from '@design-studio/document';
+import { EditorController } from '@design-studio/editor-engine';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { CommentThread } from '../app/comments-api.js';
+import { Comments } from './comments.js';
+
+const user = { id: 'me', email: '', name: 'Me', isAdmin: false };
+let controller: EditorController;
+let comments: Comments;
+
+function thread(id: string, change: Partial<CommentThread> = {}): CommentThread {
+  return {
+    id,
+    pageId: controller.pageId!,
+    x: 5,
+    y: 6,
+    nodeId: null,
+    nodeX: null,
+    nodeY: null,
+    revision: 1,
+    resolved: false,
+    createdAt: `2026-01-0${id}T00:00:00Z`,
+    comments: [
+      { id: `${id}-1`, author: { id: 'other', name: 'Other' }, body: 'Hi', mentions: [], createdAt: '', editedAt: null },
+    ],
+    ...change,
+  };
+}
+const ids = () => comments.threads.value.map(({ id }) => id);
+
+beforeEach(() => {
+  const store = new DocumentStore();
+  store.createNode('PAGE');
+  store.doc.commit();
+  controller = new EditorController(store);
+  controller.resizeView({ width: 800, height: 600 });
+  comments = new Comments('file', user, controller);
+});
+
+afterEach(() => {
+  comments.dispose();
+  controller.dispose();
+});
+
+describe('comments in the editor', () => {
+  it('keeps the newest version of a thread, whatever order the changes arrive in', () => {
+    comments.accept(thread('1', { revision: 3 }));
+    comments.accept(thread('2'));
+    comments.accept(thread('1', { revision: 2, resolved: true }));
+    expect(ids()).toEqual(['2', '1']);
+    expect(comments.thread('1')).toMatchObject({ revision: 3, resolved: false });
+    comments.receive('comment_thread_deleted', { threadId: '1' });
+    comments.receive('comment_thread', { thread: thread('1', { revision: 4 }) });
+    expect(ids()).toEqual(['2']);
+  });
+
+  it('pins a comment to the layer under the pointer and follows it', () => {
+    const { commands } = controller;
+    controller.setTool('rectangle');
+    controller.pointerDown({ x: 200, y: 100 });
+    controller.pointerMove({ x: 300, y: 200 });
+    controller.pointerUp({ x: 300, y: 200 });
+    const [id] = controller.selection.value.nodeIds as [string];
+    const { x, y } = controller.scene.getNode(id)!.bounds;
+    controller.setTool('comment');
+    const at = { x: x + 10, y: y + 20 };
+    const screen = controller.camera.worldToScreen(at);
+    controller.pointerDown(screen);
+    controller.pointerUp(screen);
+    const { opened } = comments;
+    expect(opened.value).toMatchObject({ place: { nodeId: id, nodeX: 10, nodeY: 20 } });
+    const pinned = thread('1', { nodeId: id, nodeX: 10, nodeY: 20 });
+    comments.accept(pinned);
+    commands.move([id], 40, 5);
+    controller.refresh();
+    expect(comments.positionOf(pinned)).toEqual({ x: at.x + 40, y: at.y + 5 });
+    commands.undo();
+    controller.refresh();
+    expect(comments.positionOf(pinned)).toEqual(at);
+    expect(ids()).toEqual(['1']);
+  });
+
+  it('knows when the layer of a pin is gone or on another page', () => {
+    const { store } = controller;
+    const page = store.createNode('PAGE');
+    const id = store.createNode('RECTANGLE', page, { bounds: { width: 10, height: 10 } });
+    store.doc.commit();
+    controller.refresh();
+    const pinned = thread('1', { nodeId: id, nodeX: 1, nodeY: 1 });
+    expect(comments.positionOf(pinned)).toBeUndefined();
+    expect(comments.isLayerDeleted(pinned)).toBe(false);
+    store.deleteNode(id);
+    store.doc.commit();
+    controller.refresh();
+    expect(comments.isLayerDeleted(pinned)).toBe(true);
+    expect(comments.positionOf(pinned)).toEqual({ x: 5, y: 6 });
+  });
+
+  it('lists threads by whether they are resolved and who takes part', () => {
+    const open = thread('1');
+    const done = thread('2', { resolved: true });
+    expect([open, done].map((item) => comments.isListed(item))).toEqual([true, false]);
+    comments.filter.publish({ state: 'resolved', onlyOwn: false });
+    expect([open, done].map((item) => comments.isListed(item))).toEqual([false, true]);
+    comments.filter.publish({ state: 'all', onlyOwn: true });
+    expect([open, done].map((item) => comments.isListed(item))).toEqual([false, false]);
+  });
+
+  it('puts an open thread away before a new one is started, and when the tool changes', () => {
+    comments.accept(thread('1'));
+    comments.show('1');
+    expect(controller.tool.value).toBe('comment');
+    controller.pointerDown({ x: 300, y: 300 });
+    controller.pointerUp({ x: 300, y: 300 });
+    expect(comments.opened.value).toBeUndefined();
+    controller.pointerDown({ x: 300, y: 300 });
+    controller.pointerUp({ x: 300, y: 300 });
+    expect(comments.opened.value).toHaveProperty('place');
+    controller.escape();
+    expect(comments.opened.value).toBeUndefined();
+    expect(controller.tool.value).toBe('move');
+  });
+});

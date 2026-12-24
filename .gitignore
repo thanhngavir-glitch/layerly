@@ -12,3 +12,6 @@ packages/engine/layout-wasm/
 target/
 test-results/
 playwright-report/
+.dev-certs/
+data/
+.demo-server.pid

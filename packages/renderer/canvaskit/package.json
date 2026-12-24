@@ -13,7 +13,6 @@
   "dependencies": {
     "@design-studio/renderer-api": "workspace:*",
     "@design-studio/geometry": "workspace:*",
-    "rbush": "4.0.1",
     "canvaskit-wasm": "0.42.0"
   },
   "devDependencies": {

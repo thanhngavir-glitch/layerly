@@ -30,22 +30,36 @@ Lần chạy này đo trên máy dev và cổng Loro **đạt**. Các mẫu `Doc
 
 ## Cổng 2 Render
 
-Lệnh chạy là `pnpm bench:render`. Trang benchmark tạo 10.000 node qua `DocumentStore → SceneGraph → CanvasKitRenderer`. Mỗi trình duyệt chạy hai ca, mỗi ca 300 callback `requestAnimationFrame`. Chu kỳ màn hình là trung vị khoảng rAF. Frame drop là khoảng rAF lớn hơn `1,5 × chu kỳ`, tối đa 5%. `cpuP95` là p95 thời gian CPU của `render()`, ngưỡng 8 ms. `drawnNodes` là số node renderer nhận được sau culling. Mục tiêu 60 Hz được ghi là `16,67 ms` để quy chiếu, không dùng khoảng rAF thô làm cổng.
+Lệnh chạy là `pnpm bench:render`. Lệnh tự mở Vite ở cổng 4318 và dùng trang `/dev/bench`, trang này chỉ có trong bản dev. Trang benchmark tạo 10.000 node qua `DocumentStore → SceneGraph → CanvasKitRenderer`. Mỗi trình duyệt chạy hai ca, mỗi ca 300 callback `requestAnimationFrame`. Chu kỳ màn hình là trung vị khoảng rAF. Frame drop là khoảng rAF lớn hơn `1,5 × chu kỳ`, tối đa 5%. `cpuP95` là p95 thời gian CPU của `render()`, ngưỡng 8 ms. `drawnNodes` là số node renderer nhận được sau culling. Mục tiêu 60 Hz được ghi là `16,67 ms` để quy chiếu, không dùng khoảng rAF thô làm cổng.
 
 ### Zoom-out, toàn bộ 10.000 node
 
 | Engine | WebGL renderer | Chu kỳ trung vị | Ngưỡng drop | Drop rate | CPU p95 | Node p50/p95 | Kết quả |
 |---|---|---:|---:|---:|---:|---:|---|
-| Chromium | ANGLE Metal, Apple M5 | 16,70 ms | 25,05 ms | 0,33% | 3,5 ms | 10.001 / 10.001 | Đạt |
-| Firefox | ANGLE Metal, Apple M1 | 8,34 ms | 12,51 ms | 3,34% | 5 ms | 10.001 / 10.001 | Đạt |
-| WebKit | Apple GPU | 17 ms | 25,5 ms | 1,00% | 4 ms | 10.001 / 10.001 | Đạt |
+| Chromium | ANGLE Metal, Apple M5 | 16,70 ms | 25,05 ms | 0,33% | 4,4 ms | 10.000 / 10.000 | Đạt |
+| Firefox | ANGLE Metal, Apple M1 | 8,34 ms | 12,51 ms | 0,33% | 5 ms | 10.000 / 10.000 | Đạt |
+| WebKit | Apple GPU | 17 ms | 25,5 ms | 1,34% | 5 ms | 10.000 / 10.000 | Đạt |
 
 ### Pan/zoom thường
 
 | Engine | WebGL renderer | Chu kỳ trung vị | Ngưỡng drop | Drop rate | CPU p95 | Node p50/p95 | Kết quả |
 |---|---|---:|---:|---:|---:|---:|---|
-| Chromium | ANGLE Metal, Apple M5 | 16,70 ms | 25,05 ms | 0% | 1,1 ms | 1.290 / 1.539 | Đạt |
-| Firefox | ANGLE Metal, Apple M1 | 8,34 ms | 12,51 ms | 0% | 2 ms | 1.290 / 1.539 | Đạt |
-| WebKit | Apple GPU | 17 ms | 25,5 ms | 0% | 1 ms | 1.290 / 1.539 | Đạt |
+| Chromium | ANGLE Metal, Apple M5 | 16,70 ms | 25,05 ms | 0% | 4,7 ms | 1.290 / 1.546 | Đạt |
+| Firefox | ANGLE Metal, Apple M1 | 8,34 ms | 12,51 ms | 0,33% | 3 ms | 1.290 / 1.546 | Đạt |
+| WebKit | Apple GPU | 17 ms | 25,5 ms | 0,33% | 5 ms | 1.290 / 1.546 | Đạt |
 
 Cả ba Playwright project đều chạy smoke thành công. Chromium đã dùng GPU thật qua ANGLE Metal, không dùng SwiftShader. Hai cổng đều đạt tiêu chí phase mới trong lần đo này. Kết quả vẫn là số đo sơ bộ trên máy dev, chưa phải nghiệm thu trên laptop tham chiếu.
+
+Số đo trên là của ngày 2026-12-24, sau khi renderer vẽ thêm viền trong/ngoài, đầu mũi tên và clip theo hình. Ảnh golden cũng được tạo lại hôm đó, vì ảnh trước đó chỉ chứa một mảng chéo do lỗi render.
+
+## Cuộn panel Layers với 10.000 dòng
+
+Lệnh chạy là `pnpm bench:layers`, cần `pnpm demo` đang chạy. Script tạo một file có 10.000 layer trong editor thật, rồi cuộn từ đầu đến cuối danh sách trong 300 frame, mỗi frame khoảng 33 dòng. Panel chỉ giữ 35 dòng trong trang. Frame bị rớt là frame dài hơn `1,5 × chu kỳ`.
+
+| Engine | Chu kỳ trung vị | Frame p95 | Frame dài nhất | Drop rate |
+|---|---:|---:|---:|---:|
+| Chromium | 16,7 ms | 16,7 ms | 16,8 ms | 0% |
+| Firefox | 8,34 ms | 9,3 ms | 83,14 ms | 4,67% |
+| WebKit | 17 ms | 18 ms | 18 ms | 0% |
+
+Đo ngày 2026-12-24 bằng Playwright, chế độ không cửa sổ, trên máy dev Apple M5.

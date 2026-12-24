@@ -2,6 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { DocumentStore, ensureMergeableMap } from './store.js';
 
 describe('DocumentStore', () => {
+  it('reads paints that were stored without every field the same way with and without validation', () => {
+    const store = new DocumentStore(1);
+    const color = { r: 1, g: 0, b: 0, a: 1 };
+    const id = store.createNode('RECTANGLE', undefined, {
+      fills: [{ type: 'SOLID', color }],
+      strokes: [{ paints: [{ type: 'SOLID', color }], weight: 3 }],
+    });
+    const { fills, strokes } = store.getNode(id, false)!.properties;
+    expect(fills[0]).toMatchObject({ opacity: 1, visible: true, color });
+    expect(strokes[0]).toMatchObject({ weight: 3, align: 'CENTER', cap: 'NONE' });
+    expect({ fills, strokes }).toEqual({
+      fills: store.getNode(id)!.properties.fills,
+      strokes: store.getNode(id)!.properties.strokes,
+    });
+  });
+
   it('creates, moves, edits and snapshots nodes', () => {
     const store = new DocumentStore(1);
     let root = '';
@@ -115,4 +131,35 @@ it('restores the local peer selection when undoing', () => {
   store.setSelection(store.peerId, { nodeIds: [y], anchor: y });
   store.undoLocal();
   expect(store.getSelection(store.peerId)?.nodeIds).toEqual([x]);
+});
+
+it('lists only top-level nodes as the children of the document', () => {
+  const store = new DocumentStore(71);
+  let page = '';
+  let frame = '';
+  store.transact('create', (current) => {
+    page = current.createNode('PAGE');
+    frame = current.createNode('FRAME', page);
+    current.createNode('RECTANGLE', frame);
+  });
+  expect(store.getChildren()).toEqual([page]);
+  expect(store.getChildren(page)).toEqual([frame]);
+});
+
+it('joins an existing document without writing anything of its own', () => {
+  const replica = DocumentStore.replica();
+  expect(replica.hasLocalChanges()).toBe(false);
+  expect(replica.undoLocal()).toBe(false);
+});
+
+it('shares the colour profile with everyone who has the document', () => {
+  const store = new DocumentStore(71);
+  const other = DocumentStore.replica(72);
+  const changed: string[] = [];
+  other.onChange((event) => changed.push(event.key));
+  store.setColorProfile('display-p3');
+  other.importRemote(store.exportUpdates());
+  expect(store.colorProfile).toBe('display-p3');
+  expect(other.colorProfile).toBe('display-p3');
+  expect(changed).toContain('colorProfile');
 });

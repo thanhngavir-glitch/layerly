@@ -1,15 +1,67 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./external-shims.d.ts" />
-import { LoroDoc, LoroMap, LoroText, UndoManager, type LoroEventBatch, type TreeID, type Value, type VersionVector } from 'loro-crdt/nodejs/index.js';
-import { CURRENT_SCHEMA_VERSION, defaultNodeProperties, migrateDocument, nodePropertiesSchema, type DocumentJSON, type NodeProperties, type NodeType } from './schema.js';
+import { LoroDoc, LoroMap, LoroText, UndoManager, VersionVector, type LoroEventBatch, type TreeID, type Value } from 'loro-crdt/nodejs/index.js';
+import { CURRENT_SCHEMA_VERSION, defaultNodeProperties, migrateDocument, nodePropertiesSchema, paintSchema, strokeSchema, textRunStyleSchema, type DocumentJSON, type NodeInput, type NodeProperties, type NodeType, type Paint, type StyledRange, type TextRunStyle } from './schema.js';
 
-export type ChangeEvent = { nodeId: string; key: string; origin: string };
+/** For the `__tree` key, `parents` lists every parent whose children changed; null is the root. */
+export type ChangeEvent = {
+  nodeId: string;
+  key: string;
+  origin: string;
+  parents?: (string | null)[];
+  /** For the `characters` key: what changed, from the start of the text to its end. */
+  delta?: TextDelta;
+};
+export type TextDelta = { retain?: number; insert?: string; delete?: number }[];
 export type Selection = { nodeIds: string[]; anchor?: string };
+export type ColorProfile = DocumentJSON['colorProfile'];
 export type Transaction = (store: DocumentStore) => void;
 const DEFAULT_PROPERTIES = defaultNodeProperties();
+const DEFAULT_PAINT = paintSchema.omit({ type: true }).parse({});
+const DEFAULT_STROKE = strokeSchema.parse({});
+const RUN_STYLE_KEYS = Object.keys(textRunStyleSchema.shape) as (keyof TextRunStyle)[];
+/** Text typed at the end of a styled range takes over its style. */
+const TEXT_MARKS = Object.fromEntries(RUN_STYLE_KEYS.map((key) => [key, { expand: 'after' }]));
+
+function readRanges(text: LoroText): StyledRange[] {
+  const ranges: StyledRange[] = [];
+  let start = 0;
+  for (const { insert, attributes } of text.toDelta() as { insert: string; attributes?: TextRunStyle }[]) {
+    const end = start + insert.length;
+    if (attributes && Object.keys(attributes).length > 0) ranges.push({ start, end, style: attributes });
+    start = end;
+  }
+  return ranges;
+}
+
+function writeRanges(text: LoroText, ranges: readonly StyledRange[]): void {
+  for (const { start, end, style } of ranges)
+    for (const [key, value] of Object.entries(style))
+      if (value !== undefined && end > start && start < text.length)
+        text.mark({ start, end: Math.min(end, text.length) }, key, value);
+}
+
+/** Fills in what a writer left out, without the cost of checking the whole node. */
+function withDefaults(raw: Record<string, unknown>): NodeProperties {
+  const properties = { ...DEFAULT_PROPERTIES, ...raw } as NodeProperties;
+  const complete = (paint: Paint): Paint => ({ ...DEFAULT_PAINT, ...paint });
+  if (properties.fills.length > 0) properties.fills = properties.fills.map(complete);
+  if (properties.strokes.length > 0)
+    properties.strokes = properties.strokes.map((stroke) => ({
+      ...DEFAULT_STROKE,
+      ...stroke,
+      paints: (stroke.paints ?? []).map(complete),
+    }));
+  return properties;
+}
 
 export function ensureMergeableMap(parent: LoroMap, key: string): LoroMap {
   return parent.ensureMergeableMap(key);
+}
+
+/** Peer ids must not repeat between sessions of one file, so use the full safe integer range. */
+function randomPeerId(): number {
+  return Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
 }
 
 export class DocumentStore {
@@ -24,9 +76,11 @@ export class DocumentStore {
   private transactionOrigin = 'local';
   private disposed = false;
 
-  constructor(peerId = Math.floor(Math.random() * 2 ** 30), existingDoc?: LoroDoc, resetOnSubscribe = false) {
+  constructor(peerId = randomPeerId(), existingDoc?: LoroDoc, resetOnSubscribe = false) {
     this.doc = existingDoc ?? new LoroDoc();
     this.doc.setPeerId(peerId);
+    this.doc.configTextStyle(TEXT_MARKS);
+    this.doc.configDefaultTextStyle({ expand: 'after' });
     this.peerId = this.doc.peerIdStr;
     this.tree = this.doc.getTree('tree');
     this.tree.enableFractionalIndex(0.5);
@@ -45,7 +99,12 @@ export class DocumentStore {
     this.unsubscribe = this.doc.subscribe((batch: LoroEventBatch) => this.emitBatch(batch));
   }
 
-  static fromSnapshot(bytes: Uint8Array, peerId = Math.floor(Math.random() * 2 ** 30)): DocumentStore {
+  /** An empty store for joining a document that already exists elsewhere. */
+  static replica(peerId = randomPeerId()): DocumentStore {
+    return new DocumentStore(peerId, new LoroDoc());
+  }
+
+  static fromSnapshot(bytes: Uint8Array, peerId = randomPeerId()): DocumentStore {
     const doc = LoroDoc.fromSnapshot(bytes);
     return new DocumentStore(peerId, doc, true);
   }
@@ -68,7 +127,7 @@ export class DocumentStore {
     }
   }
 
-  createNode(type: NodeType, parentId?: string, properties: Partial<NodeProperties> = {}): string {
+  createNode(type: NodeType, parentId?: string, properties: NodeInput = {}): string {
     const node = this.tree.createNode(parentId as TreeID | undefined);
     const data = node.data as LoroMap;
     data.set('type', type);
@@ -77,6 +136,9 @@ export class DocumentStore {
       if (key === 'characters') {
         const text = data.ensureMergeableText('characters');
         if (value) text.insert(0, String(value));
+        writeRanges(text, merged.styledRanges);
+      } else if (key === 'styledRanges') {
+        // Kept as marks on the text, written together with the characters.
       } else if (key === 'overrides' || key === 'componentProperties') {
         const map = data.ensureMergeableMap(key);
         for (const [childKey, childValue] of Object.entries((value ?? {}) as Record<string, Value>)) map.set(childKey, childValue);
@@ -101,7 +163,7 @@ export class DocumentStore {
 
   getChildren(nodeId?: string): string[] {
     const node = nodeId ? this.tree.getNodeByID(nodeId as TreeID) : undefined;
-    const children = node ? node.children() : this.tree.getNodes();
+    const children = node ? node.children() : nodeId ? [] : this.tree.roots();
     return (children ?? []).map((child: { id: string }) => child.id);
   }
 
@@ -115,12 +177,15 @@ export class DocumentStore {
     if (!node || node.isDeleted()) return undefined;
     const raw = Object.fromEntries(node.data.entries()) as Record<string, unknown>;
     const text = node.data.get('characters');
-    if (text instanceof LoroText) raw.characters = text.toString();
+    if (text instanceof LoroText) {
+      raw.characters = text.toString();
+      if (raw.characters) raw.styledRanges = readRanges(text);
+    }
     for (const key of ['overrides', 'componentProperties']) {
       const value = node.data.get(key) as { toJSON?: () => unknown } | undefined;
       if (value && typeof value.toJSON === 'function') raw[key] = value.toJSON();
     }
-    const properties = validate ? nodePropertiesSchema.parse(raw) : { ...DEFAULT_PROPERTIES, ...raw } as NodeProperties;
+    const properties = validate ? nodePropertiesSchema.parse(raw) : withDefaults(raw);
     return { id: nodeId, type: (raw.type as NodeType) ?? 'FRAME', parentId: this.parentOf(nodeId), properties };
   }
 
@@ -136,12 +201,37 @@ export class DocumentStore {
     for (const [key, mark] of Object.entries(marks)) text.mark({ start: index, end: index + value.length }, key, mark);
   }
 
+  /** Writes only the characters that change, so what others type at the same time is kept. */
+  replaceText(nodeId: string, start: number, end: number, value: string): void {
+    const text = this.getText(nodeId);
+    if (value) text.insert(end, value);
+    if (end > start) text.delete(start, end - start);
+  }
+
+  /** Styles some characters. A key set to undefined follows the layer again. */
+  styleText(nodeId: string, start: number, end: number, style: Partial<Record<keyof TextRunStyle, unknown>>): void {
+    const text = this.getText(nodeId);
+    const range = { start: Math.max(0, start), end: Math.min(end, text.length) };
+    if (range.end <= range.start) return;
+    for (const [key, value] of Object.entries(style))
+      if (value === undefined) text.unmark(range, key);
+      else text.mark(range, key, value as Value);
+  }
+
+  /** Turns a layer into another kind, for example when a rectangle gets points of its own. */
+  setType(nodeId: string, type: NodeType): void {
+    this.tree.getNodeByID(nodeId as TreeID)?.data.set('type', type);
+  }
+
   setProperty(nodeId: string, key: keyof NodeProperties, value: unknown): void {
     const node = this.tree.getNodeByID(nodeId as TreeID);
     if (!node) throw new Error(`Unknown node ${nodeId}`);
     if (key === 'characters') {
-      const text = (node.data as LoroMap).ensureMergeableText('characters');
-      text.splice(0, text.length, String(value ?? ''));
+      (node.data as LoroMap).ensureMergeableText('characters').update(String(value ?? ''));
+    } else if (key === 'styledRanges') {
+      const text = this.getText(nodeId);
+      for (const style of RUN_STYLE_KEYS) if (text.length > 0) text.unmark({ start: 0, end: text.length }, style);
+      writeRanges(text, value as StyledRange[]);
     } else {
       node.data.set(key, value as Value);
     }
@@ -154,6 +244,23 @@ export class DocumentStore {
 
   exportUpdates(from?: VersionVector): Uint8Array {
     return this.doc.export(from ? { mode: 'update', from } : { mode: 'update' });
+  }
+
+  /** How many operations this peer has written. */
+  localOperationCount(): number {
+    return this.version().toJSON().get(this.peerId) ?? 0;
+  }
+
+  hasLocalChanges(): boolean {
+    return this.localOperationCount() > 0;
+  }
+
+  /** Exports only this peer's operations, starting at `fromCount`. */
+  exportLocalUpdates(fromCount: number): Uint8Array {
+    const known = this.version().toJSON();
+    if (fromCount > 0) known.set(this.peerId, fromCount);
+    else known.delete(this.peerId);
+    return this.exportUpdates(new VersionVector(known));
   }
 
   importRemote(bytes: Uint8Array): void {
@@ -176,6 +283,15 @@ export class DocumentStore {
 
   version(): VersionVector {
     return this.doc.oplogVersion();
+  }
+
+  /** How colours are shown. Everyone who opens the file sees the same. */
+  get colorProfile(): ColorProfile {
+    return this.doc.getMap('meta').get('colorProfile') === 'display-p3' ? 'display-p3' : 'srgb';
+  }
+
+  setColorProfile(profile: ColorProfile): void {
+    this.transact('color-profile', () => this.doc.getMap('meta').set('colorProfile', profile));
   }
 
   toJSON(): DocumentJSON {
@@ -216,9 +332,14 @@ export class DocumentStore {
         const nodeId = treeId ?? '*';
         for (const key of Object.keys(event.diff.updated)) this.emit({ nodeId, key, origin });
       } else if (event.diff.type === 'tree') {
-        for (const change of event.diff.diff) this.emit({ nodeId: change.target, key: '__tree', origin });
+        for (const change of event.diff.diff) {
+          const parents: (string | null)[] = [];
+          if (change.action !== 'delete') parents.push(change.parent ?? null);
+          if (change.action !== 'create') parents.push(change.oldParent ?? null);
+          this.emit({ nodeId: change.target, key: '__tree', origin, parents });
+        }
       } else if (event.diff.type === 'text') {
-        this.emit({ nodeId: treeId ?? '*', key: 'characters', origin });
+        this.emit({ nodeId: treeId ?? '*', key: 'characters', origin, delta: event.diff.diff });
       }
     }
   }

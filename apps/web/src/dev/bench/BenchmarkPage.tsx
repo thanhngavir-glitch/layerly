@@ -71,7 +71,7 @@ function countNodes(store: DocumentStore): number {
   return store.getNodeIds().filter(id => store.getNode(id, false)?.type !== 'PAGE').length;
 }
 
-export function BenchmarkPage() {
+export default function BenchmarkPage() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [result, setResult] = useState<BenchmarkResult | null>(null);
   const [goldenReady, setGoldenReady] = useState(false);
@@ -98,7 +98,10 @@ export function BenchmarkPage() {
         await renderer.init(canvas.current, { colorSpace: isDisplayP3 ? 'display-p3' : 'srgb' });
         renderer.applySceneDiff(diff);
         renderer.setViewport({ x: 0, y: 0, zoom: 1, width: 128, height: 128 });
-        if (new URLSearchParams(window.location.search).has('overlay')) renderer.setOverlay([{ kind: 'selection', bounds: { x: 10, y: 10, width: 58, height: 48 }, color: [0.1, 0.45, 1, 1] }, { kind: 'handle', bounds: { x: 8, y: 8, width: 6, height: 6 }, color: [1, 1, 1, 1] }]);
+        if (new URLSearchParams(window.location.search).has('overlay')) renderer.setOverlay([
+          { kind: 'outline', closed: true, color: [0.1, 0.45, 1, 1], points: [{ x: 10, y: 10 }, { x: 68, y: 10 }, { x: 68, y: 58 }, { x: 10, y: 58 }] },
+          { kind: 'handle', center: { x: 11, y: 11 }, size: 6, color: [0.1, 0.45, 1, 1] },
+        ]);
         renderer.render();
         if (active) setGoldenReady(true);
         return;
@@ -129,8 +132,8 @@ export function BenchmarkPage() {
   return (
     <main style={{ fontFamily: 'system-ui', padding: 16 }}>
       <h1>{isGolden ? 'Golden scene' : 'Benchmark Canvas'}</h1>
-      {isGolden ? <pre data-testid="golden-ready">{goldenReady ? 'ready' : 'Đang dựng…'}</pre> : <><p>DocumentStore → SceneGraph → CanvasKitRenderer, 10.000 node, hai ca zoom-out và pan/zoom, mỗi ca 300 frame rAF</p><pre data-testid="benchmark-result">{result ? JSON.stringify(result, null, 2) : 'Đang đo…'}</pre></>}
-      <canvas ref={canvas} data-testid={isGolden ? 'golden-canvas' : 'benchmark-canvas'} width={isGolden ? 128 : window.innerWidth} height={isGolden ? 128 : 720} style={{ border: isGolden ? 'none' : '1px solid #ddd', width: isGolden ? 128 : '100%', height: isGolden ? 128 : 400 }} />
+      {isGolden ? <pre data-testid="golden-ready">{goldenReady ? 'ready' : 'Drawing…'}</pre> : <><p>DocumentStore → SceneGraph → CanvasKitRenderer, 10,000 nodes, zoomed out and panning, 300 animation frames each</p><pre data-testid="benchmark-result">{result ? JSON.stringify(result, null, 2) : 'Measuring…'}</pre></>}
+      <canvas ref={canvas} data-testid={isGolden ? 'golden-canvas' : 'benchmark-canvas'} width={isGolden ? 128 : window.innerWidth} height={isGolden ? 128 : 720} style={isGolden ? { position: 'fixed', top: 200, left: 16, width: 128, height: 128 } : { border: '1px solid #ddd', width: '100%', height: 400 }} />
     </main>
   );
 }

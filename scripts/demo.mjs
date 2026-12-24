@@ -1,0 +1,172 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { userInfo } from 'node:os';
+import { dirname, join } from 'node:path';
+import { createServer } from 'node:tls';
+import { demoPaths, isTaken, postgresTools, root } from './share-lib.mjs';
+
+/** Runs the app with sample people on this computer only. */
+const paths = demoPaths();
+const { ports } = paths;
+const address = `http://localhost:${ports.app}`;
+const secureAddress = `https://localhost:${ports.secure}`;
+const database = `postgres://design_studio@127.0.0.1:${ports.postgres}/design_studio`;
+let tools;
+let server;
+let isPostgresOurs = false;
+let isStopping = false;
+
+function run(command, args, options = {}) {
+  const { status } = spawnSync(command, args, { cwd: root, stdio: 'inherit', ...options });
+  if (status !== 0) throw new Error(`${command.split('/').at(-1)} did not work.`);
+}
+
+const works = (command, args) =>
+  spawnSync(command, args, { cwd: root, stdio: 'ignore' }).status === 0;
+
+function startPostgres() {
+  const target = ['-h', '127.0.0.1', '-p', String(ports.postgres)];
+  if (!existsSync(join(paths.postgres, 'PG_VERSION'))) {
+    mkdirSync(paths.postgres, { recursive: true });
+    run(join(tools, 'initdb'), ['-D', paths.postgres, '--auth=trust', '--encoding=UTF8']);
+  }
+  if (works(join(tools, 'pg_isready'), target))
+    console.log(`PostgreSQL ${ports.postgres} already running, reusing it.`);
+  else {
+    // Set before it starts, because a start that fails late can leave it running.
+    isPostgresOurs = true;
+    const options = `-p ${ports.postgres} -c listen_addresses=127.0.0.1 -c unix_socket_directories=''`;
+    const start = ['-D', paths.postgres, '-l', paths.postgresLog, '-o', options, '-w', 'start'];
+    run(join(tools, 'pg_ctl'), start, { stdio: 'ignore' });
+  }
+  // The account that made the database is named after the person who uses this computer.
+  const query = (user, sql) =>
+    spawnSync(join(tools, 'psql'), [...target, '-U', user, '-d', 'postgres', '-Atc', sql], {
+      encoding: 'utf8',
+    });
+  if (query('design_studio', 'SELECT 1').status !== 0)
+    run(join(tools, 'createuser'), [...target, '-U', userInfo().username, '--createdb', 'design_studio']);
+  const found = query('design_studio', "SELECT 1 FROM pg_database WHERE datname = 'design_studio'");
+  if (found.stdout.trim() !== '1')
+    run(join(tools, 'createdb'), [...target, '-U', 'design_studio', 'design_studio']);
+}
+
+function ensureCertificate() {
+  const { certificate, key } = paths;
+  if (existsSync(certificate) && existsSync(key)) return;
+  mkdirSync(dirname(certificate), { recursive: true });
+  run(
+    'openssl',
+    [
+      ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '365'],
+      ...['-keyout', key, '-out', certificate, '-subj', '/CN=localhost'],
+      ...['-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
+    ],
+    { stdio: 'ignore' },
+  );
+}
+
+/** Safari does not keep the session cookie without HTTPS, not even on this computer. */
+function openSecureDoor() {
+  const files = { cert: readFileSync(paths.certificate), key: readFileSync(paths.key) };
+  const door = createServer(files, (visitor) => {
+    const app = connect(ports.app, '127.0.0.1');
+    visitor.pipe(app).pipe(visitor);
+    visitor.on('error', () => app.destroy()).on('close', () => app.destroy());
+    app.on('error', () => visitor.destroy()).on('close', () => visitor.destroy());
+  });
+  return new Promise((resolve, reject) => {
+    door.once('error', reject).listen(ports.secure, '127.0.0.1', resolve);
+  });
+}
+
+async function startServer(password) {
+  server = spawn(process.execPath, ['--import', 'tsx', 'apps/server/src/main.ts'], {
+    cwd: root,
+    env: {
+      ...process.env,
+      NODE_ENV: 'development',
+      DEMO_AUTO_LOGIN: '1',
+      DEMO_PASSWORD: password,
+      ALLOWED_EMAIL_DOMAINS: '',
+      APP_ORIGIN: `${address},${secureAddress}`,
+      PORT: String(ports.app),
+      HOST: '127.0.0.1',
+      DATABASE_URL: database,
+      DATA_DIR: paths.data,
+      STATIC_DIR: join(root, 'apps/web/dist'),
+      TLS_CERT_FILE: '',
+      TLS_KEY_FILE: '',
+      FEATURE_FLAGS: 'editor',
+    },
+    stdio: 'inherit',
+  });
+  server.once('exit', () => {
+    if (!isStopping) void stop('The app ended by itself.');
+  });
+  for (let count = 0; !works('curl', ['-sf', '-m', '2', `${address}/healthz`]); count += 1) {
+    if (count > 100) throw new Error(`The app did not become ready on ${address}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (isStopping) return;
+  }
+}
+
+/** Ends everything this script started, and nothing else. */
+async function stop(problem) {
+  if (isStopping) return;
+  isStopping = true;
+  if (problem) console.error(problem);
+  if (server && server.exitCode === null && server.signalCode === null)
+    await new Promise((resolve) => {
+      const force = setTimeout(() => server.kill('SIGKILL'), 10_000);
+      server.once('exit', () => {
+        clearTimeout(force);
+        resolve();
+      });
+      server.kill('SIGTERM');
+    });
+  if (isPostgresOurs)
+    spawnSync(join(tools, 'pg_ctl'), ['-D', paths.postgres, '-m', 'fast', '-w', 'stop']);
+  if (existsSync(paths.pid)) unlinkSync(paths.pid);
+  process.exit(problem ? 1 : 0);
+}
+
+try {
+  tools = postgresTools();
+  for (const port of [ports.app, ports.secure])
+    if (await isTaken(port))
+      throw new Error(`Port ${port} is used by another program. Is the demo running already?`);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => void stop());
+for (const output of [process.stdout, process.stderr]) output.on('error', () => undefined);
+mkdirSync(dirname(paths.pid), { recursive: true });
+writeFileSync(paths.pid, String(process.pid));
+try {
+  startPostgres();
+  ensureCertificate();
+  run('pnpm', ['exec', 'tsx', 'apps/server/src/db/migrate.ts'], {
+    env: { ...process.env, DATABASE_URL: database },
+  });
+  run('pnpm', ['build']);
+  // A new one for every start, so what is printed is always right and none is kept in git.
+  const password = randomBytes(6).toString('hex');
+  await startServer(password);
+  await openSecureDoor();
+  console.log(
+    [
+      'Design Studio demo is ready',
+      `Person 1: ${address}/`,
+      `Person 2: ${address}/?as=2`,
+      `Safari:   ${secureAddress}/`,
+      `Login form: demo1@example.com, demo2@example.com or demo3@example.com with password ${password}`,
+      'Demo auto-login is enabled. Press Ctrl+C to stop.',
+    ].join('\n'),
+  );
+} catch (error) {
+  await stop(error.message);
+}

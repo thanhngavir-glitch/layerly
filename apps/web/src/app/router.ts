@@ -1,0 +1,22 @@
+import { useSyncExternalStore } from 'react';
+
+const CHANGE = 'app:navigate';
+
+export function navigate(path: string, { replace = false } = {}): void {
+  if (path === window.location.pathname + window.location.search) return;
+  window.history[replace ? 'replaceState' : 'pushState']({}, '', path);
+  window.dispatchEvent(new Event(CHANGE));
+}
+
+function subscribe(listener: () => void): () => void {
+  window.addEventListener('popstate', listener);
+  window.addEventListener(CHANGE, listener);
+  return () => {
+    window.removeEventListener('popstate', listener);
+    window.removeEventListener(CHANGE, listener);
+  };
+}
+
+export function usePath(): string {
+  return useSyncExternalStore(subscribe, () => window.location.pathname);
+}

@@ -12,13 +12,17 @@
   },
   "dependencies": {
     "@design-studio/document": "workspace:*",
+    "@design-studio/editor-engine": "workspace:*",
+    "@design-studio/geometry": "workspace:*",
+    "@design-studio/io": "workspace:*",
     "@design-studio/renderer-api": "workspace:*",
     "@design-studio/renderer-canvaskit": "workspace:*",
+    "@design-studio/scene": "workspace:*",
     "@vitejs/plugin-react": "5.0.4",
+    "fflate": "0.8.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@design-studio/geometry": "workspace:*",
-    "@design-studio/scene": "workspace:*"
+    "zustand": "5.1.1"
   },
   "devDependencies": {}
 }

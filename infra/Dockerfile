@@ -5,7 +5,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml pnpmfile.cjs ./
 COPY apps/server/package.json apps/server/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/document/package.json packages/document/package.json
+COPY packages/engine/editor/package.json packages/engine/editor/package.json
 COPY packages/engine/geometry/package.json packages/engine/geometry/package.json
+COPY packages/engine/io/package.json packages/engine/io/package.json
 COPY packages/engine/scene/package.json packages/engine/scene/package.json
 COPY packages/renderer/api/package.json packages/renderer/api/package.json
 COPY packages/renderer/canvaskit/package.json packages/renderer/canvaskit/package.json
@@ -18,6 +20,10 @@ ENV NODE_ENV=production
 WORKDIR /app
 RUN addgroup -S designstudio && adduser -S designstudio -G designstudio
 COPY --from=build --chown=designstudio:designstudio /app/node_modules ./node_modules
+# pnpm links the dependencies of a package inside the folder of that package.
+COPY --from=build --chown=designstudio:designstudio /app/apps/server/node_modules ./apps/server/node_modules
+COPY --from=build --chown=designstudio:designstudio /app/packages/document/node_modules ./packages/document/node_modules
+COPY --from=build --chown=designstudio:designstudio /app/packages/document/package.json ./packages/document/package.json
 COPY --from=build --chown=designstudio:designstudio /app/apps/server/dist ./apps/server/dist
 COPY --from=build --chown=designstudio:designstudio /app/apps/server/package.json ./apps/server/package.json
 COPY --from=build --chown=designstudio:designstudio /app/apps/server/src/db/migrations ./apps/server/src/db/migrations

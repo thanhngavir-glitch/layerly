@@ -1,0 +1,13 @@
+.git
+.claude
+.dev-certs
+.turbo
+.env
+.env.*
+**/node_modules
+**/dist
+data
+target
+test-results
+playwright-report
+infra/certs

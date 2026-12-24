@@ -1,0 +1,270 @@
+import { DocumentStore, DocumentSyncClient, type SyncFailure, type SyncStatus } from '@design-studio/document';
+import {
+  EditorController,
+  isMac,
+  Signal,
+  type ClipboardContent,
+  type ClipboardPort,
+  type EditorSettings,
+} from '@design-studio/editor-engine';
+import type { SceneDiff } from '@design-studio/renderer-api';
+import type { CanvasKitRenderer } from '@design-studio/renderer-canvaskit';
+import type { User } from '../app/store.js';
+import { theme } from '../ui/theme.js';
+import { showToast } from '../ui/Toast.js';
+import { Comments } from './comments.js';
+import { hostActions } from './host-actions.js';
+import { listenToKeyboard } from './keyboard-input.js';
+import { readPalette } from './overlay-palette.js';
+import { claimSystemClipboard } from './system-clipboard.js';
+import { saveThumbnail } from './thumbnail.js';
+
+export type LeftView = 'file' | 'assets' | 'variables';
+export type EditorDialog = 'actions' | 'shortcuts' | 'preferences' | 'memory' | 'share' | 'export';
+export type EditorLayout = {
+  isUiHidden: boolean;
+  isLeftCollapsed: boolean;
+  leftView: LeftView;
+  dialog?: EditorDialog;
+  /** The layer or page whose name is being edited. */
+  renaming?: string;
+};
+
+const SETTINGS_KEY = 'ds-editor-settings';
+const CLIPBOARD_KEY = 'ds-clipboard';
+const THUMBNAIL_DELAY_MS = 800;
+
+/** Lets people copy between tabs and files. Falls back to this tab when storage is full. */
+class SharedClipboard implements ClipboardPort {
+  private own?: { content: ClipboardContent; stored: string | null };
+
+  read(): ClipboardContent | undefined {
+    const stored = localStorage.getItem(CLIPBOARD_KEY);
+    if (this.own && this.own.stored === stored) return this.own.content;
+    try {
+      return stored ? (JSON.parse(stored) as ClipboardContent) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  write(content: ClipboardContent): void {
+    claimSystemClipboard();
+    try {
+      localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(content));
+    } catch {
+      localStorage.removeItem(CLIPBOARD_KEY);
+    }
+    this.own = { content, stored: localStorage.getItem(CLIPBOARD_KEY) };
+  }
+}
+
+function storedSettings(): Partial<EditorSettings> {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<EditorSettings>;
+  } catch {
+    return {};
+  }
+}
+
+/** Everything that lives as long as one file is open, independent of React. */
+export class EditorSession {
+  readonly controller = new EditorController(DocumentStore.replica(), {
+    clipboard: new SharedClipboard(),
+    settings: storedSettings(),
+  });
+  readonly status = new Signal<SyncStatus>('connecting');
+  readonly failure = new Signal<SyncFailure | undefined>(undefined);
+  readonly isLoaded = new Signal(false);
+  readonly layout = new Signal<EditorLayout>({
+    isUiHidden: false,
+    isLeftCollapsed: false,
+    leftView: 'file',
+  });
+  readonly mac = isMac();
+  readonly comments: Comments;
+  canvas?: HTMLCanvasElement;
+  /** Receives the keys while a text is being edited. */
+  textField?: HTMLTextAreaElement;
+  private readonly reportedFonts = new Set<string>();
+  private readonly client: DocumentSyncClient;
+  /** Draws the canvas and the files that are exported. Missing until it has loaded. */
+  renderer?: CanvasKitRenderer;
+  readonly exporting = new Signal(false);
+  private readonly cleanups: (() => void)[] = [];
+  private frame = 0;
+  private thumbnailTimer?: ReturnType<typeof setTimeout>;
+  private isThumbnailStale = false;
+
+  constructor(
+    readonly fileId: string,
+    user: User,
+  ) {
+    const { controller } = this;
+    const { presence, store } = controller;
+    this.comments = new Comments(
+      fileId,
+      user,
+      controller,
+      new URLSearchParams(window.location.search).get('thread') ?? undefined,
+    );
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    this.client = new DocumentSyncClient(store, {
+      url: `${protocol}//${window.location.host}/sync`,
+      fileId,
+      appVersion: '0.1.0',
+      onStatus: (status) => {
+        const wasConnected = this.status.value === 'saved' || this.status.value === 'saving';
+        const isConnected = status === 'saved' || status === 'saving';
+        this.status.publish(status);
+        if (isConnected && !wasConnected) {
+          presence.announce();
+          void this.comments.load();
+        }
+        if (!isConnected && wasConnected) presence.clear();
+      },
+      onFatal: (reason) => this.failure.publish(reason),
+      onPresence: (clientId, data) => presence.receive(clientId, data),
+      onEvent: (event, payload) => {
+        const clientId = (payload as { clientId?: string } | undefined)?.clientId;
+        if (event === 'presence_joined') presence.announce();
+        if (event === 'presence_left' && clientId) presence.leave(clientId);
+        this.comments.receive(event, payload);
+      },
+    });
+    presence.connect({ id: user.id, name: user.name }, (data) => this.client.sendPresence(data));
+    controller.host = hostActions(this);
+    this.listen();
+    this.client.start();
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.frame);
+    this.keepThumbnail();
+    for (const cleanup of this.cleanups) cleanup();
+    this.client.stop();
+    this.comments.dispose();
+    this.controller.dispose();
+    this.renderer = undefined;
+  }
+
+  /** Shortcuts such as Tab and the arrow keys go to the canvas after using a button. */
+  readonly focusCanvas = (): void => (this.textField ?? this.canvas)?.focus({ preventScroll: true });
+
+  changeLayout(change: Partial<EditorLayout>): void {
+    this.layout.publish({ ...this.layout.value, ...change });
+  }
+
+  /** From now on the canvas is painted with this renderer. Returns how to stop that. */
+  attachRenderer(renderer: CanvasKitRenderer): () => void {
+    this.renderer = renderer;
+    this.controller.measureLabel = (text) => renderer.measureLabel(text);
+    this.controller.setTextShaper(renderer.text);
+    const stop = this.controller.onSceneDiff((diff) => {
+      renderer.applySceneDiff(diff);
+      this.reportMissingFonts(diff);
+      this.renewThumbnail();
+    });
+    this.schedule();
+    return () => {
+      stop();
+      this.keepThumbnail();
+      if (this.renderer !== renderer) return;
+      this.renderer = undefined;
+      this.controller.setTextShaper(undefined);
+    };
+  }
+
+  readonly onFontsChanged = (): void => {
+    if (!this.renderer) return;
+    this.controller.setTextShaper(this.renderer.text);
+    this.renewThumbnail();
+  };
+
+  private reportMissingFonts({ upsert }: SceneDiff): void {
+    const missing = upsert
+      .flatMap(({ text }) => (text && this.controller.textShaper?.missingFonts(text)) || [])
+      .filter((family) => !this.reportedFonts.has(family));
+    if (missing.length === 0) return;
+    const families = [...new Set(missing)];
+    for (const family of families) this.reportedFonts.add(family);
+    showToast(`${families.join(', ')} is not available, so Inter is shown instead.`);
+  }
+
+  /** A picture that arrives changes how the page looks, although the document stays the same. */
+  readonly onPictureLoaded = (): void => {
+    this.schedule();
+    this.renewThumbnail();
+  };
+
+  readonly schedule = (): void => {
+    if (this.frame) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      this.paint();
+    });
+  };
+
+  private paint(): void {
+    const { controller, renderer } = this;
+    controller.refresh();
+    if (!this.isLoaded.value && controller.pageId) this.isLoaded.publish(true);
+    if (!renderer || controller.view.width === 0) return;
+    renderer.setViewport({
+      ...controller.camera.value,
+      ...controller.view,
+      pixelRatio: window.devicePixelRatio,
+    });
+    renderer.setOverlay(controller.overlay());
+    renderer.render();
+  }
+
+  private listen(): void {
+    const { controller, client } = this;
+    const on = (target: EventTarget, type: string, listener: (event: never) => void) => {
+      target.addEventListener(type, listener as EventListener);
+      this.cleanups.push(() => target.removeEventListener(type, listener as EventListener));
+    };
+    on(window, 'offline', () => client.networkOffline());
+    on(window, 'online', () => client.networkOnline());
+    on(window, 'pagehide', () => {
+      client.flush();
+      this.keepThumbnail();
+    });
+    on(window, 'beforeunload', (event: BeforeUnloadEvent) => {
+      if (this.status.value === 'offline' && client.hasUnsavedChanges) event.preventDefault();
+    });
+    this.cleanups.push(
+      listenToKeyboard(this),
+      controller.onInvalidate(this.schedule),
+      controller.settings.subscribe(() =>
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(controller.settings.value)),
+      ),
+      theme.subscribe(() => this.applyTheme()),
+    );
+    this.applyTheme();
+    this.schedule();
+  }
+
+  private applyTheme(): void {
+    this.controller.palette = readPalette();
+    this.schedule();
+  }
+
+  private renewThumbnail(): void {
+    this.isThumbnailStale = true;
+    clearTimeout(this.thumbnailTimer);
+    this.thumbnailTimer = setTimeout(() => this.keepThumbnail(), THUMBNAIL_DELAY_MS);
+  }
+
+  private keepThumbnail(): void {
+    clearTimeout(this.thumbnailTimer);
+    if (!this.renderer || !this.isThumbnailStale || !this.isLoaded.value) return;
+    // The file was deleted or can no longer be opened.
+    if (this.failure.value) return;
+    this.isThumbnailStale = false;
+    // The file page shows the first page, whatever page is open here.
+    if (this.controller.commands.pages()[0]?.id !== this.controller.pageId) return;
+    void saveThumbnail(this.fileId, this.renderer);
+  }
+}

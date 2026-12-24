@@ -1,1 +1,1 @@
-{"extends": "../../tsconfig.base.json", "compilerOptions": {"jsx": "react-jsx", "outDir": "dist", "types": ["vite/client"]}, "include": ["src"], "exclude": ["src/**/*.spec.ts"]}
+{"extends": "../../tsconfig.base.json", "compilerOptions": {"jsx": "react-jsx", "outDir": "dist", "types": ["vite/client"], "paths": {"@design-studio/editor-engine": ["../../packages/engine/editor/src/index.ts"]}}, "include": ["src"], "exclude": ["src/**/*.spec.ts"]}
