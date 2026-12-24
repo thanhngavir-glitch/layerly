@@ -34,8 +34,8 @@ Web app thiết kế cho team dùng nội bộ: vẽ, sửa cùng nhau realtime,
 
 | # | Phase | Status |
 |---|-------|--------|
-| 1 | [Phase 01: Nền móng: repo, document model, renderer](./phase-01-foundation.md) | Pending |
-| 2 | [Phase 02: Server, đăng nhập, sync realtime, triển khai](./phase-02-server-sync-deploy.md) | Pending |
+| 1 | [Phase 01: Nền móng: repo, document model, renderer](./phase-01-foundation.md) | Done |
+| 2 | [Phase 02: Server, đăng nhập, sync realtime, triển khai](./phase-02-server-sync-deploy.md) | Done |
 | 3 | [Phase 03: Editor dùng được (bản đầu cho team)](./phase-03-editor-mvp.md) | Pending |
 | 16 | [Phase 16: Kho PSD tối thiểu](./phase-16-psd-vault.md) | Pending |
 | 17 | [Phase 17: Mở PSD để export](./phase-17-psd-export-viewer.md) | Pending |

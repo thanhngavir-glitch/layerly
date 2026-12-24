@@ -2,6 +2,7 @@ declare module 'loro-crdt/nodejs/index.js' {
   export type TreeID = string;
   export type Value = any;
   export type VersionVector = any;
+  export const VersionVector: { decode(bytes: Uint8Array): VersionVector };
   export type LoroEventBatch = { by:'local'|'import'|'checkout'; origin?:string; events:any[] };
   export class LoroText { length:number; insert(index:number,value:string):void; splice(index:number,length:number,value:string):string; mark(range:{start:number;end:number},key:string,value:any):void; toString():string; toDelta():any[]; }
   export class LoroMap { get(key:string): any; set(key:string,value:any):void; setContainer(key:string,child:any):any; ensureMergeableMap(key:string):LoroMap; ensureMergeableText(key:string):LoroText; entries(): [string,any][]; toJSON():any; }

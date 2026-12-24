@@ -1,6 +1,6 @@
 ---
 title: "Phase 01: Nền móng: repo, document model, renderer"
-status: todo
+status: done
 effort: 8pw
 depends_on: []
 ---

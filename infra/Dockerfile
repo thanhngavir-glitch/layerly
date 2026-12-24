@@ -1,0 +1,30 @@
+FROM node:22-alpine AS deps
+WORKDIR /app
+RUN corepack enable
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml pnpmfile.cjs ./
+COPY apps/server/package.json apps/server/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages/document/package.json packages/document/package.json
+COPY packages/engine/geometry/package.json packages/engine/geometry/package.json
+COPY packages/engine/scene/package.json packages/engine/scene/package.json
+COPY packages/renderer/api/package.json packages/renderer/api/package.json
+COPY packages/renderer/canvaskit/package.json packages/renderer/canvaskit/package.json
+RUN pnpm install --frozen-lockfile
+FROM deps AS build
+COPY . .
+RUN pnpm build
+FROM node:22-alpine AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+RUN addgroup -S designstudio && adduser -S designstudio -G designstudio
+COPY --from=build --chown=designstudio:designstudio /app/node_modules ./node_modules
+COPY --from=build --chown=designstudio:designstudio /app/apps/server/dist ./apps/server/dist
+COPY --from=build --chown=designstudio:designstudio /app/apps/server/package.json ./apps/server/package.json
+COPY --from=build --chown=designstudio:designstudio /app/apps/server/src/db/migrations ./apps/server/src/db/migrations
+COPY --from=build --chown=designstudio:designstudio /app/apps/web/dist ./apps/web/dist
+COPY --from=build --chown=designstudio:designstudio /app/packages/document/dist ./packages/document/dist
+RUN mkdir -p /data && chown designstudio:designstudio /data
+USER designstudio
+EXPOSE 4322
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD wget --no-verbose --tries=1 --spider https://127.0.0.1:4322/healthz --no-check-certificate || exit 1
+CMD ["node", "apps/server/dist/main.js"]

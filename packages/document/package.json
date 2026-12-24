@@ -2,8 +2,17 @@
   "name": "@design-studio/document",
   "version": "0.1.0",
   "type": "module",
-  "exports": "./index.d.ts",
-  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    },
+    "./sync": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "lint": "eslint src",
@@ -13,5 +22,6 @@
   "dependencies": {
     "loro-crdt": "1.21.2",
     "zod": "4.6.7"
-  }
+  },
+  "main": "./dist/index.js"
 }

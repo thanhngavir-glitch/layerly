@@ -1,6 +1,6 @@
 ---
 title: "Phase 02: Server, đăng nhập, sync realtime, triển khai"
-status: todo
+status: done
 effort: 6pw
 depends_on: [phase-01]
 ---
@@ -20,15 +20,15 @@ Thông tin mail server do người dùng cung cấp và kiểm chứng (ghi vào
 
 ## Requirements
 
-- [ ] Fastify phục vụ HTTPS bằng `TLS_CERT_FILE`/`TLS_KEY_FILE`, phục vụ luôn bản build của `apps/web`.
-- [ ] Postgres + Drizzle: bảng `users` (email, tên, `disabled`), `sessions`, `files`, `doc_updates`, `doc_snapshots`.
-- [ ] Đăng nhập theo `architecture.md` mục 7, gói trong `apps/server/src/modules/auth/` (một bước nhỏ, không có adapter khác).
-- [ ] REST tối thiểu: đăng nhập, đăng xuất, `me`, tạo/liệt kê/đổi tên/xóa file, `GET /api/config` trả feature flag (`architecture.md` mục 2).
-- [ ] Migration `schemaVersion` của tài liệu chạy ở server khi mở phòng, trước `join` đầu tiên (`architecture.md` mục 4).
-- [ ] Phòng sync theo `architecture.md` mục 6: join, sync, update, ack sau khi ghi bền, presence, nén snapshot.
-- [ ] Hàm `roleFor(user, file)` trong `apps/server/src/modules/permissions/` là chỗ duy nhất quyết định quyền. Ở phase này mọi user đăng nhập là `editor`. P13 thay bằng mô hình quyền thật. Socket từ chối `update` nếu role là `viewer`.
-- [ ] Client sync trong `packages/document/sync/`: kết nối, gửi update gom theo frame, reconnect với backoff, gửi lại update chưa ack.
-- [ ] `infra/docker-compose.yml` (`app`, `postgres`), `Dockerfile`, `.env.example`, `backup.sh`, `infra/README.md` (cài đặt, cấu hình, backup, restore, nâng cấp, rollback).
+- [x] Fastify phục vụ HTTPS bằng `TLS_CERT_FILE`/`TLS_KEY_FILE`, phục vụ luôn bản build của `apps/web`.
+- [x] Postgres + Drizzle: bảng `users` (email, tên, `disabled`), `sessions`, `files`, `doc_updates`, `doc_snapshots`.
+- [x] Đăng nhập theo `architecture.md` mục 7, gói trong `apps/server/src/modules/auth/` (một bước nhỏ, không có adapter khác).
+- [x] REST tối thiểu: đăng nhập, đăng xuất, `me`, tạo/liệt kê/đổi tên/xóa file, `GET /api/config` trả feature flag (`architecture.md` mục 2).
+- [x] Migration `schemaVersion` của tài liệu chạy ở server khi mở phòng, trước `join` đầu tiên (`architecture.md` mục 4).
+- [x] Phòng sync theo `architecture.md` mục 6: join, sync, update, ack sau khi ghi bền, presence, nén snapshot.
+- [x] Hàm `roleFor(user, file)` trong `apps/server/src/modules/permissions/` là chỗ duy nhất quyết định quyền. Ở phase này mọi user đăng nhập là `editor`. P13 thay bằng mô hình quyền thật. Socket từ chối `update` nếu role là `viewer`.
+- [x] Client sync trong `packages/document/sync/`: kết nối, gửi update gom theo frame, reconnect với backoff, gửi lại update chưa ack.
+- [x] `infra/docker-compose.yml` (`app`, `postgres`), `Dockerfile`, `.env.example`, `backup.sh`, `infra/README.md` (cài đặt, cấu hình, backup, restore, nâng cấp, rollback).
 
 ## Files / modules sở hữu
 
