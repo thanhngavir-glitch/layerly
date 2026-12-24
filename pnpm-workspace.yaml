@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+  - packages/*
+  - packages/engine/*
+  - packages/renderer/*
+allowBuilds:
+  esbuild: true

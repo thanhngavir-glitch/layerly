@@ -1,0 +1,24 @@
+{
+  "name": "@design-studio/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4318",
+    "build": "vite build",
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@design-studio/document": "workspace:*",
+    "@design-studio/renderer-api": "workspace:*",
+    "@design-studio/renderer-canvaskit": "workspace:*",
+    "@vitejs/plugin-react": "5.0.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@design-studio/geometry": "workspace:*",
+    "@design-studio/scene": "workspace:*"
+  },
+  "devDependencies": {}
+}
