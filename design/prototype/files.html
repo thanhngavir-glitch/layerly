@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recents · Design Studio</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/components.css">
+  <link rel="stylesheet" href="assets/css/pages.css">
+</head>
+<body class="files">
+  <a class="sr-only" href="#fb-content">Skip to content</a>
+  <div class="fb">
+    <!-- ============ Sidebar (240px desktop, drawer below 768px) ============ -->
+    <nav class="fb-side" id="fb-side" aria-label="Workspace">
+      <div class="team-switch">
+        <button class="team-switch__btn" type="button" id="team-btn" aria-haspopup="menu" aria-expanded="false">
+          <span class="team-avatar" style="--c: var(--mp-2)">P</span>
+          <span id="team-name">Product Design</span>
+          <svg class="i i--sm" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+        </button>
+        <button class="icon-btn icon-btn--lg bell has-unread" type="button" id="bell" aria-label="Notifications, 2 unread" aria-haspopup="menu" data-tip="Notifications">
+          <svg class="i" aria-hidden="true"><use href="#i-bell"/></svg>
+        </button>
+      </div>
+
+      <label class="fb-search">
+        <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="search" id="search" placeholder="Search" aria-label="Search files and folders">
+      </label>
+
+      <button class="nav-item" type="button" data-nav="recents"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg>Recents</button>
+      <button class="nav-item" type="button" data-nav="drafts"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg>Drafts</button>
+      <button class="nav-item" type="button" data-nav="folders"><svg class="i" aria-hidden="true"><use href="#i-layout-grid"/></svg>All folders</button>
+      <button class="nav-item" type="button" data-nav="trash"><svg class="i" aria-hidden="true"><use href="#i-trash-2"/></svg>Trash</button>
+
+      <button class="nav-section" type="button" id="starred-toggle" aria-expanded="true" aria-controls="starred-list">
+        <svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg>Starred
+      </button>
+      <div id="starred-list"></div>
+
+      <div class="spacer"></div>
+      <button class="me-row" type="button" id="me-btn" aria-haspopup="menu">
+        <span class="avatar" style="--c: var(--mp-3)">LP</span>
+        <span class="who">Lan Phạm<small>lan.pham@example.com</small></span>
+        <svg class="i i--sm" aria-hidden="true"><use href="#i-chevrons-up-down"/></svg>
+      </button>
+    </nav>
+    <div class="fb-side-scrim" id="side-scrim"></div>
+
+    <!-- ============ Main ============ -->
+    <main class="fb-main">
+      <header class="fb-top">
+        <button class="icon-btn icon-btn--lg hamburger" type="button" id="hamburger" aria-label="Open sidebar" aria-controls="fb-side"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
+        <div class="crumb" id="crumb"></div>
+        <div class="fb-actions" id="top-actions"></div>
+      </header>
+      <section class="fb-content" id="fb-content" tabindex="-1" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <button class="help-fab" type="button" aria-label="Help and resources" data-tip="Help and resources" data-tip-place="left-start"><svg class="i" aria-hidden="true"><use href="#i-circle-help"/></svg></button>
+
+  <!-- ============ Dialog: New folder ============ -->
+  <div class="scrim" id="dlg-folder" data-dialog hidden>
+    <form class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-folder-title" id="folder-form" novalidate>
+      <div class="dialog__head"><h2 class="dialog__title" id="dlg-folder-title">Create new folder</h2><button class="icon-btn" type="button" data-close-dialog aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog__body">
+        <label class="dlg-label" for="folder-name">Folder name</label>
+        <input class="input" id="folder-name" autocomplete="off" placeholder="e.g. Mobile app redesign" autofocus aria-describedby="folder-error">
+        <div class="field-error" id="folder-error" hidden><svg class="i i--sm" aria-hidden="true"><use href="#i-circle-alert"/></svg><span></span></div>
+        <p class="dlg-hint">Folders belong to the team <b>Product Design</b>. Everyone in the team can view them.</p>
+      </div>
+      <div class="dialog__foot"><button class="btn btn--secondary btn--md" type="button" data-close-dialog>Cancel</button><button class="btn btn--primary btn--md" type="submit">Create folder</button></div>
+    </form>
+  </div>
+
+  <!-- ============ Dialog: Share (folder or file) ============ -->
+  <div class="scrim" id="dlg-share" data-dialog data-share hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-share-title">
+      <div class="dialog__head"><h2 class="dialog__title" id="dlg-share-title">Share folder</h2><button class="icon-btn" type="button" data-close-dialog aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog__body">
+        <div style="display:flex; gap:8px; align-items:flex-start">
+          <div class="share-invite" style="flex:1"><input type="text" placeholder="Add comma separated emails to invite" aria-label="Emails to invite" autofocus></div>
+          <button class="select select--outline" type="button" data-share-role style="height:40px"><span>can view</span><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+          <button class="btn btn--primary btn--lg" type="button" data-share-send>Invite</button>
+        </div>
+        <div class="form-error" data-share-error role="alert" hidden><svg class="i i--sm" aria-hidden="true"><use href="#i-circle-alert"/></svg><span></span></div>
+        <div class="link-access">
+          <span class="ico"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg></span>
+          <div style="flex:1; min-width:0"><b>Link access</b><br><button class="select select--ghost" type="button" data-share-link style="padding-left:0"><span>Anyone at the company with the link can view</span><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></button></div>
+        </div>
+        <div class="people">
+          <div class="person"><span class="avatar avatar--lg" style="--c: var(--mp-3)">LP</span><div class="who">Lan Phạm (you)<small>lan.pham@example.com</small></div><span class="ps__muted">owner</span></div>
+          <div class="person"><span class="avatar avatar--lg" style="--c: var(--mp-1)">MA</span><div class="who">Minh Anh<small>minh.anh@example.com</small></div><button class="select select--ghost" type="button" data-person-role><span>can edit</span><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></button></div>
+          <div class="person"><span class="avatar avatar--lg" style="--c: var(--mp-4)">QH</span><div class="who">Quốc Huy<small>quoc.huy@example.com</small></div><button class="select select--ghost" type="button" data-person-role><span>can view</span><svg class="i" aria-hidden="true"><use href="#i-chevron-down"/></svg></button></div>
+        </div>
+      </div>
+      <div class="dialog__foot" style="justify-content:space-between"><button class="btn btn--secondary btn--md" type="button" data-share-copy><svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Copy link</button><button class="btn btn--secondary btn--md" type="button" data-close-dialog>Done</button></div>
+    </div>
+  </div>
+
+  <!-- ============ Dialog: Move file ============ -->
+  <div class="scrim" id="dlg-move" data-dialog hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-move-title">
+      <div class="dialog__head"><h2 class="dialog__title" id="dlg-move-title">Move file</h2><button class="icon-btn" type="button" data-close-dialog aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <div class="dialog__body"><span class="ps__muted" id="move-file-name"></span><div class="move-list" id="move-list" role="listbox" aria-label="Destination"></div></div>
+      <div class="dialog__foot"><button class="btn btn--secondary btn--md" type="button" data-close-dialog>Cancel</button><button class="btn btn--primary btn--md" type="button" id="move-confirm">Move</button></div>
+    </div>
+  </div>
+
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/common.js"></script>
+  <script src="assets/js/share-dialog.js"></script>
+  <script src="assets/js/files.js"></script>
+</body>
+</html>

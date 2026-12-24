@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Onboarding flow · Design Studio</title>
+  <!-- Static prototype. Canvas is an HTML/SVG mock, not a drawing engine.
+       Deep links: see design/prototype/README.md (e.g. editor.html#sel=frame&pop=color). -->
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/components.css">
+  <link rel="stylesheet" href="assets/css/editor.css">
+</head>
+<body class="editor show-pixel-grid" data-tool="move" data-tab="design" data-sel="none">
+<div class="app" id="app">
+
+  <!-- =================== Left rail =================== -->
+  <nav class="rail" aria-label="Editor navigation">
+    <button class="rail__logo" id="main-menu-btn" type="button" aria-label="Main menu" aria-haspopup="menu" aria-expanded="false" data-tip="Main menu" data-tip-place="right-start"><span class="logo" data-logo></span></button>
+    <button class="rail__item" type="button" data-left="file" aria-current="true"><span class="ico"><i data-i="file"></i></span>File</button>
+    <button class="rail__item" type="button" data-left="assets" aria-current="false"><span class="ico"><i data-i="book-open"></i></span>Assets</button>
+    <button class="rail__item" type="button" data-open-dialog="dlg-variables"><span class="ico"><i data-i="braces"></i></span>Variables</button>
+    <div class="rail__spacer"></div>
+    <button class="rail__item" type="button" id="help-btn" aria-haspopup="menu"><span class="ico"><i data-i="circle-help"></i></span>Help</button>
+  </nav>
+
+  <!-- =================== Left panel =================== -->
+  <aside class="lp" aria-label="Pages and layers">
+    <div class="file-head">
+      <div class="file-head__body">
+        <button class="file-head__name" type="button" id="file-name-btn" aria-haspopup="menu"><span id="file-name">Onboarding flow</span><i data-i="chevron-down" data-cls="i--sm"></i></button>
+        <div class="file-head__meta"><a href="files.html#view=folder&amp;id=mobile">Mobile banking app</a></div>
+      </div>
+      <button class="icon-btn" type="button" id="collapse-lp" aria-label="Minimize UI" data-tip="Minimize UI" data-kbd="⇧⌘\"><i data-i="panel-left"></i></button>
+    </div>
+
+    <!-- File view: Pages + Layers -->
+    <div id="lp-file" style="display:flex; flex-direction:column; min-height:0; flex:1">
+      <section class="pages" aria-label="Pages">
+        <div class="sec-head"><span class="title">Pages</span>
+          <button class="icon-btn" type="button" aria-label="Search pages" data-tip="Search pages"><i data-i="search"></i></button>
+          <button class="icon-btn" type="button" id="add-page" aria-label="Add new page" data-tip="Add new page"><i data-i="plus"></i></button>
+        </div>
+        <div id="page-list" role="listbox" aria-label="Pages">
+          <button class="page-row" type="button" role="option" aria-current="false">Cover</button>
+          <button class="page-row" type="button" role="option" aria-current="true">Design</button>
+          <button class="page-row" type="button" role="option" aria-current="false">Components</button>
+          <button class="page-row" type="button" role="option" aria-current="false">Archive</button>
+        </div>
+      </section>
+      <section class="layers" aria-label="Layers">
+        <div class="sec-head"><span class="title">Layers</span></div>
+        <ul class="tree" id="tree" role="tree" aria-label="Layers"></ul>
+      </section>
+    </div>
+
+    <!-- Assets view -->
+    <div id="lp-assets" hidden style="flex:1; overflow:auto">
+      <div class="assets-search">
+        <label class="field field--text"><span class="field__label"><i data-i="search"></i></span><input placeholder="Search assets" aria-label="Search assets" id="asset-search"></label>
+        <button class="icon-btn" type="button" data-open-dialog="dlg-libraries" aria-label="Libraries" data-tip="Libraries"><i data-i="library"></i></button>
+      </div>
+      <details class="asset-group" open>
+        <summary><i data-i="chevron-right" data-cls="twisty"></i>Local components</summary>
+        <div class="asset-grid" id="local-assets"></div>
+      </details>
+      <details class="asset-group" open>
+        <summary><i data-i="chevron-right" data-cls="twisty"></i>Core UI kit <span class="badge" style="margin-left:auto">Library</span></summary>
+        <div class="asset-grid" id="lib-assets"></div>
+      </details>
+      <details class="asset-group">
+        <summary><i data-i="chevron-right" data-cls="twisty"></i>Icon library <span class="badge" style="margin-left:auto">Library</span></summary>
+        <div class="asset-grid"><p class="ps__hint" style="grid-column:1/-1">142 icons. Search to filter.</p></div>
+      </details>
+    </div>
+  </aside>
+
+  <!-- =================== Canvas =================== -->
+  <main class="stage" id="stage" aria-label="Canvas">
+    <div class="ruler ruler--top" id="ruler-top" aria-hidden="true"></div>
+    <div class="ruler ruler--left" id="ruler-left" aria-hidden="true"></div>
+    <div class="ruler-corner" aria-hidden="true"></div>
+
+    <div class="viewport" id="viewport">
+      <div class="world" id="world">
+        <!-- Section -->
+        <div class="cv-section" data-node="sec" style="left:-20px; top:-50px; width:745px; height:492px"><span class="cv-section__label">Sign-up journey</span></div>
+
+        <!-- Frame: Onboarding (390 × 844, vertical auto layout) -->
+        <div class="cv-frame" data-node="onb" data-top style="left:0; top:0; width:195px; height:422px">
+          <span class="cv-frame__label" data-node-label="onb">Onboarding</span>
+          <div class="layout-grid-overlay"><i></i><i></i><i></i><i></i></div>
+          <div class="mock">
+            <div class="status" data-node="onb-status"><span>9:41</span><span>●●● ▮</span></div>
+            <div style="padding:12px 16px 16px; display:flex; flex-direction:column; gap:12px; flex:1">
+              <div class="mock-illus" data-node="onb-illus" style="height:180px"></div>
+              <div class="mock-dots" data-node="onb-dots"><i class="on"></i><i></i><i></i></div>
+              <div class="mock-h1" data-node="onb-title">Manage money with ease</div>
+              <div class="mock-p" data-node="onb-body">Track spending, pay bills and send money to friends in a few taps.</div>
+              <div style="margin-top:auto; display:grid; gap:6px">
+                <div class="mock-btn" data-node="onb-cta">Get started</div>
+                <div class="mock-btn ghost" data-node="onb-login">I already have an account</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Frame: Sign in -->
+        <div class="cv-frame" data-node="signin" data-top style="left:255px; top:0; width:195px; height:422px">
+          <span class="cv-frame__label" data-node-label="signin">Sign in</span>
+          <div class="layout-grid-overlay"><i></i><i></i><i></i><i></i></div>
+          <div class="mock">
+            <div class="status" data-node="signin-status"><span>9:41</span><span>●●● ▮</span></div>
+            <div style="padding:20px 16px; display:flex; flex-direction:column; gap:10px; flex:1">
+              <div class="mock-h1" data-node="signin-title">Welcome back</div>
+              <div class="mock-p" data-node="signin-sub" style="margin-bottom:8px">Sign in to continue to Pocket.</div>
+              <div class="mock-input" data-node="signin-email">Email address</div>
+              <div class="mock-input" data-node="signin-pass">Password</div>
+              <div class="mock-btn" data-node="signin-btn" style="margin-top:6px">Sign in</div>
+              <div class="mock-p" data-node="signin-forgot" style="text-align:center; color:#0B6FC4; font-weight:600">Forgot password?</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Frame: Home -->
+        <div class="cv-frame" data-node="home" data-top style="left:510px; top:0; width:195px; height:422px">
+          <span class="cv-frame__label" data-node-label="home">Home</span>
+          <div class="layout-grid-overlay"><i></i><i></i><i></i><i></i></div>
+          <div class="mock">
+            <div class="status" data-node="home-status"><span>9:41</span><span>●●● ▮</span></div>
+            <div style="padding:8px 14px; display:flex; flex-direction:column; gap:10px; flex:1">
+              <div data-node="home-header" style="display:flex; align-items:center; gap:6px"><span data-node="home-avatar" style="width:18px;height:18px;border-radius:50%;background:#C9C6FF"></span><span class="mock-p" style="color:#17181B;font-weight:600">Hi, Lan</span></div>
+              <div class="mock-card" data-node="home-card"><div style="font-size:7px;opacity:.8">Total balance</div><div style="font-size:16px;font-weight:700;margin-top:4px">12,480.00</div><div style="display:flex;gap:6px;margin-top:10px"><span style="font-size:7px;padding:3px 6px;border-radius:4px;background:rgba(255,255,255,.2)">Send</span><span style="font-size:7px;padding:3px 6px;border-radius:4px;background:rgba(255,255,255,.2)">Request</span></div></div>
+              <div data-node="home-list">
+                <div class="mock-p" style="color:#17181B;font-weight:600;margin-bottom:2px">Recent activity</div>
+                <div class="mock-row"><span class="av"></span>Coffee shop<span class="amt">-3.20</span></div>
+                <div class="mock-row"><span class="av"></span>Salary<span class="amt">+2,400.00</span></div>
+                <div class="mock-row"><span class="av"></span>Electricity bill<span class="amt">-48.10</span></div>
+              </div>
+            </div>
+            <div class="mock-tabbar" data-node="home-tabbar"><i class="on"></i><i></i><i></i><i></i></div>
+          </div>
+        </div>
+
+        <!-- Component set: Button (4 variants) -->
+        <span class="cv-frame__label is-component" data-node-label="btnset" style="position:absolute; left:0; top:478px; bottom:auto; margin:0; transform-origin:0 0"><i data-i="component" data-cls="i--sm"></i>Button</span>
+        <div class="cv-set" data-node="btnset" style="left:0; top:496px; width:262px; height:84px">
+          <div class="cv-node mock-btn" data-node="v-pd" style="left:16px; top:16px; width:110px">Get started</div>
+          <div class="cv-node mock-btn" data-node="v-pp" style="left:136px; top:16px; width:110px; background:#0A4F8C">Get started</div>
+          <div class="cv-node mock-btn ghost" data-node="v-sd" style="left:16px; top:46px; width:110px; background:#fff">Get started</div>
+          <div class="cv-node mock-btn ghost" data-node="v-sp" style="left:136px; top:46px; width:110px; background:#DCEBFB">Get started</div>
+        </div>
+
+        <!-- Vector: Logo mark -->
+        <span class="cv-frame__label" data-node-label="logo" style="position:absolute; left:320px; top:478px; bottom:auto; margin:0; transform-origin:0 0">Logo mark</span>
+        <div class="cv-node" data-node="logo" style="left:320px; top:496px; width:64px; height:64px">
+          <svg viewBox="0 0 64 64" width="64" height="64" id="logo-svg"><path id="logo-path" d="M8 40 C8 18 22 8 34 8 C48 8 56 18 56 28 C56 44 40 56 24 56 L8 56 Z" fill="#0B6FC4"/></svg>
+        </div>
+        <!-- Sticky note -->
+        <div class="cv-node cv-sticky" data-node="sticky-1" data-top style="left:440px; top:496px; width:110px; height:110px; --sticky:#FFE38A">
+          <p data-sticky-text>Check the empty state copy with the content team before handoff.</p>
+          <span class="cv-sticky__author">Thảo Vy</span>
+        </div>
+      </div>
+
+      <div class="pixel-grid" id="pixel-grid" aria-hidden="true"></div>
+      <!-- Prototype connections (Prototype tab only) -->
+      <svg class="proto-layer proto-only" id="proto-layer" aria-hidden="true"></svg>
+      <!-- Selection, guides, measurements, remote selections, cursors, comment pins -->
+      <div class="overlay" id="overlay" aria-hidden="true"></div>
+      <div class="overlay" id="mp-layer" aria-hidden="true" style="z-index:11"></div>
+      <div class="overlay" id="pin-layer" style="z-index:12"></div>
+    </div>
+
+    <!-- Banners -->
+    <div class="observe-banner" id="observe-banner" hidden role="status"><span id="observe-text">Following Quốc Huy</span><button type="button" id="observe-stop">Stop · Esc</button></div>
+    <div class="version-banner" id="version-banner" hidden role="status"><span id="version-text">Viewing “Sign-in flow ready”</span><button class="btn btn--secondary" type="button" id="version-restore">Restore this version</button><button class="btn btn--primary" type="button" id="version-done">Done</button></div>
+
+    <!-- Floating toolbar -->
+    <div class="toolbar" id="toolbar" role="toolbar" aria-label="Tools">
+      <div class="tool-group" data-group="move">
+        <button class="tool" type="button" data-tool-btn aria-pressed="true" aria-label="Move"><i data-i="mouse-pointer-2"></i></button>
+        <button class="tool-caret" type="button" data-caret="move" aria-label="Move tools" aria-haspopup="menu" data-tip="Move tools"><i data-i="chevron-down"></i></button>
+      </div>
+      <div class="tool-group" data-group="region">
+        <button class="tool" type="button" data-tool-btn aria-pressed="false" aria-label="Frame"><i data-i="frame"></i></button>
+        <button class="tool-caret" type="button" data-caret="region" aria-label="Region tools" aria-haspopup="menu" data-tip="Region tools"><i data-i="chevron-down"></i></button>
+      </div>
+      <div class="tool-group" data-group="shape">
+        <button class="tool" type="button" data-tool-btn aria-pressed="false" aria-label="Rectangle"><i data-i="square"></i></button>
+        <button class="tool-caret" type="button" data-caret="shape" aria-label="Shape tools" aria-haspopup="menu" data-tip="Shape tools"><i data-i="chevron-down"></i></button>
+      </div>
+      <div class="tool-group" data-group="creation">
+        <button class="tool" type="button" data-tool-btn aria-pressed="false" aria-label="Pen"><i data-i="pen-tool"></i></button>
+        <button class="tool-caret" type="button" data-caret="creation" aria-label="Creation tools" aria-haspopup="menu" data-tip="Creation tools"><i data-i="chevron-down"></i></button>
+      </div>
+      <div class="tool-group" data-group="text">
+        <button class="tool" type="button" data-tool-btn aria-pressed="false" aria-label="Text"><i data-i="type"></i></button>
+        <button class="tool-caret" type="button" data-caret="text" aria-label="Text tools" aria-haspopup="menu" data-tip="Text tools"><i data-i="chevron-down"></i></button>
+      </div>
+      <div class="tool-group" data-group="comment">
+        <button class="tool" type="button" data-tool-btn aria-pressed="false" aria-label="Comment"><i data-i="message-circle"></i></button>
+        <button class="tool-caret" type="button" data-caret="comment" aria-label="Comment tools" aria-haspopup="menu" data-tip="Comment tools"><i data-i="chevron-down"></i></button>
+      </div>
+      <span class="toolbar__sep"></span>
+      <button class="tool" type="button" id="actions-btn" aria-label="Actions" data-tip="Actions" data-kbd="⌘K" data-tip-place="top-center"><i data-i="command"></i></button>
+    </div>
+
+    <!-- Vector edit toolbar (replaces the main toolbar in vector edit mode) -->
+    <div class="toolbar toolbar--vector" id="toolbar-vector" role="toolbar" aria-label="Vector edit tools" hidden>
+      <span class="toolbar__label">Edit vector</span>
+      <button class="tool" type="button" data-vtool="move" aria-pressed="true" aria-label="Move" data-tip="Move" data-kbd="V" data-tip-place="top-center"><i data-i="mouse-pointer-2"></i></button>
+      <button class="tool" type="button" data-vtool="lasso" aria-pressed="false" aria-label="Lasso" data-tip="Lasso" data-kbd="Q" data-tip-place="top-center"><i data-i="lasso"></i></button>
+      <button class="tool" type="button" data-vtool="pen" aria-pressed="false" aria-label="Pen" data-tip="Pen" data-kbd="P" data-tip-place="top-center"><i data-i="pen-tool"></i></button>
+      <button class="tool" type="button" data-vtool="pencil" aria-pressed="false" aria-label="Pencil" data-tip="Pencil" data-kbd="⇧P" data-tip-place="top-center"><i data-i="pencil"></i></button>
+      <button class="tool" type="button" data-vtool="bend" aria-pressed="false" aria-label="Bend" data-tip="Bend (hold)" data-kbd="⌘" data-tip-place="top-center"><i data-i="spline"></i></button>
+      <button class="tool" type="button" data-vtool="paint" aria-pressed="false" aria-label="Paint bucket" data-tip="Paint bucket" data-kbd="B" data-tip-place="top-center"><i data-i="paint-bucket"></i></button>
+      <span class="toolbar__sep"></span>
+      <button class="btn btn--primary btn--md" type="button" id="vector-done">Done</button>
+    </div>
+  </main>
+
+  <!-- =================== Right panel =================== -->
+  <aside class="rp" aria-label="Properties">
+    <div class="rp__top">
+      <div class="avatar-stack" id="mp-avatars" aria-label="People in this file"></div>
+      <button class="rp__me" type="button" id="me-btn" aria-haspopup="menu" aria-label="Your account"><span class="avatar" style="--c: var(--mp-3)">LP</span><i data-i="chevron-down" data-cls="i--sm"></i></button>
+      <div class="rp__present">
+        <button type="button" id="present-btn" aria-label="Present" data-tip="Present" data-kbd="⌥⌘↵"><i data-i="play"></i></button>
+        <button type="button" id="present-menu" aria-label="Present options" aria-haspopup="menu"><i data-i="chevron-down" data-cls="i--sm"></i></button>
+      </div>
+      <button class="btn btn--primary" type="button" data-open-dialog="dlg-share" style="height:28px; padding:0 12px">Share</button>
+    </div>
+
+    <!-- Tabs: Design / Prototype + zoom -->
+    <div class="rp__tabs" id="rp-tabs">
+      <div class="tabs" role="tablist" aria-label="Properties panel">
+        <button class="tab" role="tab" type="button" data-tab-btn="design" aria-selected="true" aria-controls="panel-design">Design</button>
+        <button class="tab" role="tab" type="button" data-tab-btn="prototype" aria-selected="false" aria-controls="panel-prototype">Prototype</button>
+      </div>
+      <button class="zoom" type="button" id="zoom-btn" aria-haspopup="menu" aria-label="Zoom and view options"><span id="zoom-label">50%</span><i data-i="chevron-down"></i></button>
+    </div>
+
+    <div class="rp__body" id="rp-body">
+      <!-- ============== DESIGN PANEL ============== -->
+      <div id="panel-design" role="tabpanel" aria-label="Design">
+
+        <!-- Selection header -->
+        <div class="selection-name" data-for="frame shape text component instance variant multi vector sticky">
+          <button class="select" type="button" id="sel-type-btn" aria-haspopup="menu"><span id="sel-type">Frame</span><i data-i="chevron-down"></i></button>
+          <span class="spacer"></span>
+          <button class="icon-btn" type="button" data-for="frame shape multi" data-cmd="create-component" aria-label="Create component" data-tip="Create component" data-kbd="⌥⌘K"><i data-i="component"></i></button>
+          <button class="icon-btn" type="button" data-for="instance" data-cmd="goto-main" aria-label="Go to main component" data-tip="Go to main component"><i data-i="corner-up-right"></i></button>
+          <button class="icon-btn" type="button" id="sel-more" aria-label="More actions" aria-haspopup="menu" data-tip="More actions"><i data-i="ellipsis"></i></button>
+        </div>
+
+        <!-- Nothing selected: Page -->
+        <section class="ps" data-for="none">
+          <div class="ps__head"><span class="ps__title">Page</span><button class="icon-btn" type="button" aria-label="Hide page background" data-tip="Show in exports"><i data-i="eye"></i></button></div>
+          <div class="paint-row">
+            <button class="paint" type="button" data-color-target="page"><span class="swatch" style="--swatch:#1B1C1F"></span><span class="name">1B1C1F</span></button>
+            <label class="field"><input data-num value="100%" data-suffix="%" data-min="0" data-max="100" data-dec="0" aria-label="Page background opacity"></label>
+            <span></span><span></span>
+          </div>
+        </section>
+        <section class="ps" data-for="none">
+          <div class="ps__head"><span class="ps__title">Variables</span></div>
+          <button class="btn btn--secondary panel-btn" type="button" data-open-dialog="dlg-variables"><i data-i="braces"></i>Open variables</button>
+        </section>
+        <section class="ps" data-for="none">
+          <div class="ps__head"><span class="ps__title">Styles</span><button class="icon-btn" type="button" aria-label="Create style" data-tip="Create style"><i data-i="plus"></i></button></div>
+          <div class="style-group-title">Text styles</div>
+          <div class="style-list">
+            <button class="style-item" type="button"><span class="Aa">Ag</span>Heading/H1<span class="meta">28/120%</span></button>
+            <button class="style-item" type="button"><span class="Aa">Ag</span>Heading/H2<span class="meta">20/125%</span></button>
+            <button class="style-item" type="button"><span class="Aa">Ag</span>Body/Regular<span class="meta">15/150%</span></button>
+          </div>
+          <div class="style-group-title">Color styles</div>
+          <div class="style-list">
+            <button class="style-item" type="button"><span class="swatch" style="--swatch:#0B6FC4"></span>Brand/Primary</button>
+            <button class="style-item" type="button"><span class="swatch" style="--swatch:#17181B"></span>Text/Primary</button>
+            <button class="style-item" type="button"><span class="swatch" style="--swatch:#F2F3F5"></span>Surface/Muted</button>
+          </div>
+          <div class="style-group-title">Effect styles</div>
+          <div class="style-list"><button class="style-item" type="button"><span class="Aa"><i data-i="sun-dim" data-cls="i--sm"></i></span>Elevation/Card</button></div>
+        </section>
+
+        <!-- Component set: properties -->
+        <section class="ps" data-for="component">
+          <div class="ps__head"><span class="ps__title">Properties</span><button class="icon-btn" type="button" id="add-prop" aria-label="Create component property" aria-haspopup="menu" data-tip="Create property"><i data-i="plus"></i></button></div>
+          <div class="prop-row"><span class="k"><i data-i="component"></i>Type</span><span class="ps__muted">Primary, Secondary</span><button class="icon-btn" type="button" aria-label="Edit property Type"><i data-i="sliders-horizontal"></i></button></div>
+          <div class="prop-row"><span class="k"><i data-i="component"></i>State</span><span class="ps__muted">Default, Pressed</span><button class="icon-btn" type="button" aria-label="Edit property State"><i data-i="sliders-horizontal"></i></button></div>
+          <div class="prop-row"><span class="k"><i data-i="toggle-left"></i>Show icon</span><span class="ps__muted">Boolean · true</span><button class="icon-btn" type="button" aria-label="Edit property Show icon"><i data-i="sliders-horizontal"></i></button></div>
+          <div class="prop-row"><span class="k"><i data-i="type"></i>Label</span><span class="ps__muted">Text · “Get started”</span><button class="icon-btn" type="button" aria-label="Edit property Label"><i data-i="sliders-horizontal"></i></button></div>
+          <div class="prop-row"><span class="k"><i data-i="diamond"></i>Icon</span><span class="ps__muted">Instance swap · Arrow right</span><button class="icon-btn" type="button" aria-label="Edit property Icon"><i data-i="sliders-horizontal"></i></button></div>
+          <div class="ps__label">Description</div>
+          <div class="ps__row ps__row--full"><label class="field field--text"><input value="Primary call-to-action. Use one per screen." aria-label="Component description"></label></div>
+        </section>
+
+        <!-- Variant (component inside a set) -->
+        <section class="ps" data-for="variant">
+          <div class="ps__head"><span class="ps__title">Variant</span></div>
+          <div class="prop-row"><span class="k">Type</span><button class="select" type="button" data-options="Primary|Secondary"><span>Primary</span><i data-i="chevron-down"></i></button><span></span></div>
+          <div class="prop-row"><span class="k">State</span><button class="select" type="button" data-options="Default|Pressed"><span>Default</span><i data-i="chevron-down"></i></button><span></span></div>
+          <p class="ps__hint">Edit variant property values here. Rename properties on the component set.</p>
+        </section>
+
+        <!-- Instance -->
+        <section class="ps" data-for="instance">
+          <div class="ps__head"><span class="ps__title">Instance</span><button class="icon-btn" type="button" id="instance-more" aria-label="Instance options" aria-haspopup="menu" data-tip="Instance options"><i data-i="ellipsis"></i></button></div>
+          <div class="comp-card"><i data-i="diamond"></i><span class="name">Button</span><button class="icon-btn" type="button" id="swap-btn" aria-label="Swap instance" data-tip="Swap instance" aria-haspopup="menu"><i data-i="arrow-down-up"></i></button></div>
+          <div class="prop-row"><span class="k">Type</span><button class="select" type="button" data-options="Primary|Secondary"><span>Primary</span><i data-i="chevron-down"></i></button><span></span></div>
+          <div class="prop-row"><span class="k">State</span><button class="select" type="button" data-options="Default|Pressed"><span>Default</span><i data-i="chevron-down"></i></button><span></span></div>
+          <div class="prop-row"><span class="k">Show icon</span><input class="switch" type="checkbox" checked aria-label="Show icon"><span></span></div>
+          <div class="prop-row"><span class="k">Label</span><label class="field field--text"><input value="Get started" aria-label="Label text"></label><button class="icon-btn" type="button" aria-label="Reset override" data-tip="Reset override"><i data-i="rotate-ccw"></i></button></div>
+          <div class="prop-row"><span class="k">Icon</span><button class="select" type="button" data-options="Arrow right|Chevron right|Plus"><span>Arrow right</span><i data-i="chevron-down"></i></button><span></span></div>
+        </section>
+
+        <!-- Vector edit mode -->
+        <section class="ps" data-for="vector">
+          <div class="ps__head"><span class="ps__title">Vector point</span><span class="badge badge--accent">1 point</span></div>
+          <div class="ps__row"><label class="field"><span class="field__label" data-scrub>X</span><input data-num value="56" aria-label="Point X"></label><label class="field"><span class="field__label" data-scrub>Y</span><input data-num value="28" aria-label="Point Y"></label><span></span></div>
+          <div class="ps__row"><label class="field"><span class="field__label" data-scrub><i data-i="square-round-corner"></i></span><input data-num value="0" data-min="0" aria-label="Point corner radius"></label><span></span><span></span></div>
+          <div class="ps__label">Mirroring</div>
+          <div class="ps__row ps__row--full"><button class="select" type="button" data-options="No mirroring|Mirror angle|Mirror angle and length"><span>Mirror angle and length</span><i data-i="chevron-down"></i></button></div>
+          <p class="ps__hint">Double-click a segment to add a point. Hold ⌘ to bend. Enter or Esc to finish.</p>
+        </section>
+
+        <!-- Sticky note -->
+        <section class="ps" data-for="sticky">
+          <div class="ps__head"><span class="ps__title">Sticky note</span></div>
+          <div class="ps__label">Color</div>
+          <div class="ps__row ps__row--full"><div class="sticky-colors" id="sticky-colors" role="radiogroup" aria-label="Sticky color"></div></div>
+          <div class="ps__label">Text</div>
+          <div class="ps__row ps__row--full"><textarea class="sticky-text" id="sticky-text" rows="4" aria-label="Sticky text"></textarea></div>
+          <div class="prop-row"><span class="k">Text size</span><button class="select" type="button" data-options="Small|Medium|Large"><span>Medium</span><i data-i="chevron-down"></i></button><span></span></div>
+          <div class="prop-row"><span class="k">Show author</span><input class="switch" type="checkbox" id="sticky-author" checked aria-label="Show author"><span></span></div>
+        </section>
+
+        <!-- Position -->
+        <section class="ps" data-for="frame shape text component instance variant multi sticky">
+          <div class="ps__head"><span class="ps__title">Position</span></div>
+          <div class="ps__label">Alignment</div>
+          <div class="ps__row" style="grid-template-columns: auto auto 24px; justify-content:start">
+            <div class="seg" role="group" aria-label="Horizontal alignment">
+              <button type="button" aria-label="Align left" data-tip="Align left" data-kbd="⌥A"><i data-i="align-start-vertical"></i></button>
+              <button type="button" aria-label="Align horizontal centers" data-tip="Align horizontal centers" data-kbd="⌥H"><i data-i="align-center-vertical"></i></button>
+              <button type="button" aria-label="Align right" data-tip="Align right" data-kbd="⌥D"><i data-i="align-end-vertical"></i></button>
+            </div>
+            <div class="seg" role="group" aria-label="Vertical alignment">
+              <button type="button" aria-label="Align top" data-tip="Align top" data-kbd="⌥W"><i data-i="align-start-horizontal"></i></button>
+              <button type="button" aria-label="Align vertical centers" data-tip="Align vertical centers" data-kbd="⌥V"><i data-i="align-center-horizontal"></i></button>
+              <button type="button" aria-label="Align bottom" data-tip="Align bottom" data-kbd="⌥S"><i data-i="align-end-horizontal"></i></button>
+            </div>
+            <button class="icon-btn" type="button" aria-label="Distribute and tidy" aria-haspopup="menu" id="distribute-btn" data-tip="More alignment options"><i data-i="align-horizontal-space-between"></i></button>
+          </div>
+          <div class="ps__label">Position</div>
+          <div class="ps__row">
+            <label class="field"><span class="field__label" data-scrub>X</span><input data-num data-k="x" value="0" aria-label="X position"></label>
+            <label class="field"><span class="field__label" data-scrub>Y</span><input data-num data-k="y" value="0" aria-label="Y position"></label>
+            <span></span>
+          </div>
+          <div class="ps__label">Rotation</div>
+          <div class="ps__row">
+            <label class="field"><span class="field__label" data-scrub><i data-i="rotate-cw"></i></span><input data-num data-k="r" value="0°" data-suffix="°" aria-label="Rotation"></label>
+            <div class="pair" style="display:flex; gap:2px">
+              <button class="icon-btn" type="button" aria-label="Rotate 90°" data-tip="Rotate 90°"><i data-i="rotate-cw"></i></button>
+              <button class="icon-btn" type="button" aria-label="Flip horizontal" data-tip="Flip horizontal" data-kbd="⇧H"><i data-i="flip-horizontal-2"></i></button>
+              <button class="icon-btn" type="button" aria-label="Flip vertical" data-tip="Flip vertical" data-kbd="⇧V"><i data-i="flip-vertical-2"></i></button>
+            </div>
+            <span></span>
+          </div>
+          <div data-for="frame component instance variant">
+            <div class="ps__label">Constraints</div>
+            <div class="ps__row"><button class="select" type="button" data-options="Left|Right|Left and right|Center|Scale"><span>Left</span><i data-i="chevron-down"></i></button><button class="select" type="button" data-options="Top|Bottom|Top and bottom|Center|Scale"><span>Top</span><i data-i="chevron-down"></i></button><span></span></div>
+          </div>
+        </section>
+
+        <!-- Layout (frame-like): flow + auto layout -->
+        <section class="ps" data-for="frame component instance variant" id="layout-section">
+          <div class="ps__head"><span class="ps__title">Layout</span>
+            <button class="icon-btn" type="button" data-cmd="resize-to-fit" aria-label="Resize to fit" data-tip="Resize to fit" data-kbd="⌥⇧⌘R"><i data-i="shrink"></i></button>
+            <button class="icon-btn" type="button" id="layout-more" aria-label="Layout options" data-tip="Layout guides and more" aria-haspopup="menu"><i data-i="ellipsis"></i></button>
+          </div>
+          <div class="ps__label">Flow</div>
+          <div class="ps__row" style="grid-template-columns: 1fr 24px">
+            <div class="seg seg--fill" role="radiogroup" aria-label="Layout flow" id="flow-seg">
+              <button type="button" data-flow="free" aria-label="Freeform" data-tip="Freeform"><i data-i="scan"></i></button>
+              <button type="button" data-flow="vertical" aria-label="Vertical layout" data-tip="Vertical layout" data-kbd="⇧A"><i data-i="rows-3"></i></button>
+              <button type="button" data-flow="horizontal" aria-label="Horizontal layout" data-tip="Horizontal layout"><i data-i="columns-3"></i></button>
+              <button type="button" data-flow="grid" aria-label="Grid layout" data-tip="Grid layout"><i data-i="grid-2x2"></i></button>
+            </div>
+            <span></span>
+          </div>
+          <div class="ps__label">Dimensions</div>
+          <div class="ps__row">
+            <label class="field" id="w-field"><span class="field__label" data-scrub>W</span><input data-num data-k="w" value="390" data-min="0" aria-label="Width"><button class="icon-btn" type="button" data-sizing="w" aria-label="Width sizing" aria-haspopup="menu" style="width:18px"><i data-i="chevron-down" data-cls="i--sm"></i></button></label>
+            <label class="field" id="h-field"><span class="field__label" data-scrub>H</span><input data-num data-k="h" value="844" data-min="0" aria-label="Height"><button class="icon-btn" type="button" data-sizing="h" aria-label="Height sizing" aria-haspopup="menu" style="width:18px"><i data-i="chevron-down" data-cls="i--sm"></i></button></label>
+            <button class="icon-btn" type="button" id="lock-ratio" aria-pressed="false" aria-label="Constrain proportions" data-tip="Constrain proportions"><i data-i="link-2"></i></button>
+          </div>
+          <!-- Auto layout controls -->
+          <div class="al-only">
+            <div class="al-block">
+              <div class="align-grid" id="align-grid" role="radiogroup" aria-label="Alignment"></div>
+              <div class="stack">
+                <label class="field" data-tip="Gap between items"><span class="field__label" data-scrub><i data-i="between-vertical-start"></i></span><input data-num data-k="gap" value="12" aria-label="Gap between items"><button class="icon-btn" type="button" data-sizing="gap" aria-label="Gap options" aria-haspopup="menu" style="width:18px"><i data-i="chevron-down" data-cls="i--sm"></i></button></label>
+                <label class="field"><span class="field__label" data-scrub><i data-i="move-horizontal"></i></span><input data-num data-k="px" value="16" data-min="0" aria-label="Horizontal padding"></label>
+                <label class="field"><span class="field__label" data-scrub><i data-i="move-vertical"></i></span><input data-num data-k="py" value="12" data-min="0" aria-label="Vertical padding"></label>
+              </div>
+            </div>
+            <div class="ps__row" style="grid-template-columns: 1fr 24px; margin-top:4px">
+              <span class="ps__muted">Padding: horizontal / vertical</span>
+              <button class="icon-btn" type="button" aria-label="Individual padding" data-tip="Individual padding"><i data-i="scan"></i></button>
+            </div>
+          </div>
+          <div class="ps__row ps__row--full" style="margin-top:4px">
+            <label class="check"><input type="checkbox" id="clip-content" checked> Clip content</label>
+          </div>
+        </section>
+
+        <!-- Layout (non-frame): dimensions only -->
+        <section class="ps" data-for="shape text multi">
+          <div class="ps__head"><span class="ps__title">Layout</span></div>
+          <div class="ps__label">Dimensions</div>
+          <div class="ps__row">
+            <label class="field"><span class="field__label" data-scrub>W</span><input data-num data-k="w" value="64" data-min="0" aria-label="Width"></label>
+            <label class="field"><span class="field__label" data-scrub>H</span><input data-num data-k="h" value="64" data-min="0" aria-label="Height"></label>
+            <button class="icon-btn" type="button" aria-pressed="false" aria-label="Constrain proportions" data-tip="Constrain proportions"><i data-i="link-2"></i></button>
+          </div>
+          <div data-for="text">
+            <div class="ps__label">Resizing</div>
+            <div class="ps__row ps__row--full"><div class="seg seg--fill" role="radiogroup" aria-label="Text resizing">
+              <button type="button" aria-pressed="false" data-tip="Auto width"><i data-i="move-horizontal"></i></button>
+              <button type="button" aria-pressed="true" data-tip="Auto height"><i data-i="move-vertical"></i></button>
+              <button type="button" aria-pressed="false" data-tip="Fixed size"><i data-i="square"></i></button>
+              <button type="button" aria-pressed="false" data-tip="Truncate text"><i data-i="ellipsis"></i></button>
+            </div></div>
+          </div>
+        </section>
+
+        <!-- Typography -->
+        <section class="ps" data-for="text">
+          <div class="ps__head"><span class="ps__title">Typography</span>
+            <button class="icon-btn" type="button" aria-label="Apply text style" data-tip="Text styles" id="text-style-btn" aria-haspopup="menu"><i data-i="grid-2x2"></i></button>
+            <button class="icon-btn" type="button" aria-label="Type settings" data-tip="Type settings"><i data-i="sliders-horizontal"></i></button>
+          </div>
+          <div class="ps__row ps__row--full"><button class="paint is-style" type="button" id="text-style-chip"><span class="Aa" style="font-weight:600">Ag</span><span class="name">Heading/H1</span><i data-i="unlink" data-cls="i--sm"></i></button></div>
+          <div class="ps__row ps__row--full"><button class="select" type="button" id="font-family" aria-haspopup="menu"><span>Inter</span><i data-i="chevron-down"></i></button></div>
+          <div class="ps__row">
+            <button class="select" type="button" data-options="Regular|Medium|Semi Bold|Bold"><span>Bold</span><i data-i="chevron-down"></i></button>
+            <label class="field"><input data-num value="28" data-min="1" aria-label="Font size"><button class="icon-btn" type="button" data-options-btn="10|12|14|16|20|24|28|32|40|48" aria-label="Font size presets" style="width:18px"><i data-i="chevron-down" data-cls="i--sm"></i></button></label>
+            <span></span>
+          </div>
+          <div class="ps__row ps__row--labels" style="grid-template-columns:1fr 1fr 24px"><span>Line height</span><span>Letter spacing</span><span></span></div>
+          <div class="ps__row">
+            <label class="field"><span class="field__label" data-scrub><i data-i="move-vertical"></i></span><input data-num value="120%" data-suffix="%" aria-label="Line height"></label>
+            <label class="field"><span class="field__label" data-scrub><i data-i="move-horizontal"></i></span><input data-num value="-1%" data-suffix="%" data-step="0.1" data-dec="1" aria-label="Letter spacing"></label>
+            <span></span>
+          </div>
+          <div class="ps__row ps__row--labels" style="grid-template-columns:1fr 1fr 24px"><span>Alignment</span><span></span><span></span></div>
+          <div class="ps__row" style="grid-template-columns: auto auto 24px; justify-content:space-between">
+            <div class="seg" role="radiogroup" aria-label="Horizontal text alignment">
+              <button type="button" aria-pressed="true" aria-label="Align left"><i data-i="text-align-start"></i></button>
+              <button type="button" aria-pressed="false" aria-label="Align center"><i data-i="text-align-center"></i></button>
+              <button type="button" aria-pressed="false" aria-label="Align right"><i data-i="text-align-end"></i></button>
+              <button type="button" aria-pressed="false" aria-label="Justify"><i data-i="text-align-justify"></i></button>
+            </div>
+            <div class="seg" role="radiogroup" aria-label="Vertical text alignment">
+              <button type="button" aria-pressed="true" aria-label="Align top"><i data-i="arrow-up-to-line"></i></button>
+              <button type="button" aria-pressed="false" aria-label="Align middle"><i data-i="fold-vertical"></i></button>
+              <button type="button" aria-pressed="false" aria-label="Align bottom"><i data-i="arrow-down-to-line"></i></button>
+            </div>
+            <span></span>
+          </div>
+        </section>
+
+        <!-- Appearance -->
+        <section class="ps" data-for="frame shape text component instance variant multi">
+          <div class="ps__head"><span class="ps__title">Appearance</span>
+            <button class="icon-btn" type="button" aria-label="Toggle visibility" data-tip="Show/hide" data-kbd="⇧⌘H"><i data-i="eye"></i></button>
+            <button class="icon-btn" type="button" id="blend-btn" aria-label="Blend mode" data-tip="Blend mode" aria-haspopup="menu"><i data-i="droplet"></i></button>
+          </div>
+          <div class="ps__row ps__row--labels"><span>Opacity</span><span data-for="frame shape component instance variant multi">Corner radius</span><span></span></div>
+          <div class="ps__row">
+            <label class="field"><span class="field__label" data-scrub><i data-i="blend"></i></span><input data-num data-k="opacity" value="100%" data-suffix="%" data-min="0" data-max="100" data-dec="0" aria-label="Opacity"></label>
+            <label class="field" data-for="frame shape component instance variant multi"><span class="field__label" data-scrub><i data-i="square-round-corner"></i></span><input data-num data-k="radius" value="0" data-min="0" aria-label="Corner radius"></label>
+            <button class="icon-btn" type="button" data-for="frame shape component instance variant multi" aria-label="Individual corners" data-tip="Individual corners"><i data-i="maximize-2"></i></button>
+          </div>
+        </section>
+
+        <!-- Fill -->
+        <section class="ps" data-for="frame shape text component instance variant multi vector" id="fill-section">
+          <div class="ps__head"><span class="ps__title">Fill</span>
+            <button class="icon-btn" type="button" aria-label="Apply styles and variables" data-tip="Apply styles and variables" data-color-target="fill-lib"><i data-i="grid-2x2"></i></button>
+            <button class="icon-btn" type="button" id="add-fill" aria-label="Add fill" data-tip="Add fill"><i data-i="plus"></i></button>
+          </div>
+          <div id="fill-list">
+            <div class="paint-row" data-not-for="multi">
+              <button class="paint" type="button" data-color-target="fill"><span class="swatch" id="fill-swatch" style="--swatch:#FFFFFF"></span><input value="FFFFFF" id="fill-hex" aria-label="Fill color hex" maxlength="6"></button>
+              <label class="field"><input data-num value="100%" data-suffix="%" data-min="0" data-max="100" data-dec="0" aria-label="Fill opacity"></label>
+              <button class="icon-btn" type="button" aria-label="Hide fill" data-tip="Hide fill"><i data-i="eye"></i></button>
+              <button class="icon-btn" type="button" aria-label="Remove fill" data-tip="Remove fill" data-remove-row><i data-i="minus"></i></button>
+            </div>
+            <div class="paint-row" data-only-for="multi" style="grid-template-columns:1fr">
+              <span class="ps__muted">Click + to replace mixed content</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Stroke -->
+        <section class="ps" data-for="frame shape text component instance variant multi vector">
+          <div class="ps__head"><span class="ps__title">Stroke</span>
+            <button class="icon-btn" type="button" aria-label="Apply styles and variables" data-tip="Apply styles and variables"><i data-i="grid-2x2"></i></button>
+            <button class="icon-btn" type="button" id="add-stroke" aria-label="Add stroke" data-tip="Add stroke"><i data-i="plus"></i></button>
+          </div>
+          <div id="stroke-body">
+            <div class="paint-row">
+              <button class="paint is-variable" type="button" data-color-target="stroke"><span class="swatch" style="--swatch:#E1E3E7"></span><span class="name">border/subtle</span></button>
+              <label class="field"><input data-num value="100%" data-suffix="%" data-min="0" data-max="100" data-dec="0" aria-label="Stroke opacity"></label>
+              <button class="icon-btn" type="button" aria-label="Hide stroke"><i data-i="eye"></i></button>
+              <button class="icon-btn" type="button" aria-label="Remove stroke" data-remove-row><i data-i="minus"></i></button>
+            </div>
+            <div class="ps__row ps__row--labels"><span>Position</span><span>Weight</span><span></span></div>
+            <div class="ps__row">
+              <button class="select" type="button" data-options="Inside|Center|Outside"><span>Inside</span><i data-i="chevron-down"></i></button>
+              <label class="field"><span class="field__label" data-scrub><i data-i="menu"></i></span><input data-num value="1" data-min="0" aria-label="Stroke weight"></label>
+              <button class="icon-btn" type="button" id="stroke-sides" aria-label="Stroke sides" data-tip="Individual strokes" aria-haspopup="menu"><i data-i="scan"></i></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Effects -->
+        <section class="ps" data-for="frame shape text component instance variant multi">
+          <div class="ps__head"><span class="ps__title">Effects</span>
+            <button class="icon-btn" type="button" aria-label="Apply effect style" data-tip="Effect styles"><i data-i="grid-2x2"></i></button>
+            <button class="icon-btn" type="button" id="add-effect" aria-label="Add effect" data-tip="Add effect"><i data-i="plus"></i></button>
+          </div>
+          <div class="paint-row" style="grid-template-columns: 24px 1fr 24px 24px">
+            <button class="icon-btn" type="button" aria-label="Effect settings" data-tip="Effect settings"><i data-i="sun-dim"></i></button>
+            <button class="select" type="button" data-options="Drop shadow|Inner shadow|Layer blur|Background blur|Noise|Texture"><span>Drop shadow</span><i data-i="chevron-down"></i></button>
+            <button class="icon-btn" type="button" aria-label="Hide effect"><i data-i="eye"></i></button>
+            <button class="icon-btn" type="button" aria-label="Remove effect" data-remove-row><i data-i="minus"></i></button>
+          </div>
+        </section>
+
+        <!-- Selection colors -->
+        <section class="ps" data-for="frame component instance variant multi">
+          <div class="ps__head"><span class="ps__title">Selection colors</span></div>
+          <div class="paint-row"><button class="paint" type="button" data-color-target="sel"><span class="swatch" style="--swatch:#0B6FC4"></span><span class="name">Brand/Primary</span></button><label class="field"><input data-num value="100%" data-suffix="%" data-dec="0" aria-label="Opacity"></label><button class="icon-btn" type="button" aria-label="Select layers using this color" data-tip="Select matching layers"><i data-i="crosshair"></i></button><span></span></div>
+          <div class="paint-row"><button class="paint" type="button" data-color-target="sel"><span class="swatch" style="--swatch:#17181B"></span><input value="17181B" aria-label="Hex"></button><label class="field"><input data-num value="100%" data-suffix="%" data-dec="0" aria-label="Opacity"></label><button class="icon-btn" type="button" aria-label="Select layers using this color"><i data-i="crosshair"></i></button><span></span></div>
+          <div class="paint-row"><button class="paint" type="button" data-color-target="sel"><span class="swatch" style="--swatch:#5D616A"></span><input value="5D616A" aria-label="Hex"></button><label class="field"><input data-num value="100%" data-suffix="%" data-dec="0" aria-label="Opacity"></label><button class="icon-btn" type="button" aria-label="Select layers using this color"><i data-i="crosshair"></i></button><span></span></div>
+        </section>
+
+        <!-- Layout guide -->
+        <section class="ps" data-for="frame component variant" id="guide-section">
+          <div class="ps__head"><span class="ps__title">Layout guide</span><button class="icon-btn" type="button" id="toggle-guides-vis" aria-label="Show layout guides" data-tip="Show layout guides" data-kbd="⇧G"><i data-i="eye"></i></button><button class="icon-btn" type="button" aria-label="Add layout guide"><i data-i="plus"></i></button></div>
+          <div class="paint-row" style="grid-template-columns: 24px 1fr 24px 24px">
+            <button class="icon-btn" type="button" aria-label="Guide settings"><i data-i="columns-3"></i></button>
+            <span>Columns (4)</span>
+            <span></span>
+            <button class="icon-btn" type="button" aria-label="Remove guide" data-remove-row><i data-i="minus"></i></button>
+          </div>
+        </section>
+
+        <!-- Export -->
+        <section class="ps" data-for="none frame shape text component instance variant multi sticky">
+          <div class="ps__head"><span class="ps__title">Export</span><button class="icon-btn" type="button" id="add-export" aria-label="Add export setting" data-tip="Add export setting"><i data-i="plus"></i></button></div>
+          <div id="export-rows" data-for="frame shape text component instance variant multi sticky">
+            <div class="export-row">
+              <button class="select" type="button" data-options="0.5x|1x|2x|3x|4x|512w|512h"><span>2x</span><i data-i="chevron-down"></i></button>
+              <button class="select" type="button" data-options="PNG|JPG|SVG|PDF"><span>PNG</span><i data-i="chevron-down"></i></button>
+              <button class="icon-btn" type="button" aria-label="Remove export" data-remove-row><i data-i="minus"></i></button>
+            </div>
+            <button class="btn btn--secondary panel-btn" type="button" data-cmd="export">Export <span id="export-name">Onboarding</span></button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ============== PROTOTYPE PANEL ============== -->
+      <div id="panel-prototype" role="tabpanel" aria-label="Prototype" hidden>
+        <section class="ps" data-pfor="none">
+          <div class="ps__head"><span class="ps__title">Flows</span><button class="icon-btn" type="button" aria-label="Add flow"><i data-i="plus"></i></button></div>
+          <div class="flow-row"><i data-i="flag"></i><span class="name">Onboarding flow</span><button class="icon-btn" type="button" data-cmd="present" aria-label="Present Onboarding flow" data-tip="Present"><i data-i="play"></i></button></div>
+          <p class="ps__hint">Select a frame and add a starting point to create another flow.</p>
+        </section>
+        <section class="ps" data-pfor="none">
+          <div class="ps__head"><span class="ps__title">Prototype settings</span></div>
+          <div class="ps__label">Device</div>
+          <div class="ps__row ps__row--full"><button class="select" type="button" data-options="Phone (390 × 844)|Phone (360 × 800)|Tablet (834 × 1194)|Desktop (1440 × 1024)|None"><span>Phone (390 × 844)</span><i data-i="chevron-down"></i></button></div>
+          <div class="ps__label">Background</div>
+          <div class="paint-row"><button class="paint" type="button" data-color-target="proto-bg"><span class="swatch" style="--swatch:#121316"></span><input value="121316" aria-label="Background hex"></button><label class="field"><input data-num value="100%" data-suffix="%" data-dec="0" aria-label="Opacity"></label><span></span><span></span></div>
+        </section>
+
+        <section class="ps" data-pfor="frame">
+          <div class="ps__head"><span class="ps__title">Flow starting point</span><button class="icon-btn" type="button" id="add-flow-start" aria-label="Add starting point" data-tip="Add starting point"><i data-i="plus"></i></button></div>
+          <div class="flow-row" id="flow-start-row"><i data-i="flag"></i><span class="name">Onboarding flow</span><button class="icon-btn" type="button" aria-label="Remove starting point" data-remove-row><i data-i="minus"></i></button></div>
+        </section>
+        <section class="ps" data-pfor="frame instance text shape component variant">
+          <div class="ps__head"><span class="ps__title">Interactions</span><button class="icon-btn" type="button" id="add-interaction" aria-label="Add interaction" data-tip="Add interaction"><i data-i="plus"></i></button></div>
+          <div id="ix-list"></div>
+        </section>
+        <section class="ps" data-pfor="sticky">
+          <div class="ps__head"><span class="ps__title">Sticky note</span></div>
+          <p class="ps__hint">Sticky notes are hidden in prototypes and cannot have interactions.</p>
+        </section>
+        <section class="ps" data-pfor="frame">
+          <div class="ps__head"><span class="ps__title">Scroll behavior</span></div>
+          <div class="prop-row"><span class="k">Overflow</span><button class="select" type="button" data-options="No scrolling|Vertical|Horizontal|Both directions"><span>Vertical</span><i data-i="chevron-down"></i></button><span></span></div>
+          <div class="prop-row"><span class="k">Position</span><button class="select" type="button" data-options="Scroll with parent|Fixed|Sticky"><span>Scroll with parent</span><i data-i="chevron-down"></i></button><span></span></div>
+        </section>
+      </div>
+
+      <!-- ============== COMMENTS (replaces panel in comment mode) ============== -->
+      <div id="panel-comments" hidden>
+        <div class="ps__head" style="height:40px"><span class="ps__title">Comments</span>
+          <button class="icon-btn" type="button" aria-label="Search comments"><i data-i="search"></i></button>
+          <button class="icon-btn" type="button" id="comment-filter" aria-label="Filter and sort" aria-haspopup="menu"><i data-i="filter"></i></button>
+        </div>
+        <div class="comment-list" id="comment-list"></div>
+      </div>
+
+      <!-- ============== VERSION HISTORY (replaces panel) ============== -->
+      <div id="panel-history" hidden>
+        <div class="ps__head" style="height:40px; border-bottom:1px solid var(--border)">
+          <button class="icon-btn" type="button" id="history-close" aria-label="Close version history"><i data-i="arrow-left"></i></button>
+          <span class="ps__title">Version history</span>
+          <button class="icon-btn" type="button" id="history-save" aria-label="Save to version history" data-tip="Save to version history" data-kbd="⌥⌘S"><i data-i="plus"></i></button>
+          <button class="icon-btn" type="button" id="history-filter" aria-label="Filter versions" aria-haspopup="menu"><i data-i="filter"></i></button>
+        </div>
+        <div id="history-list"></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- =================== Popover: Color picker =================== -->
+<div class="popover cp" id="pop-color" role="dialog" aria-label="Color picker" hidden>
+  <div class="cp__tabs">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" type="button" data-cp-tab="custom" aria-selected="true">Custom</button>
+      <button class="tab" role="tab" type="button" data-cp-tab="libraries" aria-selected="false">Libraries</button>
+    </div>
+    <span class="spacer"></span>
+    <button class="icon-btn" type="button" data-close-pop aria-label="Close color picker"><i data-i="x"></i></button>
+  </div>
+  <div data-cp-view="custom">
+    <div class="cp__types">
+      <div class="seg" role="radiogroup" aria-label="Paint type">
+        <button type="button" data-cp-type="solid" aria-pressed="true" aria-label="Solid" data-tip="Solid"><i data-i="square"></i></button>
+        <button type="button" data-cp-type="gradient" aria-pressed="false" aria-label="Gradient" data-tip="Gradient"><i data-i="blend"></i></button>
+        <button type="button" data-cp-type="image" aria-pressed="false" aria-label="Image" data-tip="Image"><i data-i="image"></i></button>
+      </div>
+      <span class="spacer"></span>
+      <button class="select select--ghost" type="button" id="cp-blend" data-options="Normal|Darken|Multiply|Color burn|Lighten|Screen|Overlay|Soft light|Difference|Color|Luminosity"><span>Normal</span><i data-i="chevron-down"></i></button>
+    </div>
+    <div data-cp-sub="gradient" hidden>
+      <div class="cp__types" style="border:0; padding-bottom:0">
+        <button class="select" type="button" data-options="Linear|Radial|Angular|Diamond"><span>Linear</span><i data-i="chevron-down"></i></button>
+        <span class="spacer"></span>
+        <button class="icon-btn" type="button" aria-label="Flip gradient" data-tip="Flip"><i data-i="arrow-down-up"></i></button>
+        <button class="icon-btn" type="button" aria-label="Rotate 90°" data-tip="Rotate 90°"><i data-i="rotate-cw"></i></button>
+      </div>
+      <div class="cp__grad" id="cp-grad"><span class="stop is-active" style="left:0%; background:#0D93F2"></span><span class="stop" style="left:100%; background:#8B4FEF"></span></div>
+    </div>
+    <div data-cp-sub="solid gradient">
+      <div class="cp__sv" id="cp-sv"><span class="knob" id="cp-sv-knob" style="left:85%; top:35%"></span></div>
+      <div class="cp__sliders">
+        <button class="icon-btn" type="button" id="eyedropper" aria-label="Pick color from canvas" data-tip="Pick color" data-kbd="I"><i data-i="pipette"></i></button>
+        <div class="cp__tracks">
+          <div class="cp__track hue" id="cp-hue" role="slider" aria-label="Hue" aria-valuemin="0" aria-valuemax="360" aria-valuenow="205" tabindex="0"><span class="knob" id="cp-hue-knob" style="left:57%"></span></div>
+          <div class="cp__track alpha" id="cp-alpha" role="slider" aria-label="Opacity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" tabindex="0"><span class="knob" style="left:100%"></span></div>
+        </div>
+      </div>
+      <div class="cp__values">
+        <button class="select" type="button" data-options="Hex|RGB|HSL|HSB|CSS"><span>Hex</span><i data-i="chevron-down"></i></button>
+        <label class="field field--text"><input id="cp-hex" value="0D93F2" maxlength="7" aria-label="Hex color"></label>
+        <label class="field"><input data-num value="100%" data-suffix="%" data-min="0" data-max="100" data-dec="0" aria-label="Opacity"></label>
+      </div>
+    </div>
+    <div data-cp-sub="image" hidden>
+      <div class="cp__types" style="border:0; padding-bottom:0">
+        <button class="select" type="button" data-options="Fill|Fit|Crop|Tile"><span>Fill</span><i data-i="chevron-down"></i></button>
+        <span class="spacer"></span>
+        <button class="icon-btn" type="button" aria-label="Rotate 90°"><i data-i="rotate-cw"></i></button>
+      </div>
+      <div class="cp__img"><button class="btn btn--secondary" type="button" style="background:rgba(0,0,0,.35); color:#fff; box-shadow:none">Choose image…</button></div>
+      <div class="cp__adjust">
+        <span>Exposure</span><input type="range" min="-100" max="100" value="0" aria-label="Exposure">
+        <span>Contrast</span><input type="range" min="-100" max="100" value="0" aria-label="Contrast">
+        <span>Saturation</span><input type="range" min="-100" max="100" value="10" aria-label="Saturation">
+        <span>Temperature</span><input type="range" min="-100" max="100" value="0" aria-label="Temperature">
+        <span>Tint</span><input type="range" min="-100" max="100" value="0" aria-label="Tint">
+        <span>Highlights</span><input type="range" min="-100" max="100" value="0" aria-label="Highlights">
+        <span>Shadows</span><input type="range" min="-100" max="100" value="0" aria-label="Shadows">
+      </div>
+    </div>
+    <div class="cp__section-title"><span>On this page</span><button class="icon-btn" type="button" aria-label="Swatch options"><i data-i="chevron-down"></i></button></div>
+    <div class="cp__swatches" id="cp-swatches"></div>
+  </div>
+  <div data-cp-view="libraries" hidden>
+    <div style="padding:8px 8px 4px"><label class="field field--text"><span class="field__label"><i data-i="search"></i></span><input placeholder="Search" aria-label="Search styles and variables"></label></div>
+    <div class="lib-list">
+      <div class="lib-group">Variables · Tokens</div>
+      <button class="lib-item" type="button" data-pick="#0B6FC4"><span class="swatch" style="--swatch:#0B6FC4"></span>brand/primary<span class="meta">Light</span></button>
+      <button class="lib-item" type="button" data-pick="#17181B"><span class="swatch" style="--swatch:#17181B"></span>text/primary</button>
+      <button class="lib-item" type="button" data-pick="#5D616A"><span class="swatch" style="--swatch:#5D616A"></span>text/secondary</button>
+      <button class="lib-item" type="button" data-pick="#FFFFFF"><span class="swatch" style="--swatch:#FFFFFF"></span>surface/default</button>
+      <button class="lib-item" type="button" data-pick="#E1E3E7"><span class="swatch" style="--swatch:#E1E3E7"></span>border/subtle</button>
+      <div class="lib-group">Color styles · Core UI kit</div>
+      <button class="lib-item" type="button" data-pick="#0B6FC4"><span class="swatch" style="--swatch:#0B6FC4"></span>Brand/Primary</button>
+      <button class="lib-item" type="button" data-pick="#2E5A9A"><span class="swatch" style="--swatch:#2E5A9A"></span>Brand/Secondary</button>
+      <button class="lib-item" type="button" data-pick="#C93636"><span class="swatch" style="--swatch:#C93636"></span>Feedback/Error</button>
+    </div>
+  </div>
+</div>
+
+<!-- =================== Popover: Interaction details =================== -->
+<div class="popover ix-pop" id="pop-interaction" role="dialog" aria-label="Interaction details" hidden style="width:260px">
+  <div class="popover__head"><span class="title">Interaction</span><button class="icon-btn" type="button" data-close-pop aria-label="Close"><i data-i="x"></i></button></div>
+  <div class="ix-grid">
+    <span class="ix-field-label">Trigger</span><button class="select" type="button" data-options="On click|On drag|While hovering|While pressing|Key/Gamepad|Mouse enter|Mouse leave|Touch down|Touch up|After delay"><span>On click</span><i data-i="chevron-down"></i></button>
+    <span class="ix-field-label">Action</span><button class="select" type="button" data-options="Navigate to|Change to|Back|Scroll to|Open link|Open overlay|Swap overlay|Close overlay|Set variable|Conditional"><span>Navigate to</span><i data-i="chevron-down"></i></button>
+    <span class="ix-field-label">Destination</span><button class="select" type="button" id="ix-dest" data-options="Onboarding|Sign in|Home"><span>Sign in</span><i data-i="chevron-down"></i></button>
+  </div>
+  <div class="ps__head" style="border-top:1px solid var(--border)"><span class="ps__title">Animation</span></div>
+  <div class="ix-grid" style="padding-top:0">
+    <span class="ix-field-label">Type</span><button class="select" type="button" data-options="Instant|Dissolve|Smart animate|Move in|Move out|Push|Slide in|Slide out"><span>Smart animate</span><i data-i="chevron-down"></i></button>
+    <span class="ix-field-label">Curve</span><button class="select" type="button" data-options="Linear|Ease in|Ease out|Ease in and out|Ease in back|Ease out back|Gentle|Quick|Bouncy|Slow|Custom spring|Custom bezier"><span>Ease out</span><i data-i="chevron-down"></i></button>
+    <span class="ix-field-label">Duration</span><label class="field"><input data-num value="300ms" data-suffix="ms" data-min="1" data-max="10000" data-dec="0" aria-label="Duration"></label>
+  </div>
+  <div style="padding:0 12px 12px">
+    <svg class="easing-preview" viewBox="0 0 216 72" width="100%" aria-hidden="true"><line x1="8" y1="64" x2="208" y2="8"/><path d="M8 64 C 40 10, 120 8, 208 8"/></svg>
+    <label class="check" style="margin-top:4px"><input type="checkbox"> Preserve scroll position</label>
+  </div>
+</div>
+
+<!-- =================== Popover: Comment thread =================== -->
+<div class="popover thread" id="pop-thread" role="dialog" aria-label="Comment thread" hidden>
+  <div class="popover__head"><span class="title" id="thread-title">Comment</span>
+    <button class="icon-btn" type="button" id="thread-resolve" aria-label="Resolve thread" data-tip="Resolve"><i data-i="check"></i></button>
+    <button class="icon-btn" type="button" id="thread-more" aria-label="More" aria-haspopup="menu"><i data-i="ellipsis"></i></button>
+    <button class="icon-btn" type="button" data-close-pop aria-label="Close"><i data-i="x"></i></button>
+  </div>
+  <div id="thread-body" style="max-height:280px; overflow:auto"></div>
+  <div class="thread__compose">
+    <textarea id="thread-input" rows="1" placeholder="Reply, @mention someone" aria-label="Reply"></textarea>
+    <button class="icon-btn send" type="button" id="thread-send" aria-label="Send reply"><i data-i="arrow-up"></i></button>
+  </div>
+</div>
+
+<!-- =================== Command palette (Actions ⌘K) =================== -->
+<div class="scrim" id="dlg-palette" data-dialog hidden style="background:transparent; place-items:start center">
+  <div class="palette" role="dialog" aria-modal="true" aria-label="Actions">
+    <div class="palette__search"><i data-i="search"></i><input id="palette-input" placeholder="Search actions and assets" aria-label="Search actions and assets" autofocus role="combobox" aria-expanded="true" aria-controls="palette-list" autocomplete="off"><span class="kbd">esc</span></div>
+    <div class="palette__tabs tabs" role="tablist">
+      <button class="tab" role="tab" type="button" data-ptab="all" aria-selected="true">All</button>
+      <button class="tab" role="tab" type="button" data-ptab="actions" aria-selected="false">Actions</button>
+      <button class="tab" role="tab" type="button" data-ptab="assets" aria-selected="false">Assets</button>
+    </div>
+    <div class="palette__list" id="palette-list" role="listbox"></div>
+    <div class="palette__foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> to navigate</span><span><span class="kbd">↵</span> to run</span></div>
+  </div>
+</div>
+
+<!-- =================== Dialog: Share =================== -->
+<div class="scrim" id="dlg-share" data-dialog data-share hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="share-title" style="width:min(520px, calc(100vw - 32px))">
+    <div class="dialog__head"><h2 class="dialog__title" id="share-title">Share this file</h2><button class="icon-btn" type="button" data-close-dialog aria-label="Close"><i data-i="x"></i></button></div>
+    <div class="dialog__body">
+      <div style="display:flex; gap:8px; align-items:flex-start">
+        <div class="share-invite" style="flex:1"><input type="text" placeholder="Add comma separated emails to invite" aria-label="Emails to invite" autofocus></div>
+        <button class="select select--outline" type="button" data-share-role style="height:40px"><span>can view</span><i data-i="chevron-down"></i></button>
+        <button class="btn btn--primary btn--lg" type="button" data-share-send>Invite</button>
+      </div>
+      <div class="form-error" data-share-error role="alert" hidden><i data-i="circle-alert" data-cls="i--sm"></i><span></span></div>
+      <div class="link-access">
+        <span class="ico"><i data-i="globe"></i></span>
+        <div style="flex:1; min-width:0"><b>Link access</b><br><button class="select select--ghost" type="button" data-share-link style="padding-left:0"><span>Anyone at the company with the link can view</span><i data-i="chevron-down"></i></button></div>
+      </div>
+      <div class="people">
+        <div class="person"><span class="avatar avatar--lg" style="--c: var(--mp-3)">LP</span><div class="who">Lan Phạm (you)<small>lan.pham@example.com</small></div><span class="ps__muted">owner</span></div>
+        <div class="person"><span class="avatar avatar--lg" style="--c: var(--mp-1)">MA</span><div class="who">Minh Anh<small>minh.anh@example.com</small></div><button class="select select--ghost" type="button" data-person-role><span>can edit</span><i data-i="chevron-down"></i></button></div>
+        <div class="person"><span class="avatar avatar--lg" style="--c: var(--mp-4)">QH</span><div class="who">Quốc Huy<small>quoc.huy@example.com</small></div><button class="select select--ghost" type="button" data-person-role><span>can edit</span><i data-i="chevron-down"></i></button></div>
+        <div class="person"><span class="avatar avatar--lg" style="--c: var(--mp-5)">TV</span><div class="who">Thảo Vy<small>thao.vy@example.com</small></div><button class="select select--ghost" type="button" data-person-role><span>can view</span><i data-i="chevron-down"></i></button></div>
+      </div>
+    </div>
+    <div class="dialog__foot" style="justify-content:space-between"><button class="btn btn--secondary btn--md" type="button" data-share-copy><i data-i="link"></i>Copy link</button><button class="btn btn--secondary btn--md" type="button" data-close-dialog>Done</button></div>
+  </div>
+</div>
+
+<!-- =================== Dialog: Variables =================== -->
+<div class="scrim" id="dlg-variables" data-dialog hidden>
+  <div class="dialog vars" role="dialog" aria-modal="true" aria-labelledby="vars-title" style="max-height:none">
+    <div class="vars__head">
+      <span class="title" id="vars-title">Variables</span>
+      <button class="select select--ghost" type="button" id="vars-collection-btn" aria-haspopup="menu" style="font-size:12px"><span id="vars-collection-name">Tokens</span><i data-i="chevron-down"></i></button>
+      <span style="flex:1"></span>
+      <label class="field field--text" style="width:200px"><span class="field__label"><i data-i="search"></i></span><input placeholder="Search variables" aria-label="Search variables" id="vars-search"></label>
+      <button class="icon-btn" type="button" aria-label="Variables settings"><i data-i="sliders-horizontal"></i></button>
+      <button class="icon-btn" type="button" data-close-dialog aria-label="Close"><i data-i="x"></i></button>
+    </div>
+    <div class="vars__main">
+      <nav class="vars__side" aria-label="Collections and groups">
+        <div class="grp">Collections</div>
+        <button class="item" type="button" data-coll="primitives">Primitives <span class="n">14</span></button>
+        <button class="item" type="button" data-coll="tokens" aria-current="true">Tokens <span class="n">9</span></button>
+        <button class="item" type="button" data-coll="spacing">Spacing <span class="n">6</span></button>
+        <button class="item" type="button" id="vars-new-coll" style="color:var(--text-secondary)"><span><i data-i="plus" data-cls="i--sm"></i> New collection</span></button>
+        <div class="grp" style="margin-top:8px">Groups</div>
+        <button class="item" type="button" aria-current="true">All variables <span class="n">9</span></button>
+        <button class="item" type="button">color/bg <span class="n">3</span></button>
+        <button class="item" type="button">color/text <span class="n">3</span></button>
+        <button class="item" type="button">color/border <span class="n">2</span></button>
+        <button class="item" type="button">radius <span class="n">1</span></button>
+      </nav>
+      <div class="vars__table"><table id="vars-table" aria-label="Variables"></table></div>
+    </div>
+    <div class="vars__foot"><button class="btn btn--ghost" type="button" id="vars-create"><i data-i="plus"></i>Create variable</button><span class="ps__muted" style="margin-left:auto">Modes switch values for every variable in the collection.</span></div>
+  </div>
+</div>
+
+<!-- =================== Dialog: Libraries =================== -->
+<div class="scrim" id="dlg-libraries" data-dialog hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="libs-title">
+    <div class="dialog__head"><h2 class="dialog__title" id="libs-title">Libraries</h2><button class="icon-btn" type="button" data-close-dialog aria-label="Close"><i data-i="x"></i></button></div>
+    <div class="dialog__body" style="padding-top:8px">
+      <div class="tabs" style="margin-bottom:12px"><button class="tab" type="button" aria-selected="true">This file</button><button class="tab" type="button" aria-selected="false">Updates <span class="badge badge--accent">1</span></button></div>
+      <div class="people" style="margin-top:0">
+        <div class="person"><span class="ftype-lg" style="width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:var(--component-soft);color:var(--component)"><i data-i="book-open"></i></span><div class="who">Core UI kit<small>Product Design · 48 components, 22 styles, 31 variables</small></div><input class="switch" type="checkbox" checked aria-label="Use Core UI kit in this file"></div>
+        <div class="person"><span style="width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:var(--component-soft);color:var(--component)"><i data-i="book-open"></i></span><div class="who">Icon library<small>Product Design · 142 components</small></div><input class="switch" type="checkbox" checked aria-label="Use Icon library in this file"></div>
+        <div class="person"><span style="width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:var(--bg-field);color:var(--text-secondary)"><i data-i="book-open"></i></span><div class="who">Marketing kit<small>Product Design · 20 components</small></div><input class="switch" type="checkbox" aria-label="Use Marketing kit in this file"></div>
+      </div>
+      <div class="link-access"><span class="ico"><i data-i="upload"></i></span><div style="flex:1">Publish this file as a library<br><span class="ps__muted" style="font-size:12px">3 components, 6 styles, 9 variables</span></div><button class="btn btn--secondary btn--md" type="button">Publish…</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- =================== Keyboard shortcuts sheet =================== -->
+<div class="shortcuts" id="shortcuts" role="dialog" aria-label="Keyboard shortcuts" hidden>
+  <div class="shortcuts__head">
+    <span class="ps__title" style="font-size:13px">Keyboard shortcuts</span>
+    <div class="tabs" role="tablist" id="sc-tabs"></div>
+    <span style="flex:1"></span>
+    <button class="icon-btn" type="button" id="sc-close" aria-label="Close keyboard shortcuts"><i data-i="x"></i></button>
+  </div>
+  <div class="shortcuts__body" id="sc-body"></div>
+</div>
+
+<!-- =================== Present view =================== -->
+<div class="present" id="present" role="dialog" aria-label="Presentation" hidden>
+  <div class="present__bar">
+    <span class="flow"><i data-i="flag"></i><span id="present-flow">Onboarding flow</span></span>
+    <button class="icon-btn" type="button" id="present-restart" aria-label="Restart prototype" data-tip="Restart" data-kbd="R"><i data-i="refresh-cw"></i></button>
+    <span class="spacer"></span>
+    <button class="select" type="button" data-options="Fit|Fill|100%"><span>Fit</span><i data-i="chevron-down"></i></button>
+    <button class="icon-btn" type="button" aria-label="Comment on prototype" data-tip="Comment"><i data-i="message-circle"></i></button>
+    <button class="icon-btn" type="button" id="present-close" aria-label="Close presentation" data-tip="Close" data-kbd="Esc"><i data-i="x"></i></button>
+  </div>
+  <div class="present__stage" id="present-stage">
+    <div class="present__flows"><div class="t">Flows</div><button type="button" aria-current="true"><i data-i="flag" data-cls="i--sm"></i>Onboarding flow</button><button type="button" aria-current="false"><i data-i="flag" data-cls="i--sm"></i>Sign-in error states</button></div>
+    <div class="device"><div class="device__screen" id="device-screen"></div></div>
+    <div class="present__hint">Click anywhere to highlight hotspots · ← → to move between screens</div>
+  </div>
+</div>
+
+<div class="loupe" id="loupe" hidden><span id="loupe-hex">#FFFFFF</span></div>
+
+<script src="assets/js/icons.js"></script>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/share-dialog.js"></script>
+<script src="assets/js/editor-data.js"></script>
+<script src="assets/js/editor.js"></script>
+</body>
+</html>

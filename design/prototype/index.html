@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Design Studio</title>
+  <!-- Prototype: static, no network. Fonts: Inter (OFL), icons: Lucide (ISC), both in ./assets -->
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/components.css">
+  <link rel="stylesheet" href="assets/css/pages.css">
+</head>
+<body class="login">
+  <main class="login-card" aria-labelledby="login-title">
+    <div class="login-brand"><span class="logo" data-logo></span><span>Design Studio</span></div>
+
+    <h1 id="login-title">Sign in</h1>
+    <p class="sub">Use your the company email account and mail password.</p>
+
+    <!-- Lockout state: shown after 5 failed attempts. Form is disabled with a countdown. -->
+    <div class="alert alert--danger" id="lockout" role="alert" hidden>
+      <svg class="i" aria-hidden="true"><use href="#i-shield-alert"/></svg>
+      <div>
+        <strong>Too many failed attempts</strong>
+        Sign-in is locked for this account. Try again in <span class="countdown" id="countdown">15:00</span>,
+        or contact IT support to unlock it now.
+      </div>
+    </div>
+
+    <form id="login-form" novalidate>
+      <div class="form-row">
+        <label for="email">Work email</label>
+        <div class="input-wrap">
+          <input class="input" id="email" name="email" type="email" autocomplete="username" placeholder="name@example.com" required aria-describedby="email-error">
+        </div>
+        <div class="field-error" id="email-error" hidden><svg class="i i--sm" aria-hidden="true"><use href="#i-circle-alert"/></svg><span></span></div>
+      </div>
+
+      <div class="form-row">
+        <label for="password">Mail password</label>
+        <div class="input-wrap">
+          <input class="input" id="password" name="password" type="password" autocomplete="current-password" required aria-describedby="password-error">
+          <button class="icon-btn" type="button" id="toggle-pw" aria-label="Show password" aria-pressed="false" data-tip="Show password">
+            <svg class="i" aria-hidden="true"><use href="#i-eye"/></svg>
+          </button>
+        </div>
+        <div class="field-error" id="password-error" role="alert" hidden><svg class="i i--sm" aria-hidden="true"><use href="#i-circle-alert"/></svg><span></span></div>
+      </div>
+
+      <button class="btn btn--primary btn--lg btn--block" type="submit" id="submit">Sign in</button>
+    </form>
+
+    <p class="login-foot">Forgot your password? Reset it in the the company mail portal, or contact IT support.</p>
+  </main>
+
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/common.js"></script>
+  <script src="assets/js/login.js"></script>
+</body>
+</html>
