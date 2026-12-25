@@ -153,3 +153,25 @@ Kéo frame chứa toàn bộ F42 qua 120 vị trí chuột:
 | WebKit | 17,0 ms | 18,0 ms | 27,0 ms |
 
 Chưa đo: mở F42 qua mạng LAN từ máy khác, và so ảnh xuất từng layer với ảnh "Export As" của Photoshop do artist cung cấp.
+
+## Để file trên ổ đĩa so với S3
+
+Đo ngày 2026-12-25 trên máy dev Apple M5, server và MinIO chạy cùng máy. Client là một script Node nên số đo không gồm thời gian trình duyệt vẽ. Cột "S3 xa" thêm 10 ms trễ cho mỗi chiều giữa server và MinIO, để gần với bucket ở nơi khác. Băng thông không bị giới hạn, nên với bucket thật thì file lớn còn chậm thêm theo đường truyền.
+
+"Lần đầu" là khi server vừa khởi động và chưa có bản sao nào trong cache đĩa. "Mở lại" là khi đã có bản sao. Hai loại này là trung vị của 5 lượt; tải lên và xử lý chỉ đo một lượt.
+
+| Việc | Ổ đĩa | S3 (MinIO cùng máy) | S3 xa |
+|---|---:|---:|---:|
+| Tải lên PSD 156 MB (F48) | 294 ms | 620 ms | 759 ms |
+| Xử lý F42 (408 layer) | 1,70 s | 1,82 s | 2,17 s |
+| Xử lý F48 | 2,51 s | 2,76 s | 3,02 s |
+| Mở file thiết kế 258 layer ảnh, lần đầu | 10 ms | 11 ms | 35 ms |
+| Mở file thiết kế 258 layer ảnh, mở lại | 10 ms | 13 ms | 18 ms |
+| Tải ảnh 5 MB, lần đầu | 5 ms | 6 ms | 53 ms |
+| Tải ảnh 5 MB, mở lại | 5 ms | 5 ms | 6 ms |
+| Tải về PSD gốc 156 MB, lần đầu | 89 ms | 91 ms | 150 ms |
+| Tải về PSD gốc 156 MB, mở lại | 93 ms | 93 ms | 107 ms |
+| Lấy mọi ảnh của F42 (258 ảnh), lần đầu | 86 ms | 157 ms | 1,17 s |
+| Lấy mọi ảnh của F42 (258 ảnh), mở lại | 86 ms | 77 ms | 77 ms |
+
+Chỗ chậm rõ nhất là lần đầu lấy nhiều ảnh nhỏ từ một bucket ở xa. Từ lần sau, cache đĩa cho tốc độ ngang với ổ đĩa.
