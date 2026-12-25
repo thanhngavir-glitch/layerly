@@ -30,7 +30,13 @@ const makeFile = () => {
 
 type Person = { id: string; name: string; cookie: string };
 type Psd = { id: string; hash: string; openComments: number };
-type Version = { id: string; number: number; hash: string; openComments: number };
+type Version = {
+  id: string;
+  number: number;
+  hash: string;
+  openComments: number;
+  resolvedComments: number;
+};
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -113,6 +119,7 @@ describe.each(['local', 's3'] as const)('comments on versions, files in storage:
         threadId: string;
         text: string;
         read: boolean;
+        resolved: boolean;
         actor: { name: string };
         version: { number: number };
         psd: { name: string };
@@ -308,13 +315,14 @@ describe.each(['local', 's3'] as const)('comments on versions, files in storage:
           file: (await call(ann, 'GET', `/psds/${psd.id}`)).body.openComments,
           listed: (await call(ann, 'GET', `/projects/${folder}/psds`)).body.psds[0].openComments,
           versions: (await versions(psd)).map(({ openComments }) => openComments),
+          resolved: (await versions(psd)).map(({ resolvedComments }) => resolvedComments),
         });
-        expect(await counts()).toEqual({ file: 3, listed: 3, versions: [1, 2] });
+        expect(await counts()).toEqual({ file: 3, listed: 3, versions: [1, 2], resolved: [0, 0] });
         await resolve(ann, psd, thread);
-        expect(await counts()).toEqual({ file: 2, listed: 2, versions: [1, 1] });
+        expect(await counts()).toEqual({ file: 2, listed: 2, versions: [1, 1], resolved: [0, 1] });
         await resolve(ann, psd, thread, false);
         await call(lead, 'DELETE', at(psd, thread));
-        expect(await counts()).toEqual({ file: 2, listed: 2, versions: [1, 1] });
+        expect(await counts()).toEqual({ file: 2, listed: 2, versions: [1, 1], resolved: [0, 0] });
       });
     });
 
@@ -353,6 +361,11 @@ describe.each(['local', 's3'] as const)('comments on versions, files in storage:
         const threads = [await started(psd, version!, 'One'), await started(psd, version!, 'Two')];
         const unread = async () => (await news(ann)).filter(({ read }) => !read).map(({ text }) => text);
         expect(await unread()).toEqual(['Two', 'One']);
+        const resolved = async () => (await news(ann)).map((notice) => notice.resolved);
+        await resolve(ann, psd, threads[0]!);
+        expect(await resolved()).toEqual([false, true]);
+        await resolve(ann, psd, threads[0]!, false);
+        expect(await resolved()).toEqual([false, false]);
         await call(ann, 'POST', '/psds/comments/notices/read', { threadId: threads[1]!.id });
         expect(await unread()).toEqual(['One']);
         await call(ann, 'POST', '/psds/comments/notices/read');

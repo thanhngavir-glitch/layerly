@@ -415,7 +415,7 @@ export async function registerPsdRoutes(
     saved: readonly { asset: PsdAsset; version: PsdVersion }[],
   ) => {
     const names = await library.team.names(saved.map(({ version }) => version.createdBy));
-    const open = await library.reviews.openInVersions(saved.map(({ version }) => version.id));
+    const threads = await library.reviews.countInVersions(saved.map(({ version }) => version.id));
     return saved.map(({ asset, version }) => ({
       id: version.id,
       number: version.number,
@@ -427,7 +427,8 @@ export async function registerPsdRoutes(
       isCurrent: version.number === asset.version,
       createdAt: version.createdAt,
       author: names.get(version.createdBy ?? '') ?? null,
-      openComments: open.get(version.id) ?? 0,
+      openComments: threads.get(version.id)?.open ?? 0,
+      resolvedComments: threads.get(version.id)?.resolved ?? 0,
     }));
   };
   const changedMeanwhile = (reply: FastifyReply) =>

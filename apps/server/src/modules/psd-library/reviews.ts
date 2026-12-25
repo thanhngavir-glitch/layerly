@@ -46,6 +46,8 @@ export type PsdCommentNotice = {
   text: string;
   createdAt: Date;
   read: boolean;
+  /** Nobody has to look at it any more. */
+  resolved: boolean;
 };
 export type SavedLately = {
   asset: PsdAsset;
@@ -53,6 +55,8 @@ export type SavedLately = {
   version: PsdVersion;
   author: Person | null;
 };
+/** How many threads there are. */
+export type ThreadCount = { open: number; resolved: number };
 const MAX_NOTICES = 50;
 const isOpen = isNull(psdCommentThreads.resolvedAt);
 
@@ -117,6 +121,7 @@ export class PsdReviews extends Discussions<PsdThread> {
       .select({
         notice: psdCommentNotices,
         comment: psdComments,
+        resolvedAt: psdCommentThreads.resolvedAt,
         asset: psdAssets,
         version: psdVersions,
         actor: { id: users.id, name: users.name },
@@ -131,7 +136,7 @@ export class PsdReviews extends Discussions<PsdThread> {
       .where(and(eq(psdCommentNotices.userId, userId), isThere))
       .orderBy(desc(psdCommentNotices.createdAt))
       .limit(MAX_NOTICES);
-    return rows.map(({ notice, comment, asset, version, actor }) => ({
+    return rows.map(({ notice, comment, resolvedAt, asset, version, actor }) => ({
       id: notice.id,
       kind: notice.kind,
       threadId: comment.threadId,
@@ -141,6 +146,7 @@ export class PsdReviews extends Discussions<PsdThread> {
       text: excerpt(comment.body),
       createdAt: notice.createdAt,
       read: notice.readAt !== null,
+      resolved: resolvedAt !== null,
     }));
   }
 
@@ -148,11 +154,13 @@ export class PsdReviews extends Discussions<PsdThread> {
 
   /** How many threads of these files are not resolved. Files without any are left out. */
   async openInFiles(assetIds: readonly string[]): Promise<Map<string, number>> {
-    return this.countOpen(psdVersions.assetId, assetIds);
+    const counts = await this.count(psdVersions.assetId, assetIds);
+    return new Map([...counts].flatMap(([id, { open }]) => (open > 0 ? [[id, open]] : [])));
   }
 
-  async openInVersions(versionIds: readonly string[]): Promise<Map<string, number>> {
-    return this.countOpen(psdVersions.id, versionIds);
+  /** Versions that nobody wrote about are left out. */
+  async countInVersions(versionIds: readonly string[]): Promise<Map<string, ThreadCount>> {
+    return this.count(psdVersions.id, versionIds);
   }
 
   // ---- What was saved lately
@@ -245,17 +253,19 @@ export class PsdReviews extends Discussions<PsdThread> {
     }));
   }
 
-  private async countOpen(
+  private async count(
     by: typeof psdVersions.id | typeof psdVersions.assetId,
     ids: readonly string[],
-  ): Promise<Map<string, number>> {
+  ): Promise<Map<string, ThreadCount>> {
     if (ids.length === 0) return new Map();
     const rows = await this.db
-      .select({ id: by, open: count() })
+      .select({ id: by, all: count(), resolved: count(psdCommentThreads.resolvedAt) })
       .from(psdCommentThreads)
       .innerJoin(psdVersions, eq(psdVersions.id, psdCommentThreads.versionId))
-      .where(and(isOpen, inArray(by, [...ids])))
+      .where(inArray(by, [...ids]))
       .groupBy(by);
-    return new Map(rows.map(({ id, open }) => [id, open]));
+    return new Map(
+      rows.map(({ id, all, resolved }) => [id, { open: all - resolved, resolved }]),
+    );
   }
 }

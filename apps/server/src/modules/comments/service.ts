@@ -44,6 +44,8 @@ export type NotificationView = {
   text: string;
   createdAt: Date;
   read: boolean;
+  /** Nobody has to look at it any more. */
+  resolved: boolean;
 };
 const MAX_NOTIFICATIONS = 50;
 
@@ -106,6 +108,7 @@ export class CommentService extends Discussions<ThreadView> {
         body: comments.body,
         createdAt: notifications.createdAt,
         readAt: notifications.readAt,
+        resolvedAt: commentThreads.resolvedAt,
       })
       .from(notifications)
       .innerJoin(comments, eq(comments.id, notifications.commentId))
@@ -115,11 +118,12 @@ export class CommentService extends Discussions<ThreadView> {
       .where(eq(notifications.userId, userId))
       .orderBy(desc(notifications.createdAt))
       .limit(MAX_NOTIFICATIONS);
-    return rows.map(({ actorId, actorName, body, readAt, ...row }) => ({
+    return rows.map(({ actorId, actorName, body, readAt, resolvedAt, ...row }) => ({
       ...row,
       actor: { id: actorId, name: actorName },
       text: excerpt(body),
       read: readAt !== null,
+      resolved: resolvedAt !== null,
     }));
   }
 
