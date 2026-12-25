@@ -250,6 +250,30 @@ test.describe('files on two computers', () => {
     await expect.poll(async () => (await look()).equals(before)).toBe(true);
   });
 
+  test('an older version that somebody picks arrives on every computer', async ({
+    first,
+    second,
+    firstDisk,
+    secondDisk,
+    folder,
+  }) => {
+    const [oldest, newest] = [drawing({ 1: 0, 2: 50 }), drawing({ 1: 30, 2: 50 })];
+    await uploadLinked(first, firstDisk, folder, oldest);
+    const place = await editLinked(second, secondDisk, folder);
+    await secondDisk.save(place, newest);
+    await expect.poll(() => firstDisk.hash('Mine/a.psd'), SLOW).toBe(sha256(newest));
+    await menu(first, 'a.psd', 'Versions');
+    await dialog(first).getByRole('button', { name: 'Version 1' }).first().click();
+    await press(first, 'Pick this version');
+    await first.page.getByRole('button', { name: 'Pick and delete 2 versions' }).click();
+    for (const [disk, path] of [
+      [firstDisk, 'Mine/a.psd'],
+      [secondDisk, place],
+    ] as const)
+      await expect.poll(() => disk.hash(path), SLOW).toBe(sha256(oldest));
+    expect(await versionsOf(first, folder)).toHaveLength(3);
+  });
+
   test('several tabs send a save once, and another one goes on when the first is closed', async ({
     first,
     firstDisk,
