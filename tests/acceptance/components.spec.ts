@@ -289,3 +289,149 @@ test('comments and exported files see what is inside of an instance', async ({ f
   await expect.poll(async () => (await pin.boundingBox())!.x - before.x).toBe(100);
   expect((await pin.boundingBox())!.y - before.y).toBe(50);
 });
+
+/** Makes a red and a green state of the button, which end up at y 100 and y 184. */
+async function makeStates(person: Person): Promise<void> {
+  await makeButton(person);
+  await person.page.getByRole('button', { name: 'Add variant', exact: true }).click();
+  await person.click([110, 194], { keys: ['ControlOrMeta'] });
+  await person.fill('Fill hex', hex(GREEN));
+  await person.layer('Button').click();
+  await person.fill('Property name', 'State');
+  await person.fill('Value Variant 2', 'Pressed');
+  await expect
+    .poll(async () => (await person.outline()).filter((name) => /^-\w/.test(name)))
+    .toEqual(['-State=Pressed', '-State=Default']);
+}
+async function chooseState(person: Person, state: string): Promise<void> {
+  await instancePanel(person).getByRole('button', { name: /^State:/ }).click();
+  await person.page.getByRole('menuitemcheckbox', { name: state }).click();
+}
+
+test('an instance keeps its words when it changes to another state', async ({ first, second }) => {
+  const url = await first.createEmptyFile();
+  await makeStates(first);
+  await show(first, 'Assets');
+  await asset(first, 'Button').dragTo(first.canvas, { targetPosition: { x: 600, y: 130 } });
+  await show(first, 'File');
+  await clearSelection(first);
+  for (let click = 0; click < 2; click += 1)
+    await first.page.mouse.dblclick(...(await first.at([585, 120])));
+  await first.press('ControlOrMeta+a');
+  await first.page.keyboard.type('SHOP');
+  await first.press('Escape');
+  await clearSelection(first);
+  await first.click([530, 110]);
+  await expect(changes(first)).toContainText('PLAY');
+  await chooseState(first, 'Pressed');
+  await expect(changes(first)).toContainText('PLAY');
+  await expectColor(first, [530, 110], GREEN);
+  await expect(first.status).toHaveText('Saved');
+
+  // Another person gives the state another name and colour while the instance uses it.
+  await second.open(url);
+  await second.layer('Button').last().click();
+  await second.fill('Value Pressed', 'Down');
+  await expect(instancePanel(first).getByRole('button', { name: 'State: Down' })).toBeVisible();
+  await second.click([110, 194], { keys: ['ControlOrMeta'] });
+  await second.fill('Fill hex', '3366CC');
+  await expectColor(first, [530, 110], [0x33, 0x66, 0xcc]);
+  await chooseState(first, 'Default');
+  await expectColor(first, [530, 110], RED);
+});
+
+test('components are combined as variants, which stay with their set', async ({ first }) => {
+  await first.createEmptyFile();
+  await makeButton(first);
+  await dragCopy(first, [110, 110], [410, 110]);
+  await first.draw('r', [100, 250], [260, 310]);
+  await first.canvas.focus();
+  await first.press('ControlOrMeta+Alt+k');
+  await rename(first, 'Rectangle 2', 'Flat');
+  await first.layer('Button').last().click({ modifiers: ['ControlOrMeta'] });
+  await first.click([110, 260], { button: 'right' });
+  await menuItem(first, 'Combine as variants').click();
+  await expect(first.page.getByRole('region', { name: 'Properties' })).toBeVisible();
+  await first.click([420, 110]);
+  await instancePanel(first).getByRole('button', { name: /^Property 1:/ }).click();
+  await expect(first.page.getByRole('menuitemcheckbox')).toHaveText(['Default', 'Flat']);
+  await first.press('Escape');
+
+  // A layer that is no component cannot get into the set.
+  await first.draw('o', [500, 300], [540, 340]);
+  await first.drag([520, 320], [180, 200]);
+  await expect.poll(async () => (await first.outline())[0]).toBe('Ellipse');
+});
+
+test('a component lets its instances change a text, hide a layer and swap an icon', async ({
+  first,
+}) => {
+  const { page } = first;
+  await first.createEmptyFile();
+  await makeButton(first);
+  const icons = [
+    ['Ellipse', 'Coin', 400, GREEN],
+    ['Ellipse 2', 'Gem', 500, [0x33, 0x66, 0xcc]],
+  ] as const;
+  for (const [drawn, name, x, color] of icons) {
+    await first.draw('o', [x, 400], [x + 20, 420]);
+    await first.fill('Fill hex', hex([...color]));
+    await first.canvas.focus();
+    await first.press('ControlOrMeta+Alt+k');
+    await rename(first, drawn, name);
+  }
+  await dragCopy(first, [410, 410], [120, 120]);
+  await open(first, 'Button');
+  await expect.poll(() => first.outline()).toEqual(['Gem', 'Coin', 'Button', '-Coin', '-PLAY', '-Rectangle']);
+
+  const follow = async (place: 'first' | 'last', name: string) => {
+    await page.getByRole('button', { name: 'Add component property' }).click();
+    await menuItem(first, 'New property')[place]().click();
+    const field = page.getByRole('region', { name: 'Component properties' }).getByLabel('Property name');
+    await field.last().fill(name);
+    await field.last().press('Enter');
+  };
+  await follow('last', 'Icon');
+  await first.layer('PLAY').click();
+  await follow('last', 'Label');
+  await first.layer('Rectangle').click();
+  await follow('first', 'Plate');
+
+  await first.layer('Button').click();
+  await dragCopy(first, [110, 110], [110, 310]);
+  const label = instancePanel(first).getByRole('textbox', { name: 'Label' });
+  await expect(label).toHaveValue('PLAY');
+  await label.fill('SHOP');
+  await label.press('Enter');
+  await open(first, 'Button');
+  await expect(changes(first)).toContainText('Label');
+  await instancePanel(first).getByRole('button', { name: 'Icon: Coin' }).click();
+  const picker = page.getByRole('dialog', { name: 'Icon' });
+  await expect(picker.getByRole('button', { name: 'Button', exact: true })).toBeDisabled();
+  await picker.getByRole('button', { name: 'Gem', exact: true }).click();
+  await expect(instancePanel(first).getByRole('button', { name: 'Icon: Gem' })).toBeVisible();
+  await expectColor(first, [120, 320], [0x33, 0x66, 0xcc]);
+  await expectColor(first, [120, 120], GREEN);
+  await expectColor(first, [250, 350], RED);
+  await instancePanel(first).getByRole('switch', { name: 'Plate' }).uncheck();
+  await expect.poll(() => first.colorAt([250, 350])).not.toEqual(RED);
+  await expectColor(first, [250, 150], RED);
+  await first.press('ControlOrMeta+z');
+  await expectColor(first, [250, 350], RED);
+});
+
+test('layers follow their constraints in an instance of another size', async ({ first }) => {
+  await first.createEmptyFile();
+  await makeButton(first);
+  await dragCopy(first, [110, 110], [110, 310]);
+  await first.fill('Width', '300');
+  await clearSelection(first);
+  await expectColor(first, [390, 350], RED);
+  await first.click([110, 110], { keys: ['ControlOrMeta'] });
+  await first.page.getByRole('button', { name: 'Horizontal constraint: Left and right' }).click();
+  await first.page.getByRole('menuitemcheckbox', { name: 'Left', exact: true }).click();
+  await clearSelection(first);
+  await expect.poll(() => first.colorAt([390, 350])).not.toEqual(RED);
+  await expectColor(first, [250, 350], RED);
+  await expectColor(first, [250, 150], RED);
+});
