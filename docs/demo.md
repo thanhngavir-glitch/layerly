@@ -27,7 +27,7 @@ Muốn thử trang đăng nhập, dùng một trong ba email trên với mật k
 - **Comment:** phím `C` để ghim, trả lời, nhắc tên bằng `@`, resolve; `⇧C` để ẩn hoặc hiện.
 - **Export:** PNG, JPG, SVG, PDF trong panel Export hoặc `⇧⌘E`; `⇧⌘C` để copy thành PNG.
 - **Giao diện:** bảng lệnh `⌘K`, bảng phím tắt, menu chuột phải, giao diện sáng và tối.
-- **Kho PSD:** tải PSD lên, xem layer, xuất ảnh, đưa layer vào file thiết kế; xem phần dưới.
+- **Kho PSD:** tải PSD lên, xem layer, xuất ảnh, sửa bằng Photoshop rồi để app tự cập nhật cho cả team, đưa layer vào file thiết kế; xem phần dưới.
 
 Chưa có: auto layout, boolean, prototype và Present, components, variables, import SVG/PDF, video, lịch sử phiên bản và phân quyền theo file. Ai có tài khoản và có link đều mở và sửa được file.
 
@@ -54,6 +54,57 @@ Layer có biểu tượng khóa là layer bị khóa trong Photoshop. Kéo trên
 
 Kéo ra Desktop chỉ có trên Chrome, Edge và các trình duyệt cùng nhân, mỗi lần một layer hoặc group. Trình duyệt khác dùng nút tải trên thẻ ảnh. Group đã bị sắp xếp hoặc ẩn/hiện bên trong cũng chỉ tải bằng nút, vì ảnh phải ghép lại trước.
 
+### Sửa bằng Photoshop, cả team tự cập nhật
+
+App nối file PSD trên máy bạn với file trong kho. Bấm Save trong Photoshop thì kho có bản mới, và file trên máy của những người đã nối cũng được cập nhật. App chuyển nguyên từng byte của file Photoshop lưu, không tự sửa PSD.
+
+Cần Chrome hoặc Edge trên máy tính, và Design Studio phải đang mở ở một tab, trang nào cũng được. Firefox và Safari vẫn tải lên, tải xuống và xem phiên bản được, nhưng không nối file.
+
+**Lấy file về sửa**
+
+1. Trong menu của file, hoặc ở panel phải khi mở file, bấm **Edit in Photoshop**.
+2. Lần đầu, chọn một thư mục làm việc trên máy. App nhớ thư mục này và chia thư mục con giống trong kho.
+3. App lưu bản mới nhất vào đó và cho biết tên file cùng thư mục. Trình duyệt không mở được Photoshop, nên bạn tự mở file.
+4. Sửa rồi bấm Save như thường. Xong việc thì bấm **Done editing**.
+
+Trong lúc đó cả team thấy "… is editing" ở file. Người khác vẫn sửa được nếu cố ý bấm **Edit anyway**. Dấu này tự tắt sau 2 giờ không Save.
+
+**Nối file đã có trên máy**
+
+| Muốn                              | Cách làm                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------- |
+| Nối ngay khi tải lên              | Kéo file vào folder hoặc bấm **Upload**. File được nối luôn.                                |
+| Nối với PSD đã có trong kho       | Menu của file, **Link to a file on this computer…**                                         |
+| Nối cả một thư mục                | Mở folder trong kho, bấm **Link a folder**. File mới trong thư mục đó cũng tự lên kho.      |
+| Xem mọi file đã nối               | Nút hình mắt xích ở trang file.                                                             |
+| Chỉ gửi lên, không sửa file ở máy | Tắt **Also update the file on this computer** lúc nối hoặc trong menu của file ở danh sách. |
+
+Trình duyệt sẽ hỏi quyền sửa file. Chọn **Allow on every visit** để không bị hỏi lại. Không ai khác thấy bạn nối file nào hay file nằm ở đâu.
+
+**Trạng thái của file**
+
+| Trạng thái                   | Nghĩa là                                                                                 |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| Synced                       | File trên máy và trong kho giống nhau.                                                   |
+| Uploading                    | Đang gửi bản vừa Save lên kho.                                                           |
+| Changed on this computer     | File đang được ghi dở hoặc chưa trọn vẹn. App chờ rồi mới gửi.                           |
+| Newer version in the library | Kho có bản mới hơn, máy này chưa được cập nhật.                                          |
+| Conflict                     | Có hai bản cùng sửa từ một bản cũ. App giữ cả hai và hỏi bạn chọn bản nào.               |
+| Not connected                | Mất mạng, chưa có quyền, hoặc file đã bị chuyển chỗ hay xóa. Dòng bên dưới nói rõ lý do. |
+| Not synced                   | Có lỗi khi gửi hoặc cập nhật. Dòng bên dưới nói rõ lý do.                                |
+
+Cần biết:
+
+- Khi app báo file trên máy vừa được cập nhật mà file đang mở trong Photoshop, hãy **đóng rồi mở lại**. Photoshop không tự nạp bản mới. Nếu lỡ Save từ bản cũ, app báo Conflict chứ không đè lên bản của người khác.
+- App chỉ ghi vào file trên máy khi file đó vẫn đúng là bản đã đồng bộ gần nhất. Bản bị thay luôn còn trong lịch sử của kho.
+- Tắt app hoặc tắt máy thì không sao: lần sau mở app, mọi file tự bắt kịp.
+- Đôi khi app không chắc bạn đã sửa từ bản nào, ví dụ với file không có layer. Khi đó app hỏi, không tự đoán.
+- Đổi địa chỉ của app thì trình duyệt quên các file đã nối. Bấm nút hình mắt xích, **Reconnect**, rồi chọn thư mục chứa file; app tìm lại theo tên và nội dung.
+
+**Phiên bản cũ**
+
+Bấm **Versions** ở menu của file để xem ai lưu bản nào, lúc nào, so ảnh với bản mới nhất, tải về hoặc khôi phục. Khôi phục tạo một bản mới giống bản cũ, và cũng xuống máy của mọi người đã nối. Thay file bằng **Replace** cũng giữ bản trước. Kho giữ 20 bản gần nhất trong 90 ngày; người vận hành đổi được, xem [infra/README.md](../infra/README.md#kho-psd).
+
 ### Đưa PSD vào file thiết kế
 
 **Cả file:** bấm **Open as design file** trên trang xem PSD, hoặc trong menu của file ở folder. App tạo một file thiết kế mới mang tên PSD rồi mở luôn. Trong đó có một frame đúng kích thước, mỗi layer là một ảnh, group giữ nguyên, layer ẩn vẫn ẩn và layer khóa vẫn khóa. Nếu đang sắp xếp tạm trên trang xem PSD thì file mới theo cách sắp xếp đó.
@@ -70,7 +121,7 @@ Kéo ra Desktop chỉ có trên Chrome, Edge và các trình duyệt cùng nhân
 
 Cần biết:
 
-- File thiết kế giữ ảnh riêng. Sửa, thay hoặc xóa PSD trong kho không làm nó thay đổi.
+- File thiết kế giữ ảnh riêng. Sửa, thay hoặc xóa PSD trong kho không làm nó thay đổi, kể cả khi PSD có bản mới từ Photoshop.
 - Chữ cũng thành ảnh, không sửa nội dung được. Layer trống bị bỏ qua.
 - Editor chưa vẽ được blend mode, mask của group và clipping. Phần dùng tới chúng được gộp thành một ảnh để hình vẫn đúng, và một thẻ trên canvas nêu tên các layer đã gộp. Layer có blend mode được gộp cùng các layer bên dưới mà nó trộn vào, nên một layer như vậy ở trên cùng có thể gộp gần hết file.
 - Kéo riêng một layer có blend mode thì nó về Normal, vì không có nền để trộn. Thẻ trên canvas cũng báo việc này.

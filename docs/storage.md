@@ -1,6 +1,6 @@
 # Nơi để file: ổ đĩa hoặc S3
 
-App lưu dữ liệu ở hai chỗ. PostgreSQL giữ tài khoản, danh sách file, comment và những thay đổi mới nhất của tài liệu. Phần còn lại là file: ảnh và PSD gốc (`blobs/`), snapshot tài liệu (`snapshots/`), ảnh layer và ảnh xem trước (`derived/psd/`), ảnh thu nhỏ (`derived/thumbnails/`).
+App lưu dữ liệu ở hai chỗ. PostgreSQL giữ tài khoản, danh sách file, comment và những thay đổi mới nhất của tài liệu. Phần còn lại là file: ảnh và PSD gốc, gồm cả các phiên bản cũ của PSD (`blobs/`), snapshot tài liệu (`snapshots/`), ảnh layer và ảnh xem trước (`derived/psd/`), ảnh thu nhỏ (`derived/thumbnails/`).
 
 `STORAGE_DRIVER` chọn nơi để file:
 

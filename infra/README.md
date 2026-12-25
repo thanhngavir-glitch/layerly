@@ -37,17 +37,21 @@ Người đăng ký đầu tiên là admin. Khi không còn admin nào vào đư
 - `MAX_PSD_MB` (mặc định 1024) là dung lượng tối đa của một file PSD hoặc PSB.
 - `PSD_MEMORY_MB` (mặc định 2048) là RAM tối đa cho tiến trình đọc PSD. Server xử lý mỗi lần một file trong tiến trình riêng và dừng tiến trình đó khi nó vượt mức này; chỉ file đang đọc bị lỗi.
 - `APP_MEMORY_LIMIT` (mặc định `4g`) là giới hạn RAM của container `app`. Giá trị này phải lớn hơn `PSD_MEMORY_MB` cộng phần của server, nên tăng cả hai cùng lúc.
+- `PSD_VERSIONS_KEEP` (mặc định 20) và `PSD_VERSIONS_DAYS` (mặc định 90): mỗi file PSD giữ bao nhiêu phiên bản và trong bao nhiêu ngày.
+- `PSD_EDIT_MINUTES` (mặc định 120): dấu "is editing" tự tắt sau bao nhiêu phút không có lần Save nào.
+
+App tự dọn phiên bản cũ sau mỗi lần có bản mới và mỗi giờ một lần. Một phiên bản bị xóa khi nó quá số ngày, hoặc khi nó nằm ngoài số bản được giữ và đã hơn 24 giờ. Hai loại không bao giờ bị xóa: phiên bản đang dùng, và phiên bản mà file trên máy của ai đó vẫn đang giữ, miễn là máy đó còn mở app trong số ngày trên. Nội dung chỉ bị xóa khỏi nơi lưu trữ khi không còn file hay phiên bản nào dùng nó. Mỗi phiên bản là một file PSD đầy đủ, nên file 150 MB với 20 phiên bản chiếm khoảng 3 GB.
 
 File gốc nằm trong `DATA_DIR/blobs`. Ảnh xem trước và PNG của layer nằm trong `DATA_DIR/derived/psd`, tạo lại được từ file gốc nên không có trong backup. Hai lệnh dưới đọc `DATABASE_URL` và `DATA_DIR` từ môi trường. Dừng app trước khi chạy, vì app cũng xử lý hàng đợi:
 
 ```sh
 # Tạo lại toàn bộ ảnh, chạy sau khi restore hoặc sau khi nâng cấp phần vẽ PSD
 pnpm psd:rebuild
-# Xóa hẳn những file PSD đã bị xóa từ 30 ngày trước trở lên
+# Xóa hẳn những file PSD đã bị xóa từ 30 ngày trước trở lên, cùng các phiên bản của chúng
 pnpm psd:purge 30
 ```
 
-File gốc chỉ bị xóa khỏi ổ đĩa khi không còn mục nào dùng nó, kể cả mục đã xóa. App không tự chạy `psd:purge`; nếu muốn dọn định kỳ thì đặt lịch cho lệnh này.
+File gốc chỉ bị xóa khỏi ổ đĩa khi không còn mục hay phiên bản nào dùng nó, kể cả của mục đã xóa. App không tự chạy `psd:purge`; nếu muốn dọn định kỳ thì đặt lịch cho lệnh này.
 
 Nếu không chạy `psd:rebuild` sau khi restore hoặc nâng cấp, ảnh của một file được tạo lại khi có người mở file đó. Chưa chạy hai lệnh này trong container vì chưa build được image.
 

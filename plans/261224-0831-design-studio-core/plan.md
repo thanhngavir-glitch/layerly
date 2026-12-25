@@ -41,6 +41,7 @@ Web app thiết kế cho team dùng nội bộ: vẽ, sửa cùng nhau realtime,
 | 3 | [Phase 03: Editor dùng được (bản đầu cho team)](./phase-03-editor-mvp.md) | Pending |
 | 16 | [Phase 16: Kho PSD tối thiểu](./phase-16-psd-vault.md) | Pending |
 | 17 | [Phase 17: Mở PSD để export](./phase-17-psd-export-viewer.md) | Pending |
+| 18 | [Phase 18: PSD tự đồng bộ giữa kho và máy mọi người](./phase-18-psd-two-way-sync.md) | Review |
 | 4 | [Phase 04: Fill, stroke, effect, mask](./phase-04-appearance.md) | Pending |
 | 5 | [Phase 05: Độ chính xác, constraints, sắp xếp](./phase-05-precision-arrange.md) | Pending |
 | 6 | [Phase 06: Vector network, pen, boolean](./phase-06-vector-boolean.md) | Pending |
