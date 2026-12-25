@@ -321,6 +321,112 @@ test.describe('files on two computers', () => {
   });
 });
 
+test.describe('files on a computer and what people may do', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'Only Chromium can link files');
+  test.setTimeout(90_000);
+
+  test('comments leave the file, its versions and every linked computer alone', async ({
+    first,
+    second,
+    firstDisk,
+    folder,
+  }) => {
+    await uploadLinked(first, firstDisk, folder, drawing({ 1: 0 }));
+    const { page } = first;
+    const changedAt = () =>
+      page.evaluate(async () => {
+        const { folder: place, last } = await (window as any).enter('Mine/a.psd');
+        return (await (await place.getFileHandle(last)).getFile()).lastModified as number;
+      });
+    const look = async () => ({
+      psd: await psdOf(first, folder),
+      versions: await versionsOf(first, folder),
+      disk: await firstDisk.hash('Mine/a.psd'),
+      changedAt: await changedAt(),
+    });
+    const before = await look();
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      const { pathname } = new URL(request.url());
+      const isAboutFiles = /\/(original|links|blobs|versions)$/.test(pathname);
+      if (request.method() !== 'GET' || isAboutFiles) requests.push(pathname);
+    });
+
+    const { request } = second.page.context();
+    const version = (await versionsOf(second, folder))[0] as Version & { id: string };
+    const comments = `/api/psds/${before.psd.id}/comments`;
+    const started = await request.post(
+      `/api/psds/${before.psd.id}/versions/${version.id}/comments`,
+      { data: { body: 'Here', mentions: [], x: 0.2, y: 0.4 } },
+    );
+    const { id } = await started.json();
+    await expect(card(first, 'a.psd').locator('.comment-count')).toHaveText('1 unresolved');
+    await request.post(`${comments}/${id}/replies`, { data: { body: 'More', mentions: [] } });
+    await request.patch(`${comments}/${id}`, { data: { resolved: true } });
+    await expect(card(first, 'a.psd').locator('.comment-count')).toHaveCount(0);
+    await request.delete(`${comments}/${id}`);
+    // Longer than the time after which the app looks at files by itself.
+    await page.waitForTimeout(5000);
+    expect(requests).toEqual([]);
+    expect(await look()).toEqual(before);
+    await expect(chip(first)).toHaveText('Synced');
+  });
+
+  test('a file stays as it is in both directions while its owner may not save to the library', async ({
+    first,
+    second,
+    folder,
+    visit,
+  }) => {
+    const artist = await visit({ signInAs: 5 });
+    const disk = await Disk.of(artist);
+    const { request } = first.page.context();
+    const people = (await (await request.get('/api/admin/users')).json()) as {
+      id: string;
+      email: string;
+    }[];
+    const { id } = people.find(({ email }) => email === 'demo5@example.com')!;
+    const become = async (role: string) =>
+      expect((await request.patch(`/api/admin/users/${id}`, { data: { role } })).ok()).toBe(true);
+    try {
+      await uploadLinked(artist, disk, folder, drawing({ 1: 0 }));
+      await become('dev');
+      await expect(chip(artist)).toHaveText('Paused');
+      await expect(artist.page.locator('.toast')).toContainText('not synced any more');
+
+      const theirs = drawing({ 1: 50 });
+      await openFolder(second, folder);
+      await upload(second, [{ name: 'a.psd', buffer: theirs }]);
+      await second.page.getByRole('button', { name: 'Replace' }).click();
+      await expect.poll(() => headOf(first, folder), SLOW).toBe(sha256(theirs));
+      await artist.page.waitForTimeout(5000);
+      expect(await disk.hash('Mine/a.psd')).toBe(sha256(drawing({ 1: 0 })));
+      const mine = drawing({ 1: 90 });
+      await disk.save('Mine/a.psd', mine);
+      await artist.page.reload();
+      await artist.page.waitForTimeout(5000);
+      expect(await disk.hash('Mine/a.psd')).toBe(sha256(mine));
+      expect(await versionsOf(first, folder)).toHaveLength(2);
+      await expect(chip(artist)).toHaveText('Paused');
+      await chip(artist).click();
+      const files = dialog(artist).getByRole('list', { name: 'Linked files' });
+      await expect(files).toContainText('It stays as it is.');
+      await dialog(artist).getByRole('button', { name: 'Close' }).click();
+
+      // With the right to save, the usual question about two versions comes up.
+      await become('art');
+      await expect(dialog(artist)).toContainText('Two versions of a.psd', SLOW);
+      expect(await disk.hash('Mine/a.psd')).toBe(sha256(mine));
+      await press(artist, 'Use my version');
+      await expect.poll(() => headOf(first, folder), SLOW).toBe(sha256(mine));
+      expect(await disk.hash('Mine/a.psd')).toBe(sha256(mine));
+      await expect(chip(artist)).toHaveText('Synced');
+    } finally {
+      await become('art');
+    }
+  });
+});
+
 test.describe('a real file on the disk of this computer', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'Only Chromium can link files');
   test.setTimeout(120_000);

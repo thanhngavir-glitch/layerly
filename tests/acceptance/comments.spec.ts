@@ -2,6 +2,7 @@ import { expect, test, type Person } from './app.js';
 
 const pins = (person: Person) =>
   person.page.getByRole('group', { name: 'Comment pins' }).getByRole('button');
+const resolvedPins = ({ page }: Person) => page.locator('.pin.is-resolved');
 const thread = (person: Person) => person.page.getByRole('dialog', { name: 'Comment thread' });
 const messages = (person: Person) => thread(person).getByRole('article');
 const items = (person: Person) => person.page.locator('.comment-item');
@@ -104,7 +105,9 @@ test('names someone, who is told about it and can go to the thread', async ({ fi
   await expect(toast(second)).not.toContainText(`replied in ${fileName}`);
 });
 
-test('changes and deletes only what someone wrote themselves', async ({ first, second }) => {
+test('changes and deletes only what someone wrote themselves', async ({ first, visit }) => {
+  // The role of the fourth person does not let them delete what others wrote.
+  const second = await visit({ signInAs: 4 });
   const url = await first.createEmptyFile();
   await second.open(url);
   await comment(second, [200, 200], 'Chào');
@@ -148,21 +151,28 @@ test('resolves, filters, searches and hides comments', async ({ first, second })
   await comment(first, [350, 250], 'Màu đẹp');
   await expect(pins(second)).toHaveCount(2);
   await thread(first).getByRole('button', { name: 'Resolve thread' }).click();
-  await expect(items(first)).toHaveCount(1);
-  await expect(pins(second)).toHaveCount(1);
+  // It stays where it is, but it is faded and comes after the others.
+  await expect(items(first)).toHaveText([/Nút quá nhỏ/, /Màu đẹp/]);
+  await expect(items(first).last()).toContainText('Resolved');
+  await expect(pins(second)).toHaveCount(2);
+  await expect(resolvedPins(second)).toHaveCount(1);
 
   const filter = async (label: string) => {
     await first.page.getByRole('button', { name: 'Filter comments' }).click();
     await first.page.getByRole('menuitemcheckbox', { name: label, exact: true }).click();
   };
+  await filter('Unresolved');
+  await expect(items(first)).toHaveText([/Nút quá nhỏ/]);
+  await expect(pins(first)).toHaveCount(1);
   await filter('Resolved');
-  await expect(items(first)).toHaveText(/Màu đẹp/);
+  await expect(items(first)).toHaveText([/Màu đẹp/]);
   await items(first).click();
   await thread(first).getByRole('button', { name: 'Reopen thread' }).click();
   await expect(items(first)).toHaveCount(0);
   await expect(pins(second)).toHaveCount(2);
+  await expect(resolvedPins(second)).toHaveCount(0);
   await filter('All');
-  await expect(items(first)).toHaveCount(2);
+  await expect(items(first)).toHaveText([/Màu đẹp/, /Nút quá nhỏ/]);
   await first.page.getByRole('button', { name: 'Search comments' }).click();
   await first.page.getByRole('searchbox', { name: 'Search in comments' }).fill('nhỏ');
   await expect(items(first)).toHaveText(/Nút quá nhỏ/);
@@ -176,6 +186,35 @@ test('resolves, filters, searches and hides comments', async ({ first, second })
   await second.canvas.focus();
   await second.press('Shift+c');
   await expect(pins(second)).toHaveCount(2);
+});
+
+test('a resolved pin is faded and never covers one that is open', async ({ first, second }) => {
+  const url = await first.createEmptyFile();
+  await second.open(url);
+  await comment(first, [200, 200], 'Still to do');
+  await first.press('Escape');
+  await comment(first, [210, 206], 'Done');
+  await second.canvas.focus();
+  await second.press('c');
+  await pins(second).last().click();
+  await expect(messages(second)).toHaveCount(1);
+  await thread(first).getByRole('button', { name: 'Resolve thread' }).click();
+  await expect(resolvedPins(second)).toHaveCount(1);
+  // Whoever is reading a thread goes on, and pins at full strength while they are open.
+  await expect(thread(second)).toBeVisible();
+  await second.press('Escape');
+  await expect(thread(second)).toHaveCount(0);
+
+  await first.page.mouse.move(5, 5);
+  const face = resolvedPins(first).locator('.avatar');
+  await expect(face).toHaveCSS('opacity', '0.4');
+  // Both are here, and the open one gets the click.
+  await first.click([222, 190]);
+  await expect(messages(first)).toContainText('Still to do');
+  await first.press('Escape');
+  await items(first).last().click();
+  await expect(messages(first)).toContainText('Done');
+  await expect(face).toHaveCSS('opacity', '1');
 });
 
 test('keeps comments apart from undo, copies and deleted layers', async ({ first, second }) => {
