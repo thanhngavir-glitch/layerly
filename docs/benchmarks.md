@@ -64,6 +64,20 @@ Lệnh chạy là `pnpm bench:layers`, cần `pnpm demo` đang chạy. Script t�
 
 Đo ngày 2026-12-24 bằng Playwright, chế độ không cửa sổ, trên máy dev Apple M5.
 
+## Sửa component có 2.000 instance
+
+Lệnh chạy là `pnpm bench:components`. Script tạo 2.000 instance của một component có 50 layer, sửa component rồi đo thời gian `SceneGraph` tính lại mọi thứ cần cho khung hình kế tiếp. Ngưỡng là 50 ms.
+
+| Sửa ở component | Instance giống nhau, trung vị / p95 | Mỗi instance có chữ riêng, trung vị / p95 |
+|---|---:|---:|
+| Màu của một layer | 7,3 / 9,3 ms | 23,5 / 38,1 ms |
+| Chữ | 7,5 / 12,5 ms | 26,0 / 42,1 ms |
+| Vị trí của một layer | 6,8 / 9,3 ms | 23,5 / 27,3 ms |
+| Kích thước component | 7,5 / 9,6 ms | 24,1 / 39,7 ms |
+| Thêm một layer | 8,7 / 15,3 ms | 28,6 / 33,5 ms |
+
+Đo ngày 2026-12-25 trên máy dev Apple M5. Khi máy bận, p95 của cột bên phải lên tới 50 ms.
+
 ## Kho PSD và trang xem PSD
 
 Đo ngày 2026-12-24 trên máy dev Apple M5 với 8 file PSD thật của team (mã F01–F48), app và trình duyệt chạy trên cùng máy. File không nằm trong repo. Test tự động đọc chúng qua biến môi trường `PSD_SAMPLES_DIR` và `PSD_SAMPLES_MAP`, và bỏ qua phần này khi thiếu.

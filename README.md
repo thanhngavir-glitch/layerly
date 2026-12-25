@@ -28,6 +28,7 @@ Layerly runs in the browser and on your own server. Several people can draw in t
 - **Pen and pencil** with editing of single points
 - **Text** with mixed formatting and self-hosted fonts that cover Vietnamese
 - **Pictures** by drag and drop or paste, with fill, fit, crop and tile
+- **Components** with instances, variants, properties and overrides
 - **Comments** pinned to layers, with replies and mentions
 - **Export** to PNG, JPG, SVG and PDF
 - Command palette, keyboard shortcuts, light and dark theme
@@ -142,7 +143,6 @@ Issues and pull requests are welcome. For larger changes, please open an issue f
 
 **In progress**
 
-- Components with instances and overrides
 - Team roles, and comments on versions of PSD files
 
 **Later**

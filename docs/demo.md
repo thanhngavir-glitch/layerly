@@ -26,14 +26,46 @@ Muốn thử trang đăng nhập, dùng một trong ba email trên với mật k
 - **Pen và Pencil:** phím `P` và `⇧P`; `Enter` hoặc double-click vào hình để sửa từng điểm.
 - **Comment:** phím `C` để ghim, trả lời, nhắc tên bằng `@`, resolve; `⇧C` để ẩn hoặc hiện.
 - **Export:** PNG, JPG, SVG, PDF trong panel Export hoặc `⇧⌘E`; `⇧⌘C` để copy thành PNG.
+- **Component:** làm một lần, đặt nhiều nơi, sửa bản chính thì mọi nơi đổi theo; variants, property, thay và tách instance; xem [phần dưới](#component).
 - **Giao diện:** bảng lệnh `⌘K`, bảng phím tắt, menu chuột phải, giao diện sáng và tối.
 - **Kho PSD:** tải PSD lên, xem layer, xuất ảnh, sửa bằng Photoshop rồi để app tự cập nhật cho cả team, đưa layer vào file thiết kế; xem phần dưới.
 
-Chưa có: auto layout, boolean, prototype và Present, components, variables, import SVG/PDF, video, lịch sử phiên bản và phân quyền theo file. Ai có tài khoản và có link đều mở và sửa được file.
+Chưa có: auto layout, boolean, prototype và Present, variables, import SVG/PDF, video, lịch sử phiên bản và phân quyền theo file. Ai có tài khoản và có link đều mở và sửa được file.
 
 Lần chạy đầu, demo tự tạo file `.env` ở gốc repository (quyền 600, ngoài git) với mật khẩu PostgreSQL ngẫu nhiên. Mọi biến được giải thích trong `.env.example`. Ảnh, PSD và tài liệu được lưu vào MinIO chạy trên chính máy này (`brew install minio`), giống S3 của bản deploy; xem [storage.md](storage.md).
 
 Demo chỉ mở được trên chính máy này. Muốn đồng nghiệp cùng dùng, xem [share.md](share.md).
+
+## Component
+
+Component là bản chính của một nút, một khung hay một ô vật phẩm. Mỗi bản đặt ra từ nó là một **instance**. Sửa component thì mọi instance đổi theo, kể cả ở trang khác và trên máy người khác. Component và instance có màu tím.
+
+| Muốn                             | Cách làm                                                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Tạo component                    | Chọn các layer rồi bấm `⌥⌘K`, hoặc nút **Create component** ở panel phải. Nhiều layer thành một component.  |
+| Mỗi layer thành một component    | Mũi tên cạnh nút đó, **Create multiple components**.                                                        |
+| Đặt một instance                 | Mở **Assets** ở thanh trái, kéo vào canvas hoặc bấm. Hoặc giữ `⌥` kéo component, hoặc copy rồi dán.         |
+| Sửa riêng một instance           | Bấm đúp để vào trong, hoặc giữ `⌘` rồi bấm vào layer. Đổi chữ, màu, viền, ảnh, độ mờ, ẩn hoặc hiện.         |
+| Bỏ phần đã sửa riêng             | Mục **Changes** ở panel phải: bỏ từng thay đổi. Menu chuột phải, **Reset all changes**: bỏ hết.             |
+| Tìm bản chính                    | **Go to main component** ở panel phải hoặc menu chuột phải.                                                 |
+| Thay bằng component khác         | Bấm tên component ở panel phải của instance rồi chọn.                                                       |
+| Tách thành layer thường          | `⌥⌘B`. Hình giữ nguyên, từ đó không còn đổi theo component.                                                 |
+
+**Nhiều trạng thái của một nút (variants).** Chọn component, bấm **Add variant**, rồi sửa hình của variant mới. Chọn cả bộ để đổi tên property và giá trị ở panel phải, ví dụ `State` với `Default`, `Pressed`, `Disabled`. Có sẵn nhiều component thì chọn hết rồi dùng **Combine as variants**. Ở instance, chọn trạng thái trong danh sách của `State`; chữ và màu đã sửa riêng được giữ cho layer cùng tên.
+
+**Property.** Chọn một layer trong component, bấm **+** ở **Component properties** để instance đổi được chữ, ẩn hoặc hiện layer đó, hay thay icon, ngay ở panel phải mà không cần vào trong.
+
+**Đổi kích thước.** Mục **Constraints** của layer trong component cho biết layer bám vào đâu khi instance to hoặc nhỏ đi. Lúc tạo component, app tự đặt sẵn: nền giãn theo, layer ở giữa thì giữ ở giữa.
+
+Cần biết:
+
+- Chữ trên nút nên đặt **Text align center**. Khi đó chữ dài ra hai bên và vẫn nằm giữa.
+- Trong instance không thêm, xóa hay đổi thứ tự layer được. Bấm Delete một layer bên trong thì layer đó bị ẩn. Cần khác hẳn thì tách instance ra.
+- Xóa component thì các instance vẫn giữ hình. Panel phải báo việc này và có nút **Restore** để lấy lại component.
+- Dán instance sang file khác mà không copy cả component thì nó thành frame thường, và app báo cho bạn. Copy cả component thì instance vẫn nối với nó.
+- Component không thể chứa chính nó. App chặn khi thả vào; nếu hai người cùng lúc tạo ra vòng như vậy thì phần lặp không được vẽ.
+- Trong lúc cả team chưa tải lại trang sau khi cập nhật app, tab cũ thấy instance là khung trống. Dữ liệu không mất; tải lại trang là thấy.
+- Chưa có: dùng chung component giữa các file, slot, và đẩy phần sửa riêng ngược về component.
 
 ## Kho PSD
 

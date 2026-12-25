@@ -48,7 +48,7 @@ Web app thiết kế cho team dùng nội bộ: vẽ, sửa cùng nhau realtime,
 | 7 | [Phase 07: Text](./phase-07-text.md) | Pending |
 | 8 | [Phase 08: Ảnh, video, import, export, clipboard](./phase-08-media-import-export.md) | Pending |
 | 9 | [Phase 09: Auto layout và grid layout](./phase-09-auto-layout.md) | Pending |
-| 10 | [Phase 10: Components, variants, instances](./phase-10-components.md) | Pending |
+| 10 | [Phase 10: Components, variants, instances](./phase-10-components.md) | In progress |
 | 11 | [Phase 11: Styles, variables, thư viện dùng chung](./phase-11-styles-variables-libraries.md) | Pending |
 | 12 | [Phase 12: Comment, theo dõi, version history, branching](./phase-12-collaboration-history.md) | Pending |
 | 13 | [Phase 13: Team, project, trình duyệt file, quyền, chia sẻ](./phase-13-workspace-sharing.md) | Pending |

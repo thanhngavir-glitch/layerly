@@ -1,6 +1,6 @@
 ---
 title: "Phase 10: Components, variants, instances"
-status: todo
+status: in-progress
 effort: 14pw
 depends_on: [phase-09]
 ---
@@ -13,18 +13,26 @@ Instance chỉ lưu tham chiếu tới component, override và giá trị proper
 
 ## Requirements
 
-- [ ] Create component (⌥⌘K), tạo nhiều component một lúc, component set (variants) với property variant, đổi tên giá trị variant.
-- [ ] Instance: kéo từ Assets panel, copy từ main. Override mọi property hiển thị, text, swap instance lồng nhau. Reset override (từng property hoặc toàn bộ), Detach, Go to main component, Push override về main.
-- [ ] Component properties: boolean (ẩn/hiện lớp), text, instance swap (có danh sách gợi ý), slot.
-- [ ] Nested instance, hiện property của instance lồng trong panel cha.
-- [ ] Resize instance: con theo constraints (dùng `applyConstraints` của P05) hoặc auto layout (P09).
-- [ ] Assets panel (thanh trái): component trong file, tìm kiếm, kéo vào canvas.
-- [ ] Main component bị xóa: instance hiện placeholder có cảnh báo, lệnh "Khôi phục component" hoặc "Detach".
+- [x] Create component (⌥⌘K), tạo nhiều component một lúc, component set (variants) với property variant, đổi tên giá trị variant.
+- [x] Instance: kéo từ Assets panel, copy từ main. Override chữ, fill, stroke, ảnh, opacity, ẩn/hiện, swap instance lồng nhau. Reset override (từng property hoặc toàn bộ), Detach, Go to main component.
+- [ ] Push override về main.
+- [ ] Override effect: dữ liệu và scene đã nhận, nhưng editor chưa có chỗ vẽ và sửa effect cho bất kỳ layer nào.
+- [x] Component properties: boolean (ẩn/hiện lớp), text, instance swap.
+- [ ] Danh sách gợi ý cho instance swap, và slot.
+- [x] Nested instance, chặn vòng lặp khi tạo và khi merge.
+- [ ] Hiện property của instance lồng trong panel cha. Hiện nay phải chọn instance lồng để đổi.
+- [x] Resize instance: con theo constraints. Hàm nằm ở `packages/engine/scene/src/constraints.ts` và mới chỉ dùng cho instance; resize frame thường chưa theo constraints.
+- [ ] Resize instance theo auto layout (chờ P09).
+- [x] Assets panel (thanh trái): component trong file, tìm kiếm, kéo vào canvas.
+- [x] Main component bị xóa: instance vẫn hiện nội dung cuối cùng thay cho placeholder, có cảnh báo, lệnh Restore hoặc Detach.
+
+Đã làm trước P09 vì không cần auto layout. Dùng chung component giữa các file nằm ngoài phase này.
 
 ## Files / modules sở hữu
 
-- `packages/engine/components/**`, `packages/engine/scene/instance-stage/**`.
-- `apps/web/src/features/components/**`, `apps/web/src/features/assets/**`.
+- `packages/engine/scene/src/{component-library,component-properties,instance-content,constraints}.ts`.
+- `packages/engine/editor/src/{component-commands,component-property-commands}.ts`.
+- `apps/web/src/features/components/**`.
 
 ## Implementation steps
 
@@ -58,4 +66,4 @@ Instance chỉ lưu tham chiếu tới component, override và giá trị proper
 
 ## Rollback
 
-Không đổi định dạng (property instance có từ P01). Revert commit. Instance mở ở bản cũ hiện placeholder thay vì nội dung, dữ liệu không mất.
+Không đổi định dạng (property instance có từ P01). Revert commit. Instance mở ở bản cũ hiện khung trống thay vì nội dung, dữ liệu không mất.
