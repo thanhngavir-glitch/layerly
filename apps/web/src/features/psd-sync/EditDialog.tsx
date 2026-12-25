@@ -168,7 +168,7 @@ export function EditDialog({ psd, sync: { engine, store } }: { psd: PsdFile; syn
           </button>
         </div>
         <p className="dlg-text">
-          Press Save in Photoshop as always. The library updates by itself while Design Studio is
+          Press Save in Photoshop as always. The library updates by itself while Layerly is
           open. Press “Done editing” when you are finished.
         </p>
       </>

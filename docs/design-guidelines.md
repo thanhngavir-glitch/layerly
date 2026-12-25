@@ -1,4 +1,4 @@
-# Design guidelines: Design Studio
+# Design guidelines: Layerly
 
 Cập nhật: 2026-12-24. Áp dụng cho web app `design-studio`, công cụ thiết kế UI cộng tác realtime dùng nội bộ.
 
@@ -165,7 +165,7 @@ Trang quản lý file: sidebar 240px từ 768px trở lên, dưới 768px chuy�
 
 ### 4.1 Đăng nhập (`index.html`)
 
-Card 400px giữa màn hình gồm logo Design Studio, tiêu đề "Sign in", ô "Work email" (`name@example.com`), ô "Mail password" có nút hiện/ẩn, nút "Sign in" và dòng hướng dẫn quên mật khẩu.
+Card 400px giữa màn hình gồm logo Layerly, tiêu đề "Sign in", ô "Work email" (`name@example.com`), ô "Mail password" có nút hiện/ẩn, nút "Sign in" và dòng hướng dẫn quên mật khẩu.
 
 | Trạng thái | Hiển thị |
 |---|---|
@@ -473,9 +473,9 @@ Các quy tắc còn lại:
 
 ## 10. Khác biệt có chủ đích so với Figma
 
-| Hạng mục | Figma | Design Studio |
+| Hạng mục | Figma | Layerly |
 |---|---|---|
-| Tên sản phẩm | Figma | Design Studio |
+| Tên sản phẩm | Figma | Layerly |
 | Logo | Logo Figma (5 màu) | Logo riêng: ô vuông bo góc xanh accent `#0B6FC4`, hình vuông trắng chồng hình tròn xanh nhạt `#8CCBFA` (`DS.LOGO`, `assets/favicon.svg`). Không dùng bộ 5 màu logo Figma |
 | Icon | Bộ icon độc quyền | Lucide v1.96.0 (ISC), sprite inline trong `assets/js/icons.js` |
 | Font UI | Font độc quyền của Figma | Inter (OFL), tự host |

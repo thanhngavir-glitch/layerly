@@ -44,7 +44,7 @@ export function Workspace({
       <nav className="fb-side" aria-label="Workspace">
         <div className="workspace-name">
           <Logo />
-          Design Studio
+          Layerly
         </div>
         {search && (
           <label className="fb-search">

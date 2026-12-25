@@ -1,4 +1,4 @@
-# Prototype Design Studio (HTML/CSS/JS tĩnh)
+# Prototype Layerly (HTML/CSS/JS tĩnh)
 
 Prototype click được cho ba màn hình: đăng nhập, quản lý file và editor. Quy chuẩn thiết kế đầy đủ nằm ở `../../docs/design-guidelines.md`.
 

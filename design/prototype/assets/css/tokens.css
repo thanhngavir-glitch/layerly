@@ -1,5 +1,5 @@
 /*
- * Design Studio — design tokens (single source of truth).
+ * Layerly — design tokens (single source of truth).
  * Reuse this file as-is in the React app (import once at the root).
  * Theme: dark is the default; light is applied with <html data-theme="light">.
  * Palette: Figma-style neutrals (no tint), blue accent, purple components, orange-red guides.

@@ -1,5 +1,5 @@
 /*
- * Design Studio editor prototype — interaction logic.
+ * Layerly editor prototype — interaction logic.
  * The canvas is a static HTML mock rendered at 0.5 scale (1 world px = 2 design px);
  * zoom label = scale × 50%. Everything here simulates behaviour for review; there is no document model.
  *
@@ -1426,7 +1426,7 @@
     function done(save) {
       var btn = document.createElement('button'); btn.className = 'file-head__name'; btn.type = 'button'; btn.id = 'file-name-btn'; btn.setAttribute('aria-haspopup', 'menu');
       btn.innerHTML = '<span id="file-name">' + esc(save && input.value.trim() ? input.value.trim() : span.textContent) + '</span>' + icon('chevron-down', 'i--sm');
-      input.replaceWith(btn); btn.addEventListener('click', fileMenu); document.title = $('#file-name').textContent + ' · Design Studio';
+      input.replaceWith(btn); btn.addEventListener('click', fileMenu); document.title = $('#file-name').textContent + ' · Layerly';
     }
     input.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.value = span.textContent; input.blur(); } });
     input.addEventListener('blur', function () { done(true); });
@@ -1582,7 +1582,7 @@
   }
   function applyState() {
     var h = DS.hash.get();
-    if (h.file) { $('#file-name').textContent = h.file; document.title = h.file + ' · Design Studio'; }
+    if (h.file) { $('#file-name').textContent = h.file; document.title = h.file + ' · Layerly'; }
     resetState();
     toggleFlag('rulers', h.rulers === '1');
     toggleFlag('layoutGuides', h.layoutguides === '1');

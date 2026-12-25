@@ -85,7 +85,7 @@ export function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
       />
     );
   const subtitle = isSignup
-    ? `Create your Design Studio account${next ? ' to open the file you were sent' : ''}.`
+    ? `Create your Layerly account${next ? ' to open the file you were sent' : ''}.`
     : `Use your email and password${next ? ' to open the file you were sent' : ''}.`;
   // The link of a file does not let anybody new in, which they cannot know.
   const lacksInvite =

@@ -97,7 +97,7 @@ function AllowDialog({ linkIds, sync: { engine } }: { linkIds: string[]; sync: S
     >
       <p className="dlg-text">
         When you save {isOne ? 'this file' : 'these files'} in Photoshop, the library updates by
-        itself while Design Studio is open.
+        itself while Layerly is open.
       </p>
       <label className="check">
         <input

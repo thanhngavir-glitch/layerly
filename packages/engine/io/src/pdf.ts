@@ -34,7 +34,7 @@ export async function writePdf(
     size: [area.width, area.height],
     margin: 0,
     font: null,
-    info: { Title: name, Producer: 'Design Studio', Creator: 'Design Studio' },
+    info: { Title: name, Producer: 'Layerly', Creator: 'Layerly' },
   });
   const written = toBytes(doc);
   doc.transform(1, 0, 0, 1, -area.x, -area.y);

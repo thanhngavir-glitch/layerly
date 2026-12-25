@@ -235,7 +235,7 @@ export function ReconnectDialog({ sync: { engine } }: { sync: Sync }) {
     >
       {!result && !progress && (
         <p className="dlg-text">
-          When the address of Design Studio changes, the browser forgets your linked files. Choose
+          When the address of Layerly changes, the browser forgets your linked files. Choose
           the folder they are in, and they are all found again by name and content.
         </p>
       )}

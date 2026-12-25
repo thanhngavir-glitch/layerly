@@ -1,5 +1,5 @@
 /*
- * Design Studio — shared UI components (used by login, files and editor).
+ * Layerly — shared UI components (used by login, files and editor).
  * Depends on tokens.css. Class names map 1:1 to future React components
  * (Button, IconButton, NumberField, Select, Segmented, Checkbox, Switch,
  * Menu, Popover, Dialog, Tooltip, Avatar, AvatarStack, Tabs, Kbd, Section).

@@ -1,4 +1,4 @@
-# Demo Design Studio
+# Demo Layerly
 
 Chạy một lệnh từ thư mục gốc repository
 
@@ -58,7 +58,7 @@ Kéo ra Desktop chỉ có trên Chrome, Edge và các trình duyệt cùng nhân
 
 App nối file PSD trên máy bạn với file trong kho. Bấm Save trong Photoshop thì kho có bản mới, và file trên máy của những người đã nối cũng được cập nhật. App chuyển nguyên từng byte của file Photoshop lưu, không tự sửa PSD.
 
-Cần Chrome hoặc Edge trên máy tính, và Design Studio phải đang mở ở một tab, trang nào cũng được. Firefox và Safari vẫn tải lên, tải xuống và xem phiên bản được, nhưng không nối file.
+Cần Chrome hoặc Edge trên máy tính, và Layerly phải đang mở ở một tab, trang nào cũng được. Firefox và Safari vẫn tải lên, tải xuống và xem phiên bản được, nhưng không nối file.
 
 **Lấy file về sửa**
 

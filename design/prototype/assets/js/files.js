@@ -180,7 +180,7 @@
       html = '<div class="trash-note">' + icon('info') + 'Files in trash are deleted forever after 30 days. Right-click a file to restore it.</div><div class="fb-tabbar"><div class="tabs tabs--lg"></div>' + viewToggle() + '</div>' + filesBlock(visibleFiles(), 'Trash is empty.');
     }
     c.innerHTML = html;
-    document.title = (state.view === 'folder' ? (folders.filter(function (x) { return x.id === state.id; })[0] || {}).name : title || 'Search') + ' · Design Studio';
+    document.title = (state.view === 'folder' ? (folders.filter(function (x) { return x.id === state.id; })[0] || {}).name : title || 'Search') + ' · Layerly';
     renderStarred();
     var ri = $('[data-rename]') || $('[data-rename-folder]');
     if (ri) { ri.focus(); ri.select(); }

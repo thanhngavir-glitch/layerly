@@ -122,7 +122,7 @@ function announce(code) {
   console.log(
     [
       '',
-      'Design Studio is shared',
+      'Layerly is shared',
       ...(team.length > 0 ? team : ['  No network was found, so only this computer can open it.']),
       // Not localhost: the demo is there, and browsers share cookies between ports.
       `  On this computer:  https://127.0.0.1:${ports.app}`,

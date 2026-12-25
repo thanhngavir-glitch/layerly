@@ -1,5 +1,5 @@
 /*
- * Design Studio prototype — shared behaviour for every page.
+ * Layerly prototype — shared behaviour for every page.
  * No framework, no network. Exposes window.DS.
  *   DS.theme   — dark (default) / light / system, persisted in localStorage
  *   DS.hash    — read/write "#key=value&..." deep-link state

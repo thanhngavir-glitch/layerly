@@ -213,7 +213,7 @@ try {
   await openSecureDoor();
   console.log(
     [
-      'Design Studio demo is ready',
+      'Layerly demo is ready',
       `Person 1: ${address}/`,
       `Person 2: ${address}/?as=2`,
       `Safari:   ${secureAddress}/`,

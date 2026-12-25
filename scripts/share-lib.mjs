@@ -132,7 +132,7 @@ export function ensureCertificate({ certificate, key, certificateNames }, names)
     'openssl',
     [
       ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '365'],
-      ...['-keyout', key, '-out', certificate, '-subj', '/CN=Design Studio'],
+      ...['-keyout', key, '-out', certificate, '-subj', '/CN=Layerly'],
       ...['-addext', `subjectAltName=${list}`, '-addext', 'extendedKeyUsage=serverAuth'],
     ],
     { encoding: 'utf8' },

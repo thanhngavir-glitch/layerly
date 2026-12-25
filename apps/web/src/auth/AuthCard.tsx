@@ -20,7 +20,7 @@ export function AuthCard({
     <main className="login-card" aria-labelledby="login-title">
       <div className="login-brand">
         <Logo />
-        <span>Design Studio</span>
+        <span>Layerly</span>
       </div>
       <h1 id="login-title">{title}</h1>
       <p className="sub">{subtitle}</p>

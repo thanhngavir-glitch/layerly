@@ -1,5 +1,5 @@
 /*
- * Icon sprite for the Design Studio prototype.
+ * Icon sprite for the Layerly prototype.
  * Icons: Lucide (https://lucide.dev), lucide-static v1.96.0, ISC License.
  * See ../icons/LICENSE-lucide-ISC.txt. Generated; do not edit by hand.
  * Usage: <svg class="i"><use href="#i-NAME"/></svg>
