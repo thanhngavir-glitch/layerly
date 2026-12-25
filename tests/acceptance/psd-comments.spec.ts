@@ -274,6 +274,8 @@ test('a comment is found from the bell, a link and the list', async ({ lead, art
 
   await lead.page.goto(`/psd/${id}?thread=00000000-0000-4000-8000-000000000000`);
   await expect(lead.page.getByText('This comment is not there any more.')).toBeVisible(SLOW);
+  // Safari reports what it has to give up when a page closes while it is still loading.
+  await layersAreDrawn(lead);
 });
 
 test('people who only answer can read and resolve everything but start nothing', async ({
