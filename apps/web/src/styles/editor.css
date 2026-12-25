@@ -184,6 +184,8 @@ body.hide-cursors .mp-cursor { display: none; }
 .pin .done { position: absolute; right: -5px; top: -5px; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--bg-pressed); color: var(--text); }
 .pin .done .i { width: 10px; height: 10px; }
 .pin .count { position: absolute; right: -6px; top: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 9px; line-height: 16px; font-weight: 700; text-align: center; }
+.pin .mark { position: absolute; left: calc(100% + 4px); bottom: 2px; padding: 1px var(--sp-2); border-radius: var(--r-sm); background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--border); color: var(--text-secondary); font-size: var(--fs-10); line-height: 14px; white-space: nowrap; pointer-events: none; }
+.pin.is-resolved:not(:hover, :focus-visible, .is-active) .mark { opacity: 0.7; }
 body:not(.mode-comment):not(.show-comments) .pin { display: none; }
 
 /* Rulers */

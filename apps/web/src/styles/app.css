@@ -89,6 +89,7 @@ body.login > #root { display: grid; place-items: center; width: 100%; height: au
 .thread__compose textarea { overflow: auto; }
 .thread__compose .send:disabled { opacity: 0.5; }
 .thread__note { margin: 0; padding: var(--sp-3) var(--sp-5) 0; color: var(--text-secondary); }
+.thread > .thread__note { padding-bottom: var(--sp-4); }
 .mention-list { left: 0; right: auto; }
 .comment-item > div { min-width: 0; }
 .comment-item .body { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; }

@@ -8,11 +8,14 @@ export function CommentPin({
   thread,
   style,
   isOpen,
+  mark,
   onClick,
 }: {
   thread: Thread;
   style: CSSProperties;
   isOpen: boolean;
+  /** Says quietly what else it is about than the other pins. */
+  mark?: string;
   onClick: () => void;
 }) {
   const { author } = thread.comments[0]!;
@@ -24,7 +27,9 @@ export function CommentPin({
       className={classes.join(' ')}
       type="button"
       style={style}
-      aria-label={`Comment by ${author.name}${thread.resolved ? ', resolved' : ''}`}
+      aria-label={[`Comment by ${author.name}`, mark, thread.resolved && 'resolved']
+        .filter(Boolean)
+        .join(', ')}
       aria-expanded={isOpen}
       data-thread={thread.id}
       onClick={onClick}
@@ -37,6 +42,7 @@ export function CommentPin({
       ) : (
         thread.comments.length > 1 && <span className="count">{thread.comments.length}</span>
       )}
+      {mark && <span className="mark">{mark}</span>}
     </button>
   );
 }

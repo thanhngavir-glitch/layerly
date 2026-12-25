@@ -102,6 +102,14 @@ export class Camera extends Signal<CameraState> {
     });
   }
 
+  /** Centres a place that is out of view, or closer to its edge than `margin`. */
+  reveal(point: Point, view: Size, margin: number): void {
+    const { x, y } = this.worldToScreen(point);
+    const isVisible =
+      x >= margin && y >= margin && x <= view.width - margin && y <= view.height - margin;
+    if (!isVisible) this.centerOn({ ...point, width: 0, height: 0 }, view);
+  }
+
   worldToScreen(point: Point): Point {
     const { x, y, zoom } = this.value;
     return { x: (point.x - x) * zoom, y: (point.y - y) * zoom };

@@ -21,7 +21,7 @@ export type OpenComment = { threadId: string } | { place: CommentPlace };
 
 /** How long a layer has to be gone before its threads stay where it was. Undo may bring it back. */
 const LOST_LAYER_DELAY_MS = 600;
-const VIEW_MARGIN = 40;
+export const VIEW_MARGIN = 40;
 /** The server takes no longer ones. They only occur for layers deep inside of several instances. */
 const MAX_LAYER_ID = 100;
 
@@ -165,13 +165,7 @@ export class Comments {
     const page = (thread.nodeId && controller.pageOf(thread.nodeId)) || thread.pageId;
     if (controller.commands.pages().some(({ id }) => id === page)) controller.setPage(page);
     const at = this.positionOf(thread);
-    if (at) {
-      const { x, y } = controller.camera.worldToScreen(at);
-      const { width, height } = controller.view;
-      const isVisible =
-        x >= VIEW_MARGIN && y >= VIEW_MARGIN && x <= width - VIEW_MARGIN && y <= height - VIEW_MARGIN;
-      if (!isVisible) controller.camera.centerOn({ ...at, width: 0, height: 0 }, controller.view);
-    }
+    if (at) controller.camera.reveal(at, controller.view, VIEW_MARGIN);
     this.opened.publish({ threadId });
     void markRead(threadId).catch(() => undefined);
   }
