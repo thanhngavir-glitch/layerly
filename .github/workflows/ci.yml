@@ -1,10 +1,22 @@
 name: CI
 on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Not checked here: `pnpm bench:render` measures drawing on a real GPU and refuses to run without
+# one, which these computers do not have. Run it on a Mac before a release, see docs/benchmarks.md.
+# The layout engine in Rust is not part of the build either, so no Rust is installed.
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Look for secrets
+        run: node scripts/check-secrets.mjs
       - uses: pnpm/action-setup@v4
         with: { version: 12.30.1 }
       - uses: actions/setup-node@v4
@@ -12,7 +24,51 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
       - run: pnpm build
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
-      - run: pnpm bench:render
+      - name: Start PostgreSQL 17 and MinIO
+        run: bash scripts/ci-services.sh
+      - run: pnpm test
+        env:
+          # Without it the tests with S3 would be left out quietly when MinIO does not run.
+          TEST_REQUIRES_MINIO: 1
+      - name: What the services say
+        if: failure()
+        run: tail -n 50 "$RUNNER_TEMP/postgres.log" .minio/minio.log || true
+
+  # These tests have only passed on macOS so far, so for now they inform and do not block. Remove
+  # `continue-on-error` once they pass here.
+  browsers:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 12.30.1 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      - name: Start PostgreSQL 17 and MinIO
+        run: bash scripts/ci-services.sh
+      - name: Start the demo
+        run: |
+          nohup pnpm demo > "$RUNNER_TEMP/demo.log" 2>&1 &
+          for _ in $(seq 1 180); do
+            grep -q "demo is ready" "$RUNNER_TEMP/demo.log" && exit 0
+            sleep 1
+          done
+          tail -n 50 "$RUNNER_TEMP/demo.log"
+          exit 1
+      - run: pnpm test:e2e --project=${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-${{ matrix.browser }}
+          path: test-results
+          retention-days: 7

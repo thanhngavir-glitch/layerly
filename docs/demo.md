@@ -31,6 +31,8 @@ Muốn thử trang đăng nhập, dùng một trong ba email trên với mật k
 
 Chưa có: auto layout, boolean, prototype và Present, components, variables, import SVG/PDF, video, lịch sử phiên bản và phân quyền theo file. Ai có tài khoản và có link đều mở và sửa được file.
 
+Lần chạy đầu, demo tự tạo file `.env` ở gốc repository (quyền 600, ngoài git) với mật khẩu PostgreSQL ngẫu nhiên. Mọi biến được giải thích trong `.env.example`. Muốn thử với S3 trên máy, chạy `pnpm minio` rồi `STORAGE_DRIVER=s3 pnpm demo`; xem [storage.md](storage.md).
+
 Demo chỉ mở được trên chính máy này. Muốn đồng nghiệp cùng dùng, xem [share.md](share.md).
 
 ## Kho PSD

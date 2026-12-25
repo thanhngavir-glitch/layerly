@@ -2,7 +2,17 @@
 
 ## Cài đặt
 
-Trên máy chủ có Docker Engine và Compose plugin, sao chép `.env.example` thành `.env`, đổi `POSTGRES_PASSWORD`, tạo chứng chỉ HTTPS cho app, rồi chạy `docker compose -f infra/docker-compose.yml up -d --build`. App phục vụ HTTPS ở cổng `APP_PORT` và kiểm tra `GET /healthz`.
+Trên máy chủ có Docker Engine và Compose plugin, sao chép `infra/.env.example` thành `infra/.env`, điền `POSTGRES_PASSWORD` và `APP_ORIGIN`, tạo chứng chỉ HTTPS cho app, rồi chạy `docker compose -f infra/docker-compose.yml up -d --build`. App phục vụ HTTPS ở cổng `APP_PORT` và kiểm tra `GET /healthz`.
+
+Server dừng ngay với tên biến bị thiếu hoặc sai, và không in giá trị. Biến bắt buộc ở production:
+
+| Biến | Khi nào |
+|---|---|
+| `DATABASE_URL` | luôn luôn. Compose tự ghép từ `POSTGRES_PASSWORD` nếu để trống |
+| `POSTGRES_PASSWORD` | khi dùng PostgreSQL của Compose |
+| `TLS_CERT_FILE`, `TLS_KEY_FILE` | luôn luôn |
+| `STORAGE_DRIVER=s3`, `S3_BUCKET` | khi để file trên S3. Thêm `S3_ENDPOINT` nếu không phải AWS, và hai biến khóa nếu máy không có sẵn credential |
+| `SIGNUP_CODE`, `PUBLIC_ORIGIN` | khi app mở ra Internet |
 
 `TLS_CERT_FILE` và `TLS_KEY_FILE` là đường dẫn trong container. Hai file được mount read-only qua service `app`. App từ chối khởi động ở production nếu thiếu chúng.
 
@@ -51,6 +61,16 @@ createdb design_studio_restore
 pg_restore --clean --if-exists --dbname=design_studio_restore /var/backups/design-studio/<stamp>/database.dump
 tar -xf /var/backups/design-studio/<stamp>/files.tar -C /var/lib/design-studio-restore
 ```
+
+Lệnh trên dành cho `STORAGE_DRIVER=local`. Khi dùng S3, `backup.sh` cần thêm các biến `STORAGE_DRIVER` và `S3_*`, và một cách gọi lệnh của app. **Thiếu `STORAGE_DRIVER=s3` thì script chỉ sao lưu volume, mà volume lúc đó không có dữ liệu.**
+
+```sh
+STORAGE_DRIVER=s3 \
+STORAGE_COMMAND='docker compose -f infra/docker-compose.yml exec -T app node apps/server/dist/storage-admin.js' \
+DATABASE_URL='...' BACKUP_DIR=/var/backups/design-studio ./infra/backup.sh
+```
+
+Lệnh trong container đọc `S3_*` từ cấu hình của chính container. Cách khôi phục và chuyển dữ liệu nằm trong [docs/storage.md](../docs/storage.md). Đã test với MinIO bằng script chạy trực tiếp trên máy, chưa chạy trong container.
 
 ## Nâng cấp và rollback
 

@@ -46,16 +46,19 @@ Người đã có tài khoản không bị ảnh hưởng khi đổi mã mời.
 
 Mọi thứ nằm trong `~/.design-studio/share/`: database, ảnh và file PSD đã tải lên, mã mời, chứng chỉ, log. Đừng xóa thư mục này. `pnpm share:backup` lưu vào `backups/` ở trong đó và giữ 14 bản gần nhất; hãy chép sang ổ đĩa khác để không mất cùng máy. App cũng tự sao lưu trước khi một bản mới thay đổi cấu trúc database.
 
-Mỗi bản sao lưu có `database.dump` và `files.tar`. `files.tar` gồm file PSD gốc và mọi ảnh trong file thiết kế, kể cả ảnh lấy từ PSD. Ảnh xem trước và ảnh layer của kho PSD không nằm trong đó vì app tự tạo lại từ file gốc. Kho PSD lớn làm mỗi bản sao lưu lớn theo, vì bản nào cũng chứa đủ mọi file; hãy để ý dung lượng ổ đĩa. Cách khôi phục nằm trong [infra/README.md](../infra/README.md#backup-và-restore).
+Khi file ở trên ổ đĩa, mỗi bản sao lưu có `database.dump` và `files.tar`; khi dùng S3 thì xem [storage.md](storage.md#sao-lưu-và-khôi-phục-khi-dùng-s3). `files.tar` gồm file PSD gốc và mọi ảnh trong file thiết kế, kể cả ảnh lấy từ PSD. Ảnh xem trước và ảnh layer của kho PSD không nằm trong đó vì app tự tạo lại từ file gốc. Kho PSD lớn làm mỗi bản sao lưu lớn theo, vì bản nào cũng chứa đủ mọi file; hãy để ý dung lượng ổ đĩa. Cách khôi phục nằm trong [infra/README.md](../infra/README.md#backup-và-restore).
 
 App dùng cổng 4422, database dùng cổng 5533 và chỉ nghe trên chính máy này. Đổi bằng `SHARE_PORT` và `SHARE_POSTGRES_PORT`; đổi thư mục dữ liệu bằng `SHARE_DIR`.
 
+Cấu hình riêng của bản này nằm trong file `.env` ở cùng thư mục, quyền 600, được tạo ở lần chạy đầu. Đặt ở đó địa chỉ công khai hoặc nơi để file trên S3; sửa xong thì chạy lại `pnpm share`. File `.env` ở gốc repository không ảnh hưởng tới bản này. Cách chuyển dữ liệu sang S3 nằm trong [storage.md](storage.md#chuyển-bản-đang-có-người-dùng-sang-s3).
+
 ## Dùng ngoài văn phòng
 
-`pnpm share` không tự mở app ra Internet. Muốn người ở mạng khác vào được, bạn cần tự đặt một reverse proxy hoặc tunnel chạy **trên cùng máy này**, trỏ tới `https://localhost:4422`, rồi chạy:
+`pnpm share` không tự mở app ra Internet. Muốn người ở mạng khác vào được, bạn cần tự đặt một reverse proxy hoặc tunnel chạy **trên cùng máy này**, trỏ tới `https://localhost:4422`, rồi đặt hai biến này trong `.env` của bản chia sẻ và chạy lại:
 
 ```bash
-PUBLIC_ORIGIN=https://design.example.com TRUST_PROXY=1 caffeinate -i pnpm share
+PUBLIC_ORIGIN=https://design.example.com
+TRUST_PROXY=1
 ```
 
 - `PUBLIC_ORIGIN` là địa chỉ công khai mọi người mở. Link mời và link Share sẽ dùng địa chỉ này. Thiếu nó, app từ chối các thay đổi gửi từ địa chỉ đó.
