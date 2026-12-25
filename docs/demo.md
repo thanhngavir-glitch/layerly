@@ -43,7 +43,7 @@ Component là bản chính của một nút, một khung hay một ô vật ph�
 | Muốn                             | Cách làm                                                                                                    |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Tạo component                    | Chọn các layer rồi bấm `⌥⌘K`, hoặc nút **Create component** ở panel phải. Nhiều layer thành một component.  |
-| Mỗi layer thành một component    | Mũi tên cạnh nút đó, **Create multiple components**.                                                        |
+| Mỗi layer thành một component    | Chọn nhiều layer, bấm nút đó rồi chọn **Create multiple components**.                                       |
 | Đặt một instance                 | Mở **Assets** ở thanh trái, kéo vào canvas hoặc bấm. Hoặc giữ `⌥` kéo component, hoặc copy rồi dán.         |
 | Sửa riêng một instance           | Bấm đúp để vào trong, hoặc giữ `⌘` rồi bấm vào layer. Đổi chữ, màu, viền, ảnh, độ mờ, ẩn hoặc hiện.         |
 | Bỏ phần đã sửa riêng             | Mục **Changes** ở panel phải: bỏ từng thay đổi. Menu chuột phải, **Reset all changes**: bỏ hết.             |
