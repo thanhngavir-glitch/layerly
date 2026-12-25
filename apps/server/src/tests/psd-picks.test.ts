@@ -177,8 +177,9 @@ describe.each(['local', 's3'] as const)('picking a version, files in storage: %s
         const { status, body } = await pick(psd, current!);
         expect(status).toBe(200);
         // Nothing about the file itself is different.
-        expect(body).toEqual((await call(ann, 'GET', `/psds/${psd.id}`)).body);
-        expect(body).toMatchObject({ version: 3, hash: psd.hash });
+        expect(body.psd).toEqual((await call(ann, 'GET', `/psds/${psd.id}`)).body);
+        expect(body.psd).toMatchObject({ version: 3, hash: psd.hash });
+        expect(body.version).toMatchObject({ id: current!.id, isPicked: true });
         expect(await state(psd)).toEqual(['4 leaves', '3 current picked', '2 leaves', '1 leaves']);
         const [last, picked] = await versions(psd);
         expect(picked!.pickedBy).toMatchObject({ name: 'Lead' });
@@ -224,7 +225,8 @@ describe.each(['local', 's3'] as const)('picking a version, files in storage: %s
         const { psd, all: [third, second] } = await history(3);
         await follow(ben, psd, psd.hash);
         const { body } = await pick(psd, second!);
-        expect(body).toMatchObject({ version: 4, hash: second!.hash });
+        expect(body.psd).toMatchObject({ version: 4, hash: second!.hash });
+        expect(body.version).toMatchObject({ number: 4, isPicked: true });
         const [newest] = await versions(psd);
         expect(newest).toMatchObject({ restoredFrom: 2, isCurrent: true, isPicked: true });
         expect(await state(psd)).toEqual(['4 current picked', '3 leaves', '2 leaves', '1 leaves']);

@@ -172,7 +172,10 @@
 .versions__item .version-expiry,
 .review-version .version-expiry,
 .review-row .version-expiry {
-  color: var(--danger-text, var(--danger));
+  color: var(--danger);
+}
+[aria-pressed='true'] .version-expiry {
+  color: var(--text);
 }
 .pick-plan p {
   margin: 0 0 var(--sp-4);

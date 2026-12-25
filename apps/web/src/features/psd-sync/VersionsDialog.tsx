@@ -128,7 +128,10 @@ export function VersionsDialog({ psdId }: { psdId: string }) {
               psdId={psdId}
               version={selected}
               versions={versions}
-              onChanged={load}
+              onChanged={(pickedId) => {
+                setSelectedId(pickedId ?? selected.id);
+                load();
+              }}
             />
             {psd.role === 'editor' && !selected.isCurrent && (
               <button

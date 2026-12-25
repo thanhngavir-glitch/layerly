@@ -524,7 +524,9 @@ export async function registerPsdRoutes(
     const { found: asset, version, user, role } = access;
     try {
       const picked = await library.pickVersion(asset, version, textOf(request, 'newestId'), user.id);
-      return picked ? await presentOne(picked.asset, role) : await notFound(reply);
+      if (!picked) return await notFound(reply);
+      const [shown] = await publicVersions([picked]);
+      return { version: shown, psd: await presentOne(picked.asset, role) };
     } catch (error) {
       if (error instanceof ChangedMeanwhileError) return changedMeanwhile(reply);
       if (error instanceof MissingContentError) return notFound(reply);

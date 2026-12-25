@@ -54,7 +54,7 @@ export const restoreVersion = (psdId: string, versionId: string, base: string) =
 export const planPick = (psdId: string, versionId: string) =>
   api<PickPlan>(`${versionPath(psdId, versionId)}/pick`);
 export const pickVersion = (psdId: string, versionId: string, newestId: string) =>
-  send<PsdFile>('POST', `${versionPath(psdId, versionId)}/pick`, { newestId });
+  send<{ version: Version }>('POST', `${versionPath(psdId, versionId)}/pick`, { newestId });
 export const undoPick = (psdId: string) => send('DELETE', `/api/psds/${psdId}/pick`);
 export const startEditing = (psdId: string) => send<PsdFile>('POST', `/api/psds/${psdId}/editing`);
 export const stopEditing = (psdId: string) => send<PsdFile>('DELETE', `/api/psds/${psdId}/editing`);

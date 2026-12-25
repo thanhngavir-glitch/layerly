@@ -22,7 +22,8 @@ export function PickButtons({
   psdId: string;
   version: Version;
   versions: readonly Version[];
-  onChanged: () => void;
+  /** The version that is picked now is not the same one when an older one was brought back. */
+  onChanged: (pickedId?: string) => void;
 }) {
   const [isAsking, setAsking] = useState(false);
   const [isBusy, setBusy] = useState(false);
@@ -82,7 +83,7 @@ function PickDialog({
   psdId: string;
   version: Version;
   onClose: () => void;
-  onPicked: () => void;
+  onPicked: (versionId: string) => void;
 }) {
   const [plan, setPlan] = useState<PickPlan>();
   const [failure, setFailure] = useState<string>();
@@ -113,10 +114,12 @@ function PickDialog({
   const pick = async () => {
     setBusy(true);
     try {
-      await pickVersion(psdId, version.id, plan!.newestId);
-      showToast(`Version ${version.number} is picked`);
+      const { version: picked } = await pickVersion(psdId, version.id, plan!.newestId);
+      const isSame = picked.id === version.id;
+      const name = `Version ${version.number} is picked`;
+      showToast(isSame ? name : `${name}. It is version ${picked.number} now.`);
       onClose();
-      onPicked();
+      onPicked(picked.id);
     } catch (error) {
       if (error instanceof ApiError && error.code === 'changed') load();
       else showToast(errorMessage(error));

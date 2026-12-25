@@ -48,7 +48,7 @@ export function WaitingList() {
               type="button"
               onClick={() => openSyncDialog({ kind: 'versions', psdId: psd.id })}
             >
-              <Thumbnail url={fileUrl(psd, 'thumbnail')} />
+              <Thumbnail url={psd.status === 'ready' ? fileUrl(psd, 'thumbnail') : undefined} />
               <span className="review-row__text">
                 <span className="review-row__name">
                   <b>{psd.name}</b>

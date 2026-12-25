@@ -79,6 +79,15 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
     if (settled) go(settled, threadId);
   }, [settled]);
 
+  /** A version that was just picked and may not be in the list yet. */
+  const [pickedId, setPickedId] = useState<string>();
+  const isListedNow = versions.some(({ id }) => id === pickedId);
+  useEffect(() => {
+    if (!isListedNow) return;
+    setPickedId(undefined);
+    go(pickedId);
+  }, [isListedNow]);
+
   const notices = useSignal(psdCommentNotices);
   const isUnread = ({ id }: PsdThread) =>
     notices.some((notice) => notice.threadId === id && !notice.read);
@@ -218,7 +227,10 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
               psdId={psdId}
               version={selected}
               versions={versions}
-              onChanged={load}
+              onChanged={(id) => {
+                setPickedId(id);
+                load();
+              }}
             />
           </div>
         )}
