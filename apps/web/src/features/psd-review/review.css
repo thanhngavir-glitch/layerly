@@ -130,6 +130,10 @@
   color: var(--text);
   text-decoration: none;
 }
+.review-feed button.review-row {
+  width: 100%;
+  text-align: left;
+}
 .review-row:hover {
   background: var(--bg-hover);
 }
@@ -160,6 +164,19 @@
 .review-row__name b {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.review-row__size {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-12);
+}
+.review-row__text small {
+  font-size: var(--fs-12);
+}
+.review-total {
+  margin: 0 0 var(--sp-4);
+  padding: 0 var(--sp-4);
+  color: var(--text-secondary);
 }
 .review-more {
   margin: var(--sp-6) auto 0;

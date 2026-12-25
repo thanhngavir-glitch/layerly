@@ -32,7 +32,9 @@ import {
   viewerPath,
   type PsdFile,
 } from '../psd-library/library.js';
+import { PickButtons } from '../psd-sync/PickVersion.js';
 import { versionUrl, type Version } from '../psd-sync/sync-api.js';
+import { PickNote, VersionBadges } from '../psd-sync/VersionBadges.js';
 import { TopBar } from '../psd-viewer/TopBar.js';
 import '../psd-viewer/viewer.css';
 import { CommentCount } from './CommentCount.js';
@@ -51,6 +53,7 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
   const reviews = useReviews(psdId);
   const { content, failure, load } = reviews;
   const mayStart = useMay('startComments');
+  const mayPick = useMay('pickVersions');
   /** A comment that is not sent yet, with its place unless it is about the whole version. */
   const [draft, setDraft] = useState<{ versionId: string; place?: PicturePlace }>();
   const [state, setState] = useState<CommentFilter['state']>('all');
@@ -152,9 +155,7 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
   else
     panel = (
       <ThreadList
-        threads={openFirst(
-          newestFirst(showsAll ? threads : ofVersion, versions).filter(isListed),
-        )}
+        threads={openFirst(newestFirst(showsAll ? threads : ofVersion, versions).filter(isListed))}
         versions={versions}
         showsAll={showsAll}
         onShowAll={setShowsAll}
@@ -210,6 +211,17 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
             </li>
           ))}
         </ul>
+        {mayPick && selected && (
+          <div className="review-foot">
+            <PickButtons
+              key={selected.id}
+              psdId={psdId}
+              version={selected}
+              versions={versions}
+              onChanged={load}
+            />
+          </div>
+        )}
       </aside>
       <main className="stage">
         {selected ? (
@@ -295,12 +307,12 @@ function VersionRow({
       <span className="review-version__text">
         <span>
           <b>Version {version.number}</b>
-          {version.isCurrent && <span className="badge badge--accent">Newest</span>}
-          {version.isConflict && <span className="badge">Kept from a conflict</span>}
+          <VersionBadges version={version} />
         </span>
         <small>
           {version.author?.name ?? 'Somebody'} · {timeAgo(version.createdAt)}
         </small>
+        <PickNote version={version} />
         <CommentCount open={version.openComments} resolved={version.resolvedComments} />
       </span>
     </button>
@@ -308,8 +320,7 @@ function VersionRow({
 }
 
 function NoPicture({ version, file }: { version: Version; file: PsdFile }) {
-  const isComing =
-    version.isCurrent && (file.status === 'queued' || file.status === 'processing');
+  const isComing = version.isCurrent && (file.status === 'queued' || file.status === 'processing');
   if (isComing)
     return (
       <div className="notice viewer-stage-note" role="status">
@@ -424,9 +435,7 @@ function ThreadList({
       </div>
       <div className="rp__body">
         {threads.length === 0 ? (
-          <p className="ps__hint review-empty">
-            {empty}
-          </p>
+          <p className="ps__hint review-empty">{empty}</p>
         ) : (
           <div className="comment-list">
             {threads.map((thread) => (

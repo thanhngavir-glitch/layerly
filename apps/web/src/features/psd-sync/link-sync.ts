@@ -67,7 +67,10 @@ export class LinkSync {
     return state;
   }
 
-  /** The person decided a conflict. Both versions stay in the library whatever they choose. */
+  /**
+   * The person decided a conflict. The version from here may have been deleted by then, because
+   * somebody picked another one. Then the file on this computer still has it.
+   */
   async resolve(id: string, choice: 'mine' | 'library', seenHead: string): Promise<void> {
     const { store, server, lock, isAllowed, onState } = this.options;
     await lock(id, async () => {
@@ -76,9 +79,17 @@ export class LinkSync {
       if (!isAllowed()) return onState(id, { kind: 'paused' });
       const { hash, versionId } = link.conflict;
       if (choice === 'mine') {
-        await server.restore(link.psdId, versionId, seenHead);
+        const isThere = await server.restore(link.psdId, versionId, seenHead).then(
+          () => true,
+          (error: unknown) => {
+            if (error instanceof ApiError && error.status === 404) return false;
+            throw error;
+          },
+        );
         // What is on the disk is the current version now, and Photoshop has nothing else.
-        await store.putLink({ ...link, conflict: undefined, synced: hash, older: [] });
+        const settled = { ...link, conflict: undefined, synced: hash, older: [] };
+        if (isThere) await store.putLink(settled);
+        else await this.sendAgain({ ...settled, synced: seenHead });
       } else await store.putLink({ ...link, conflict: undefined, synced: hash });
       await this.runLocked(id, choice === 'library');
     });
@@ -129,6 +140,11 @@ export class LinkSync {
     }
 
     return this.send(current, local);
+  }
+
+  /** The person has seen what the library has and wants this file instead. */
+  private async sendAgain(link: Link): Promise<void> {
+    await this.send(link, await look(link.handle, link.seen, this.options.timing));
   }
 
   /** Sends what was saved here. The library decides whether it is the next version. */

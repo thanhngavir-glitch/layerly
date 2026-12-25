@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../../app/api.js';
 import { navigate } from '../../app/router.js';
 import { useAppStore } from '../../app/store.js';
@@ -8,20 +8,50 @@ import { reviewPath } from '../psd-library/library.js';
 import { useLiveReload } from '../psd-library/live-updates.js';
 import { EmptyState, LoadFailure } from '../psd-library/parts.js';
 import { CommentCount } from './CommentCount.js';
+import { PickNote } from '../psd-sync/VersionBadges.js';
 import { loadFeed, markFeedSeen, type Feed, type SavedVersion } from './reviews-api.js';
 import { VersionThumbnail } from './VersionThumbnail.js';
+import { WaitingList } from './WaitingList.js';
 import './review.css';
 
+type View = 'all' | 'open' | 'waiting';
 const PAGE = 50;
 /** What the server gives at most. Older ones are in the versions of their files. */
 const MOST = 500;
 
-/** What was saved lately in the whole library, for those who look through it. */
+/** What people who look after the library go through. */
 export default function ReviewsPage() {
+  const [view, setView] = useState<View>('all');
+  const tab = (value: View, label: string) => (
+    <button
+      className="tab"
+      role="tab"
+      type="button"
+      aria-selected={view === value}
+      onClick={() => setView(value)}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <Workspace crumb="Reviews" page="reviews">
+      <div className="fb-tabbar">
+        <div className="tabs" role="tablist" aria-label="Which versions">
+          {tab('all', 'All versions')}
+          {tab('open', 'With unresolved comments')}
+          {tab('waiting', 'Waiting for a pick')}
+        </div>
+      </div>
+      {view === 'waiting' ? <WaitingList /> : <SavedLately key={view} onlyOpen={view === 'open'} />}
+    </Workspace>
+  );
+}
+
+/** What was saved lately in the whole library. */
+function SavedLately({ onlyOpen }: { onlyOpen: boolean }) {
   const userId = useAppStore((state) => state.user?.id);
   const [feed, setFeed] = useState<Feed>();
   const [failure, setFailure] = useState<string>();
-  const [onlyOpen, setOnlyOpen] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   /** When the person was here before. What came after that stays marked during this visit. */
   const [before, setBefore] = useState<string | null>();
@@ -58,28 +88,10 @@ export default function ReviewsPage() {
 
   const isNew = ({ createdAt, author }: SavedVersion) =>
     typeof before === 'string' && createdAt > before && author?.id !== userId;
-  const tab = (isOpen: boolean, label: string) => (
-    <button
-      className="tab"
-      role="tab"
-      type="button"
-      aria-selected={onlyOpen === isOpen}
-      onClick={() => {
-        if (onlyOpen === isOpen) return;
-        setFeed(undefined);
-        setLimit(PAGE);
-        setOnlyOpen(isOpen);
-      }}
-    >
-      {label}
-    </button>
-  );
-
-  let list: ReactNode;
-  if (failure && !feed) list = <LoadFailure text={failure} onRetry={load} />;
-  else if (!feed) list = <div className="fb-empty">Loading versions…</div>;
-  else if (feed.versions.length === 0)
-    list = (
+  if (failure && !feed) return <LoadFailure text={failure} onRetry={load} />;
+  if (!feed) return <div className="fb-empty">Loading versions…</div>;
+  if (feed.versions.length === 0)
+    return (
       <EmptyState icon="message-circle">
         <div>
           {onlyOpen
@@ -88,37 +100,25 @@ export default function ReviewsPage() {
         </div>
       </EmptyState>
     );
-  else
-    list = (
-      <>
-        <ul className="review-feed" aria-label="Saved versions">
-          {feed.versions.map((version) => (
-            <li key={version.id}>
-              <SavedRow version={version} isNew={isNew(version)} />
-            </li>
-          ))}
-        </ul>
-        {feed.hasMore && limit < MOST && (
-          <button
-            className="btn btn--secondary btn--md review-more"
-            type="button"
-            onClick={() => setLimit(Math.min(MOST, limit + PAGE))}
-          >
-            Show more
-          </button>
-        )}
-      </>
-    );
   return (
-    <Workspace crumb="Reviews" page="reviews">
-      <div className="fb-tabbar">
-        <div className="tabs" role="tablist" aria-label="Which versions">
-          {tab(false, 'All versions')}
-          {tab(true, 'With unresolved comments')}
-        </div>
-      </div>
-      {list}
-    </Workspace>
+    <>
+      <ul className="review-feed" aria-label="Saved versions">
+        {feed.versions.map((version) => (
+          <li key={version.id}>
+            <SavedRow version={version} isNew={isNew(version)} />
+          </li>
+        ))}
+      </ul>
+      {feed.hasMore && limit < MOST && (
+        <button
+          className="btn btn--secondary btn--md review-more"
+          type="button"
+          onClick={() => setLimit(Math.min(MOST, limit + PAGE))}
+        >
+          Show more
+        </button>
+      )}
+    </>
   );
 }
 
@@ -140,6 +140,7 @@ function SavedRow({ version, isNew }: { version: SavedVersion; isNew: boolean })
         <span className="review-row__name">
           <b>{psd.name}</b>
           {isNew && <span className="badge badge--accent">New</span>}
+          {version.isPicked && <span className="badge badge--accent">Picked</span>}
           {version.isConflict && <span className="badge">Kept from a conflict</span>}
         </span>
         <span>
@@ -148,6 +149,7 @@ function SavedRow({ version, isNew }: { version: SavedVersion; isNew: boolean })
         <span>
           {author?.name ?? 'Somebody'} · {timeAgo(createdAt)}
         </span>
+        <PickNote version={version} />
       </span>
       <CommentCount open={version.openComments} resolved={version.resolvedComments} />
     </a>

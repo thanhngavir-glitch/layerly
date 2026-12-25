@@ -10,7 +10,7 @@ const user: User = {
   ...{ id: 'me', email: '', name: 'Me', role: 'dev' },
   capabilities: {
     ...{ manageAccounts: false, startComments: true, writeLibrary: false, review: false },
-    ...{ deleteAnyComment: false, editAnyComment: false },
+    ...{ deleteAnyComment: false, editAnyComment: false, pickVersions: false },
   },
 };
 let controller: EditorController;

@@ -14,7 +14,9 @@ import {
 import { useLiveReload } from '../psd-library/live-updates.js';
 import { CommentCount } from '../psd-review/CommentCount.js';
 import { closeSyncDialog } from './dialogs-state.js';
+import { PickButtons } from './PickVersion.js';
 import { listVersions, restoreVersion, versionUrl, type Version } from './sync-api.js';
+import { PickNote, VersionBadges } from './VersionBadges.js';
 
 export function sourceOf({ source, restoredFrom }: Version): string {
   if (source === 'restore') return `Version ${restoredFrom} again`;
@@ -101,6 +103,7 @@ export function VersionsDialog({ psdId }: { psdId: string }) {
       isWide
       footer={
         selected &&
+        versions &&
         psd && (
           <>
             <button
@@ -120,6 +123,13 @@ export function VersionsDialog({ psdId }: { psdId: string }) {
             >
               Download version {selected.number}
             </button>
+            <PickButtons
+              key={selected.id}
+              psdId={psdId}
+              version={selected}
+              versions={versions}
+              onChanged={load}
+            />
             {psd.role === 'editor' && !selected.isCurrent && (
               <button
                 className="btn btn--primary btn--md"
@@ -149,8 +159,7 @@ export function VersionsDialog({ psdId }: { psdId: string }) {
                 >
                   <span>
                     <b>Version {version.number}</b>
-                    {version.isCurrent && <span className="badge badge--accent">Newest</span>}
-                    {version.isConflict && <span className="badge">Kept from a conflict</span>}
+                    <VersionBadges version={version} />
                   </span>
                   <small>
                     {version.author?.name ?? 'Somebody'} · {timeAgo(version.createdAt)}
@@ -158,6 +167,7 @@ export function VersionsDialog({ psdId }: { psdId: string }) {
                   <small>
                     {sourceOf(version)} · {formatBytes(version.size)}
                   </small>
+                  <PickNote version={version} />
                   <CommentCount open={version.openComments} resolved={version.resolvedComments} />
                 </button>
               </li>

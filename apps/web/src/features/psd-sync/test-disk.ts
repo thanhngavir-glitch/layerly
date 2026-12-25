@@ -182,6 +182,9 @@ type TestVersion = { id: string; number: number; hash: string; isConflict: boole
 export class TestLibrary implements SyncServer {
   readonly blobs = new Map<string, Uint8Array<ArrayBuffer>>();
   readonly versions: TestVersion[] = [];
+  /** What was in versions that are deleted. */
+  readonly past = new Set<string>();
+  private count = 0;
   readonly saves: { hash: string; base: string; older: string[] }[] = [];
   isOnline = true;
   /** Whether the role of the person lets them change it. */
@@ -198,11 +201,26 @@ export class TestLibrary implements SyncServer {
   async put(bytes: Uint8Array<ArrayBuffer>, isConflict = false): Promise<TestVersion> {
     const hash = await sha256(bytes);
     this.blobs.set(hash, bytes);
-    const number = this.versions.length + 1;
+    const number = (this.count += 1);
     const version = { id: `version-${number}`, number, hash, isConflict };
     this.versions.push(version);
     if (!isConflict) this.head = hash;
     return version;
+  }
+
+  /** Somebody picked another version some days ago. */
+  delete(hash: string): void {
+    const at = this.versions.findIndex((version) => version.hash === hash);
+    this.versions.splice(at, 1);
+    this.blobs.delete(hash);
+    this.past.add(hash);
+  }
+
+  private knows(hash: string | null): boolean {
+    return (
+      hash !== null &&
+      (this.past.has(hash) || this.versions.some((version) => version.hash === hash))
+    );
   }
 
   private connect(request: string, isWrite = true): void {
@@ -230,7 +248,7 @@ export class TestLibrary implements SyncServer {
     return links.map(({ id, hash }) => ({
       ...{ id, folder: 'Folder', psd },
       versionId: this.newest(psd.hash).id,
-      isKnown: this.versions.some((version) => version.hash === hash),
+      isKnown: this.knows(hash),
     }));
   }
   async unfollow() {}
@@ -238,7 +256,7 @@ export class TestLibrary implements SyncServer {
     this.connect('match', false);
     const place = { psdId: 'psd', projectId: 'project', folder: 'Folder', name: 'a.psd' };
     return files.map(({ name, hash }) => {
-      const isKnown = this.versions.some((version) => version.hash === hash);
+      const isKnown = this.knows(hash);
       return isKnown || name === place.name ? [{ ...place, isKnown }] : [];
     });
   }
@@ -275,8 +293,10 @@ export class TestLibrary implements SyncServer {
   }
   async restore(_: string, versionId: string, base: string): Promise<PsdFile> {
     this.connect('restore');
+    const version = this.versions.find(({ id }) => id === versionId);
+    if (!version) throw new ApiError(404, 'not_found', 'not found');
     if (base !== this.head) throw new ApiError(409, 'changed', 'changed');
-    await this.put(this.blobs.get(this.versions.find(({ id }) => id === versionId)!.hash)!);
+    await this.put(this.blobs.get(version.hash)!);
     return this.psd();
   }
 }

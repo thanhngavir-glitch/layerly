@@ -40,7 +40,8 @@ export function ConflictDialog({ linkId, sync: { engine } }: { linkId: string; s
         This was solved already.
       </Dialog>
     );
-  const isReady = mine && newest && !isBusy;
+  const isGone = versions !== undefined && !mine;
+  const isReady = versions && newest && !isBusy;
   return (
     <Dialog
       title={`Two versions of ${link.name}`}
@@ -71,12 +72,13 @@ export function ConflictDialog({ linkId, sync: { engine } }: { linkId: string; s
       }
     >
       <p className="dlg-text">
-        What you saved was not made from the newest version. Both are kept in the version history,
-        whatever you choose. “Use the library’s version” also changes the file on this computer.
+        {isGone
+          ? 'What you saved is not in the library any more, because another version was picked. It is only on this computer now. “Use my version” sends it again, and “Use the library’s version” replaces it for good.'
+          : 'What you saved was not made from the newest version. Both are kept in the version history, whatever you choose. “Use the library’s version” also changes the file on this computer.'}
       </p>
-      {mine && newest ? (
+      {versions && newest ? (
         <div className="versions__pictures">
-          <VersionPicture psdId={link.psdId} version={mine} title="My version" />
+          {mine && <VersionPicture psdId={link.psdId} version={mine} title="My version" />}
           <VersionPicture psdId={link.psdId} version={newest} title="In the library" />
         </div>
       ) : (

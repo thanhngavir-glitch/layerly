@@ -41,4 +41,12 @@ export type Feed = { versions: SavedVersion[]; hasMore: boolean; seenAt: string 
 
 export const loadFeed = (limit: number, onlyOpen: boolean) =>
   api<Feed>(`/api/psds/reviews?limit=${limit}${onlyOpen ? '&open=1' : ''}`);
+/** A file with old versions that nobody has decided about. */
+export type WaitingFile = {
+  psd: { id: string; projectId: string; name: string; hash: string; status: PsdStatus };
+  folder: string;
+  versions: number;
+  bytes: number;
+};
+export const loadWaiting = () => api<WaitingFile[]>('/api/psds/reviews/waiting');
 export const markFeedSeen = (until: string) => send('POST', '/api/psds/reviews/seen', { until });

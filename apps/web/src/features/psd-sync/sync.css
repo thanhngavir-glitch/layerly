@@ -169,6 +169,27 @@
   display: block;
   color: var(--text-secondary);
 }
+.versions__item .version-expiry,
+.review-version .version-expiry,
+.review-row .version-expiry {
+  color: var(--danger-text, var(--danger));
+}
+.pick-plan p {
+  margin: 0 0 var(--sp-4);
+}
+.pick-plan ul {
+  margin: 0;
+  padding-left: var(--sp-6);
+}
+.pick-plan li + li {
+  margin-top: var(--sp-3);
+}
+.pick-plan__warning {
+  padding: var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--bg-field);
+  font-weight: var(--fw-medium);
+}
 .versions__pictures {
   display: flex;
   gap: var(--sp-5);

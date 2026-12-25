@@ -8,13 +8,14 @@ export type Capabilities = {
   deleteAnyComment: boolean;
   editAnyComment: boolean;
   writeLibrary: boolean;
+  pickVersions: boolean;
   review: boolean;
 };
 
 export const ROLES: readonly { role: Role; label: string; detail: string }[] = [
   { role: 'admin', label: 'Admin', detail: 'Everything, and manages accounts and roles' },
-  { role: 'boss', label: 'Boss', detail: 'Edits, comments, and saves PSD files' },
-  { role: 'lead', label: 'Lead', detail: 'Edits, comments, and saves PSD files' },
+  { role: 'boss', label: 'Boss', detail: 'Edits, comments, saves PSD files and picks versions' },
+  { role: 'lead', label: 'Lead', detail: 'Edits, comments, saves PSD files and picks versions' },
   { role: 'dev', label: 'Dev', detail: 'Edits and comments, but cannot change PSD files' },
   { role: 'art', label: 'Art', detail: 'Edits and saves PSD files, and answers comments' },
 ];

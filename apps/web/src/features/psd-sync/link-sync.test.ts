@@ -324,6 +324,76 @@ describe('two people', () => {
   });
 });
 
+describe('a version that was deleted while this computer was off', () => {
+  it('is replaced by the current one and never sent again', async () => {
+    const next = newPsd();
+    await library.put(next);
+    library.delete(await sha256(first));
+    expect(await sync.run('link')).toEqual({ kind: 'synced' });
+    await isInStep(next);
+    expect(library.saves).toEqual([]);
+    expect(events).toMatchObject([{ kind: 'updated' }]);
+  });
+
+  it('is found as the same file when it is linked once more', async () => {
+    const next = newPsd();
+    await library.put(next);
+    library.delete(await sha256(first));
+    await change({ synced: null, seen: undefined });
+    expect(await sync.run('link')).toEqual({ kind: 'synced' });
+    await isInStep(next);
+    expect(library.saves).toEqual([]);
+  });
+
+  it('keeps what was saved in it here', async () => {
+    const [mine, next] = [newPsd(), newPsd()];
+    await library.put(next);
+    library.delete(await sha256(first));
+    file.put(mine);
+    expect(await sync.run('link')).toEqual({ kind: 'conflict' });
+    expect(file.bytes).toBe(mine);
+    expect(library.head).toBe(await sha256(next));
+    expect(library.versions.at(-1)).toMatchObject({ isConflict: true, hash: await sha256(mine) });
+  });
+
+  describe('and was the other side of an open question', () => {
+    const asked = async () => {
+      const [mine, theirs] = [newPsd(), newPsd()];
+      file.put(mine);
+      await library.put(theirs);
+      await sync.run('link');
+      library.delete(await sha256(mine));
+      expect(await sync.run('link')).toEqual({ kind: 'conflict' });
+      expect(file.bytes).toBe(mine);
+      return { mine, theirs };
+    };
+
+    it('can be sent again', async () => {
+      const { mine } = await asked();
+      await sync.resolve('link', 'mine', library.head);
+      expect(states.at(-1)).toEqual({ kind: 'synced' });
+      await isInStep(mine);
+      expect(library.versions.at(-1)).toMatchObject({ isConflict: false });
+    });
+
+    it('goes when the person wants the one of the library', async () => {
+      const { theirs } = await asked();
+      await sync.resolve('link', 'library', library.head);
+      await isInStep(theirs);
+    });
+
+    it('is kept once more when the library has changed since', async () => {
+      const { mine } = await asked();
+      const seen = library.head;
+      await library.put(newPsd());
+      await sync.resolve('link', 'mine', seen);
+      expect(states.at(-1)).toEqual({ kind: 'conflict' });
+      expect(file.bytes).toBe(mine);
+      expect(library.versions.at(-1)).toMatchObject({ isConflict: true, hash: await sha256(mine) });
+    });
+  });
+});
+
 describe('Photoshop with an old version still open', () => {
   it('is reported with every version the app has written over', async () => {
     for (let count = 0; count < 2; count += 1) {
