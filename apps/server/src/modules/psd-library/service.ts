@@ -6,7 +6,22 @@ import { StorageError, type ObjectStorage } from '../../storage/index.js';
 import { PsdQueue, type QueueLog } from './queue.js';
 import { ProcessingError, runWorker, type WorkerLimits } from './run-worker.js';
 import { PsdStorage } from './storage.js';
-import { psdAssets, psdLayers, type PsdAsset, type PsdLayer } from './tables.js';
+import {
+  psdAssets,
+  psdLayers,
+  psdVersions,
+  type PsdAsset,
+  type PsdLayer,
+  type PsdVersion,
+} from './tables.js';
+import { PsdTeam } from './team.js';
+import {
+  PsdVersions,
+  type Basis,
+  type NewVersion,
+  type SavedVersion,
+  type VersionLimits,
+} from './versions.js';
 
 export type PsdLibraryOptions = {
   db: Database;
@@ -14,6 +29,9 @@ export type PsdLibraryOptions = {
   /** Where files in progress are. */
   dataDir: string;
   limits: WorkerLimits;
+  versions: VersionLimits;
+  /** How long somebody counts as editing after they saved last. */
+  editMinutes: number;
   log: QueueLog;
 };
 export type NewPsd = {
@@ -30,6 +48,8 @@ export type FolderSummary = { count: number; covers: { id: string; hash: string 
 const UNIQUE_VIOLATION = '23505';
 const MAX_NUMBER = 1000;
 const COVERS = 4;
+const MINUTE_MS = 60_000;
+const PRUNE_EVERY_MS = 60 * MINUTE_MS;
 const isActive = isNull(psdAssets.deletedAt);
 
 /** Names are compared as they look, although some systems store accents as separate characters. */
@@ -51,10 +71,14 @@ function numbered(name: string, number: number): string {
 export class PsdLibrary {
   readonly storage: PsdStorage;
   readonly queue: PsdQueue;
+  readonly versions: PsdVersions;
+  readonly team: PsdTeam;
   private readonly db: Database;
   private readonly changes = new EventEmitter().setMaxListeners(0);
   private readonly groups = new Map<string, Promise<string | undefined>>();
+  private readonly pictures = new Map<string, Promise<unknown>>();
   private lastGroup: Promise<unknown> = Promise.resolve();
+  private readonly timers: ReturnType<typeof setInterval>[] = [];
 
   constructor(private readonly options: PsdLibraryOptions) {
     this.db = options.db;
@@ -64,11 +88,30 @@ export class PsdLibrary {
       storage: this.storage,
       onChange: ({ projectId }) => this.changed(projectId),
     });
+    this.versions = new PsdVersions({ ...options, storage: this.storage });
+    this.team = new PsdTeam(this.db, options.editMinutes * MINUTE_MS);
   }
 
   async start(): Promise<void> {
     await this.queue.recover();
     this.queue.wake();
+    const every = (ms: number, name: string, work: () => Promise<unknown>) => {
+      const run = () =>
+        work().catch((error: unknown) =>
+          this.options.log.error({ event: `psd_${name}_failed`, error: String(error) }),
+        );
+      this.timers.push(setInterval(() => void run(), ms).unref());
+      return run();
+    };
+    void every(PRUNE_EVERY_MS, 'prune', () => this.versions.prune());
+    void every(MINUTE_MS, 'edits', async () => {
+      for (const projectId of await this.team.endIdleEdits()) this.changed(projectId);
+    });
+  }
+
+  async stop(): Promise<void> {
+    for (const timer of this.timers) clearInterval(timer);
+    await this.queue.stop();
   }
 
   /** Tells everyone who is looking at the library that something in this folder is different. */
@@ -155,23 +198,60 @@ export class PsdLibrary {
    * `onConflict` what happens. Without it nothing is changed and the other file is returned.
    */
   async add(file: NewPsd, onConflict?: OnConflict): Promise<AddResult> {
-    const { projectId, hash, size, userId: uploadedBy } = file;
+    const { projectId, hash, size, userId } = file;
     const name = cleanName(file.name);
     // Someone else can take a name between looking and writing, so this may need another round.
     for (let number = 1; number < MAX_NUMBER; ) {
       const taken = await this.findByName(projectId, name);
       if (taken && !onConflict) return { taken };
-      const isReplacing = taken !== undefined && onConflict === 'replace';
-      if (taken && !isReplacing) number += 1;
+      if (taken && onConflict === 'replace') {
+        const saved = await this.addVersion(taken, { hash, size, userId, source: 'upload' });
+        // It was deleted a moment ago, so the name is free now.
+        if (!saved) continue;
+        return { asset: saved.asset };
+      }
+      if (taken) number += 1;
       const free = number === 1 ? name : numbered(name, number);
-      const asset = await unlessTaken(() =>
-        isReplacing
-          ? this.replace(taken, file)
-          : this.insert({ projectId, hash, size, uploadedBy, name: free }),
-      );
+      const asset = await unlessTaken(() => this.insert({ projectId, hash, size, name: free }, userId));
       if (asset) return { asset: this.announce(asset) };
     }
     throw new Error(`No free name was found for a file in folder ${projectId}`);
+  }
+
+  /**
+   * Adds a version of a file and tells the people who follow it. `basis` is what a linked
+   * computer knows about it. Returns nothing when the file is gone.
+   */
+  async addVersion(
+    { id }: PsdAsset,
+    file: NewVersion,
+    basis?: Basis,
+  ): Promise<SavedVersion | undefined> {
+    return this.publish(await this.versions.save(id, file, basis), file.userId);
+  }
+
+  async restoreVersion(
+    asset: PsdAsset,
+    version: PsdVersion,
+    userId: string,
+  ): Promise<SavedVersion | undefined> {
+    return this.publish(await this.versions.restore(asset, version, userId), userId);
+  }
+
+  private async publish(
+    saved: SavedVersion | undefined,
+    userId: string,
+  ): Promise<SavedVersion | undefined> {
+    if (!saved?.isNew) return saved;
+    const { asset, version } = saved;
+    await this.team.stillEditing(asset.id, userId);
+    await this.team.notify(asset, version);
+    if (version.isConflict) this.changed(asset.projectId);
+    else this.announce(asset);
+    void this.versions.prune(asset.id).catch((error: unknown) =>
+      this.options.log.error({ event: 'psd_prune_failed', error: String(error) }),
+    );
+    return saved;
   }
 
   async remove({ id, projectId }: PsdAsset): Promise<void> {
@@ -210,6 +290,17 @@ export class PsdLibrary {
     if (await this.storage.hasPictures(asset.hash)) return true;
     await this.process(asset);
     return false;
+  }
+
+  /** Makes the pictures of an earlier version when somebody wants to see it. */
+  async makePictures(hash: string): Promise<void> {
+    if (await this.storage.hasPictures(hash)) return;
+    const running = this.pictures.get(hash);
+    if (running) return void (await running);
+    const work = this.lastGroup.then(() => this.queue.convert({ hash }));
+    this.lastGroup = work.catch(() => undefined);
+    this.pictures.set(hash, work);
+    await work.finally(() => this.pictures.delete(hash));
   }
 
   /**
@@ -281,18 +372,21 @@ export class PsdLibrary {
       .select({ id: projects.id })
       .from(projects)
       .where(lt(projects.deletedAt, before));
-    const gone = await this.db
-      .delete(psdAssets)
-      .where(or(lt(psdAssets.deletedAt, before), inArray(psdAssets.projectId, oldFolders)))
-      .returning({ hash: psdAssets.hash });
+    const isOld = or(lt(psdAssets.deletedAt, before), inArray(psdAssets.projectId, oldFolders));
+    const { gone, versions } = await this.db.transaction(async (tx) => {
+      const old = tx.select({ id: psdAssets.id }).from(psdAssets).where(isOld);
+      return {
+        versions: await tx
+          .select({ hash: psdVersions.hash })
+          .from(psdVersions)
+          .where(inArray(psdVersions.assetId, old)),
+        gone: await tx.delete(psdAssets).where(isOld).returning({ hash: psdAssets.hash }),
+      };
+    });
     await this.db.delete(projects).where(lt(projects.deletedAt, before));
-    let originals = 0;
-    for (const hash of new Set(gone.map((asset) => asset.hash))) {
-      const isUsed = await this.db.$count(psdAssets, eq(psdAssets.hash, hash));
-      if (isUsed) continue;
-      await this.storage.removeEverything(hash);
-      originals += 1;
-    }
+    const originals = await this.versions.removeUnused(
+      [...gone, ...versions].map(({ hash }) => hash),
+    );
     return { entries: gone.length, originals };
   }
 
@@ -312,41 +406,19 @@ export class PsdLibrary {
     return rows[0];
   }
 
-  private async insert(values: typeof psdAssets.$inferInsert): Promise<PsdAsset | undefined> {
-    return (await this.db.insert(psdAssets).values(values).returning())[0];
-  }
-
-  /**
-   * The entry keeps its address and gets the new content. The old content becomes a deleted
-   * entry, so that replacing the wrong file does not lose it at once.
-   */
-  private async replace(
-    old: PsdAsset,
-    { hash, size, userId }: NewPsd,
+  private async insert(
+    file: { projectId: string; name: string; hash: string; size: number },
+    userId: string,
   ): Promise<PsdAsset | undefined> {
-    return this.db.transaction(async (tx) => {
-      const id = crypto.randomUUID();
-      const status = old.status === 'processing' ? 'queued' : old.status;
-      await tx.insert(psdAssets).values({ ...old, id, status, deletedAt: new Date() });
-      await tx.update(psdLayers).set({ assetId: id }).where(eq(psdLayers.assetId, old.id));
+    const { hash, size } = file;
+    return this.versions.withContent(hash, async (tx) => {
       const [asset] = await tx
-        .update(psdAssets)
-        .set({
-          hash,
-          size,
-          uploadedBy: userId,
-          status: 'queued',
-          error: null,
-          attempts: 0,
-          width: null,
-          height: null,
-          layerCount: null,
-          groupCount: null,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(psdAssets.id, old.id))
+        .insert(psdAssets)
+        .values({ ...file, uploadedBy: userId })
         .returning();
+      await tx
+        .insert(psdVersions)
+        .values({ assetId: asset!.id, number: 1, hash, size, source: 'upload', createdBy: userId });
       return asset;
     });
   }

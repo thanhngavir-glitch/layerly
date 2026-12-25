@@ -4,12 +4,13 @@ import { createRequire } from 'node:module';
 import { constants, setPriority } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import type { ComposedGroup, Converted, WorkerReply, WorkerTask } from './worker.js';
+import type { ComposedGroup, Converted, FoundOrigin, WorkerReply, WorkerTask } from './worker.js';
 
 /** A failure whose message is meant for the person who uploaded the file. */
 export class ProcessingError extends Error {}
 export type WorkerLimits = { memory: number; timeoutMs: number };
-type ResultOf<T extends WorkerTask> = T['type'] extends 'convert' ? Converted : ComposedGroup;
+type Results = { convert: Converted; group: ComposedGroup; origin: FoundOrigin };
+type ResultOf<T extends WorkerTask> = Results[T['type']];
 
 const MEMORY_CHECK_MS = 500;
 const PAGE = 4096;

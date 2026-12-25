@@ -22,6 +22,7 @@ import { LocalStorage } from '../storage/index.js';
 import { openTestDatabase } from './test-database.js';
 
 const LIMITS = { memory: 2 * 1024 ** 3, timeoutMs: 60_000 };
+const VERSIONS = { versions: { keep: 20, days: 90 }, editMinutes: 120 };
 const sha256 = (content: Uint8Array) => createHash('sha256').update(content).digest('hex');
 const box = (left: number, top: number, right: number, bottom: number) => ({
   left,
@@ -523,7 +524,10 @@ describe('design files with pictures of layers', () => {
 
     await call('DELETE', `/psds/${id}`);
     const storage = new LocalStorage(dataDir);
-    const library = new PsdLibrary({ db, storage, dataDir, limits: LIMITS, log: { error: () => {} } });
+    const library = new PsdLibrary({
+      ...{ db, storage, dataDir, limits: LIMITS, ...VERSIONS },
+      log: { error: () => {} },
+    });
     await library.purge(new Date(Date.now() + 1000));
     expect((await call('GET', `/blobs/${hash}`)).statusCode).toBe(404);
     for (const each of hashes) {
@@ -566,6 +570,7 @@ describe('design files with pictures of layers', () => {
 describe('cleaning up and backups', () => {
   const library = () =>
     new PsdLibrary({
+      ...VERSIONS,
       db,
       storage: new LocalStorage(dataDir),
       dataDir,

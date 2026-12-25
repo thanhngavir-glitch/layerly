@@ -18,7 +18,7 @@ import { CommentService, registerCommentRoutes } from './modules/comments/index.
 import { FileService } from './modules/files/service.js';
 import { ThumbnailStore } from './modules/files/thumbnails.js';
 import { roleFor } from './modules/permissions/index.js';
-import { psdKind, registerPsdLibrary } from './modules/psd-library/index.js';
+import { psdKind, psdVersionSettings, registerPsdLibrary } from './modules/psd-library/index.js';
 import { isAllowedOrigin, registerSecurity } from './security.js';
 import { openStorage, StorageError, type ObjectStorage } from './storage/index.js';
 import { RoomManager } from './sync/room-manager.js';
@@ -394,6 +394,7 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     storage,
     dataDir: options.config.DATA_DIR,
     memory: options.config.PSD_MEMORY_MB * 1024 * 1024,
+    ...psdVersionSettings(options.config),
     maxBytes: maxPsdBytes,
     blobs,
     roleFor: options.roleFor ?? roleFor,

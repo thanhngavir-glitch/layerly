@@ -29,6 +29,13 @@
       "when": 1798135000000,
       "tag": "0003_psd_library",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798170000000,
+      "tag": "0004_psd_versions",
+      "breakpoints": true
     }
   ]
 }

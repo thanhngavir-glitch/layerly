@@ -1,7 +1,7 @@
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { findNode, MANIFEST_VERSION, type PsdManifest, type PsdNode } from '@design-studio/psd-io';
-import { eachOf, readAll, type ObjectStorage } from '../../storage/index.js';
+import { eachOf, readAll, type Checkout, type ObjectStorage } from '../../storage/index.js';
 import { blobKey } from '../blobs/index.js';
 
 /** With its version, so that one from before an upgrade counts as missing. */
@@ -73,6 +73,11 @@ export class PsdStorage {
     const draft = join(this.drafts, `${hash}.${crypto.randomUUID()}.tmp`);
     await mkdir(join(draft, 'pictures'), { recursive: true });
     return this.workplace({ ...files, path: join(files.path, hash) }, draft);
+  }
+
+  /** Several originals in one folder, each under its hash. Returns nothing when one is missing. */
+  async openOriginals(hashes: readonly string[]): Promise<Checkout | undefined> {
+    return this.objects.checkout('blobs', [...new Set(hashes)]);
   }
 
   /** What is needed to put a group together. */

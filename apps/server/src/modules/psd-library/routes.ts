@@ -7,8 +7,10 @@ import { BlobError, isBlobHash, type BlobKind, type BlobStore } from '../blobs/i
 import type { Role, roleFor } from '../permissions/index.js';
 import type { Project, ProjectService } from '../projects/index.js';
 import { ProcessingError } from './run-worker.js';
-import type { PsdLibrary } from './service.js';
-import type { PsdAsset } from './tables.js';
+import { cleanName, type PsdLibrary } from './service.js';
+import type { PsdAsset, PsdVersion } from './tables.js';
+import type { Editor, LinkReport, Person } from './team.js';
+import { ChangedMeanwhileError, MissingContentError } from './versions.js';
 
 export type PsdRouteOptions = {
   library: PsdLibrary;
@@ -27,6 +29,11 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const NODE_ID = /^\d{1,6}$/;
 const PING_INTERVAL_MS = 30_000;
 const KEPT_AT_ONCE = 8;
+/** Links and files in one question. */
+const MAX_LIST = 2000;
+/** Older contents a computer may name. */
+const MAX_OLDER = 20;
+const VERSION = '/api/psds/:psdId/versions/:versionId';
 const FOREVER = 'private, max-age=31536000, immutable';
 
 /** Photoshop files, small and large. They are only ever offered as a download. */
@@ -52,12 +59,14 @@ export function attachment(name: string): string {
   return `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`;
 }
 
-const publicAsset = (asset: PsdAsset, role: Role) => ({
+type People = { editors: Editor[]; uploader: Person | null };
+const publicAsset = (asset: PsdAsset, role: Role, { editors, uploader }: People) => ({
   id: asset.id,
   projectId: asset.projectId,
   name: asset.name,
   hash: asset.hash,
   size: asset.size,
+  version: asset.version,
   status: asset.status,
   error: asset.error,
   width: asset.width,
@@ -65,6 +74,8 @@ const publicAsset = (asset: PsdAsset, role: Role) => ({
   layerCount: asset.layerCount,
   groupCount: asset.groupCount,
   createdAt: asset.createdAt,
+  uploader,
+  editors,
   role,
 });
 const publicProject = ({ id, name, createdAt }: Project, role: Role) => ({
@@ -81,6 +92,17 @@ export async function registerPsdRoutes(
   const { library, projects, blobs, requireUser } = options;
   const params = (request: FastifyRequest) => request.params as Record<string, string>;
   const notFound = (reply: FastifyReply) => reply.code(404).send({ error: 'not_found' });
+  const present = async (assets: readonly PsdAsset[], role: Role) => {
+    const editors = await library.team.editors(assets.map(({ id }) => id));
+    const names = await library.team.names(assets.map(({ uploadedBy }) => uploadedBy));
+    return assets.map((asset) =>
+      publicAsset(asset, role, {
+        editors: editors.get(asset.id) ?? [],
+        uploader: names.get(asset.uploadedBy ?? '') ?? null,
+      }),
+    );
+  };
+  const presentOne = async (asset: PsdAsset, role: Role) => (await present([asset], role))[0]!;
 
   /**
    * Finds what the address names and checks what this person may do with it. Without a result
@@ -134,6 +156,29 @@ export async function registerPsdRoutes(
       .code(409)
       .send({ error: 'not_ready', message: 'This file has not been processed yet.' });
     return undefined;
+  };
+
+  const noContent = (reply: FastifyReply) =>
+    reply.code(400).send({ error: 'no_content', message: 'Upload the file first.' });
+  /** The content goes to the blob store first. Without a result the request has been answered. */
+  const requireContent = async (reply: FastifyReply, hash: unknown) => {
+    const blob = isBlobHash(hash) ? await blobs.find(hash) : undefined;
+    if (blob?.type === PSD_TYPE) return { hash: blob.hash, size: blob.size };
+    if (!blob) await noContent(reply);
+    else
+      await reply
+        .code(415)
+        .send({ error: 'unsupported_type', message: 'Only PSD and PSB files can be added.' });
+    return undefined;
+  };
+  const orNoContent = async <T>(reply: FastifyReply, work: () => Promise<T>) => {
+    try {
+      return await work();
+    } catch (error) {
+      if (!(error instanceof MissingContentError)) throw error;
+      await noContent(reply);
+      return undefined;
+    }
   };
 
   /** `version` changes with the content, so addresses with it never have to be asked for again. */
@@ -203,7 +248,7 @@ export async function registerPsdRoutes(
     return {
       project: publicProject(project, role),
       maxBytes: options.maxBytes,
-      psds: assets.map((asset) => publicAsset(asset, role)),
+      psds: await present(assets, role),
     };
   });
   /** The content goes to the blob store first. This only gives it a name and a place. */
@@ -211,36 +256,32 @@ export async function registerPsdRoutes(
     const access = await requireProject(request, reply, 'editor');
     if (!access) return reply;
     const { hash, onConflict } = (request.body ?? {}) as { hash?: unknown; onConflict?: unknown };
-    const blob = isBlobHash(hash) ? await blobs.find(hash) : undefined;
-    if (!blob)
-      return reply.code(400).send({ error: 'no_content', message: 'Upload the file first.' });
-    if (blob.type !== PSD_TYPE)
-      return reply
-        .code(415)
-        .send({ error: 'unsupported_type', message: 'Only PSD and PSB files can be added.' });
-    const result = await library.add(
-      {
-        projectId: access.found.id,
-        name: textOf(request, 'name'),
-        hash: blob.hash,
-        size: blob.size,
-        userId: access.user.id,
-      },
-      onConflict === 'replace' || onConflict === 'keep-both' ? onConflict : undefined,
+    const content = await requireContent(reply, hash);
+    if (!content) return reply;
+    const file = {
+      projectId: access.found.id,
+      name: textOf(request, 'name'),
+      ...content,
+      userId: access.user.id,
+    };
+    const isKnown = onConflict === 'replace' || onConflict === 'keep-both';
+    const result = await orNoContent(reply, () =>
+      library.add(file, isKnown ? onConflict : undefined),
     );
+    if (!result) return reply;
     if ('taken' in result)
       return reply.code(409).send({
         error: 'name_taken',
         message: `There already is a file called “${result.taken.name}” in this folder.`,
       });
-    return reply.code(201).send(publicAsset(result.asset, access.role));
+    return reply.code(201).send(await presentOne(result.asset, access.role));
   });
 
   // ---- One file
 
   app.get('/api/psds/:psdId', async (request, reply) => {
     const access = await requireAsset(request, reply, 'viewer');
-    return access ? publicAsset(access.found, access.role) : reply;
+    return access ? presentOne(access.found, access.role) : reply;
   });
   app.delete('/api/psds/:psdId', async (request, reply) => {
     const access = await requireAsset(request, reply, 'editor');
@@ -251,7 +292,7 @@ export async function registerPsdRoutes(
   app.post('/api/psds/:psdId/restore', async (request, reply) => {
     const access = await requireAsset(request, reply, 'editor', (id) => library.getDeleted(id));
     if (!access) return reply;
-    return publicAsset(await library.restore(access.found), access.role);
+    return presentOne(await library.restore(access.found), access.role);
   });
   app.post('/api/psds/:psdId/retry', async (request, reply) => {
     const access = await requireAsset(request, reply, 'editor');
@@ -343,6 +384,219 @@ export async function registerPsdRoutes(
       app.log.error({ event: 'psd_group_failed', error: error.message, cause: error.cause });
       return reply.code(422).send({ error: 'too_complex', message: error.message });
     }
+  });
+
+  // ---- Versions
+
+  const requireVersion = async (request: FastifyRequest, reply: FastifyReply, needed: Role) => {
+    const access = await requireAsset(request, reply, needed);
+    if (!access) return undefined;
+    const { versionId = '' } = params(request);
+    const version = UUID.test(versionId)
+      ? await library.versions.get(access.found.id, versionId)
+      : undefined;
+    if (!version) {
+      await notFound(reply);
+      return undefined;
+    }
+    return { ...access, version };
+  };
+  const publicVersions = async (asset: PsdAsset, versions: readonly PsdVersion[]) => {
+    const names = await library.team.names(versions.map(({ createdBy }) => createdBy));
+    return versions.map((version) => ({
+      id: version.id,
+      number: version.number,
+      hash: version.hash,
+      size: version.size,
+      source: version.source,
+      restoredFrom: version.restoredFrom,
+      isConflict: version.isConflict,
+      isCurrent: version.number === asset.version,
+      createdAt: version.createdAt,
+      author: names.get(version.createdBy ?? '') ?? null,
+    }));
+  };
+  const changedMeanwhile = (reply: FastifyReply) =>
+    reply.code(409).send({
+      error: 'changed',
+      message: 'Somebody saved a newer version in the meantime. Look at it first.',
+    });
+
+  app.get('/api/psds/:psdId/versions', async (request, reply) => {
+    const access = await requireAsset(request, reply, 'viewer');
+    if (!access) return reply;
+    return publicVersions(access.found, await library.versions.list(access.found.id));
+  });
+  /**
+   * Takes what somebody saved on their computer. When it was not made from the current version it
+   * is kept next to it, and the answer says so.
+   */
+  app.post('/api/psds/:psdId/versions', async (request, reply) => {
+    const access = await requireAsset(request, reply, 'editor');
+    if (!access) return reply;
+    const { hash, base, older = [] } = (request.body ?? {}) as Record<string, unknown>;
+    const isBasis = isBlobHash(base) && Array.isArray(older) && older.every(isBlobHash);
+    if (!isBasis || older.length > MAX_OLDER)
+      return reply.code(400).send({ error: 'invalid_basis', message: 'Say what it is based on.' });
+    const content = await requireContent(reply, hash);
+    if (!content) return reply;
+    const saved = await orNoContent(reply, async () => {
+      const file = { ...content, userId: access.user.id, source: 'computer' } as const;
+      return (await library.addVersion(access.found, file, { base, older })) ?? 'gone';
+    });
+    if (!saved) return reply;
+    if (saved === 'gone') return notFound(reply);
+    const [version] = await publicVersions(saved.asset, [saved.version]);
+    return { version, psd: await presentOne(saved.asset, access.role) };
+  });
+  app.post(`${VERSION}/restore`, async (request, reply) => {
+    const access = await requireVersion(request, reply, 'editor');
+    if (!access) return reply;
+    const { found: asset, version, user, role } = access;
+    if (textOf(request, 'base') !== asset.hash) return changedMeanwhile(reply);
+    try {
+      const saved = await library.restoreVersion(asset, version, user.id);
+      return saved ? await presentOne(saved.asset, role) : await notFound(reply);
+    } catch (error) {
+      if (error instanceof ChangedMeanwhileError) return changedMeanwhile(reply);
+      throw error;
+    }
+  });
+  app.get(`${VERSION}/original`, async (request, reply) => {
+    const access = await requireVersion(request, reply, 'viewer');
+    if (!access) return reply;
+    const { found: asset, version } = access;
+    const [, name = asset.name, ending = ''] = /^(.*)(\.[^.]*)$/.exec(asset.name) ?? [];
+    reply.header('content-disposition', attachment(`${name} (version ${version.number})${ending}`));
+    return sendFile(request, reply, library.storage.original(version.hash), PSD_TYPE, version.hash);
+  });
+  for (const size of ['preview', 'thumbnail'] as const)
+    app.get(`${VERSION}/${size}`, async (request, reply) => {
+      const access = await requireVersion(request, reply, 'viewer');
+      if (!access) return reply;
+      const { hash } = access.version;
+      try {
+        await library.makePictures(hash);
+      } catch (error) {
+        if (!(error instanceof ProcessingError)) throw error;
+        return reply.code(422).send({ error: 'no_preview', message: error.message });
+      }
+      const key = library.storage.preview(hash, size);
+      return sendFile(request, reply, key, 'image/webp', hash);
+    });
+
+  // ---- Who is working on a file
+
+  app.post('/api/psds/:psdId/editing', async (request, reply) => {
+    const access = await requireAsset(request, reply, 'editor');
+    if (!access) return reply;
+    await library.team.startEditing(access.found.id, access.user.id);
+    library.changed(access.found.projectId);
+    return presentOne(access.found, access.role);
+  });
+  app.delete('/api/psds/:psdId/editing', async (request, reply) => {
+    const access = await requireAsset(request, reply, 'viewer');
+    if (!access) return reply;
+    await library.team.stopEditing(access.found.id, access.user.id);
+    library.changed(access.found.projectId);
+    return presentOne(access.found, access.role);
+  });
+
+  // ---- Files on computers that follow the library
+
+  const invalidList = (reply: FastifyReply) =>
+    reply.code(400).send({ error: 'invalid_list', message: 'This list cannot be read.' });
+  const listOf = (request: FastifyRequest, key: string): Record<string, unknown>[] | undefined => {
+    const list = (request.body as Record<string, unknown> | null | undefined)?.[key];
+    if (!Array.isArray(list) || list.length > MAX_LIST) return undefined;
+    return list.every((entry) => typeof entry === 'object' && entry !== null) ? list : undefined;
+  };
+
+  app.get('/api/psds/links', async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return reply;
+    return (await library.team.followedBy(user.id)).flatMap(({ asset, folder }) =>
+      options.roleFor(user, { id: asset.projectId })
+        ? [{ psdId: asset.id, projectId: asset.projectId, name: asset.name, folder }]
+        : [],
+    );
+  });
+  /** A computer says what it has and hears what the library has. */
+  app.post('/api/psds/links', async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return reply;
+    const isId = (value: unknown) => typeof value === 'string' && UUID.test(value);
+    const links = listOf(request, 'links');
+    const isValid = ({ id, psdId, hash }: Record<string, unknown>) =>
+      isId(id) && isId(psdId) && (hash === null || isBlobHash(hash));
+    if (!links?.every(isValid)) return invalidList(reply);
+    const roleIn = (projectId: string) => options.roleFor(user, { id: projectId });
+    const found = await library.team.follow(user.id, links as LinkReport[], (asset) =>
+      Boolean(roleIn(asset.projectId)),
+    );
+    const assets = [...found.values()].map(({ asset }) => asset);
+    const shown = new Map(
+      await Promise.all(
+        [...new Set(assets.map(({ projectId }) => projectId))].map(async (projectId) => {
+          const inside = assets.filter((asset) => asset.projectId === projectId);
+          return [projectId, await present(inside, roleIn(projectId) ?? 'viewer')] as const;
+        }),
+      ),
+    );
+    return [...found].map(([id, { asset, folder, versionId, isKnown }]) => ({
+      id,
+      folder,
+      versionId,
+      isKnown,
+      psd: shown.get(asset.projectId)!.find((psd) => psd.id === asset.id),
+    }));
+  });
+  app.delete('/api/psds/links/:linkId', async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return reply;
+    const { linkId = '' } = params(request);
+    if (!UUID.test(linkId)) return notFound(reply);
+    await library.team.unfollow(user.id, linkId);
+    return { ok: true };
+  });
+  /** Finds files of a computer in the library, by content or at least by name. */
+  app.post('/api/psds/match', async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return reply;
+    const files = listOf(request, 'files');
+    const isValid = ({ name, hash }: Record<string, unknown>) =>
+      typeof name === 'string' && isBlobHash(hash);
+    if (!files?.every(isValid)) return invalidList(reply);
+    const asked = (files as { name: string; hash: string }[]).map(({ name, hash }) => ({
+      name: cleanName(name),
+      hash,
+    }));
+    const found = await library.team.candidates(
+      asked.map(({ name }) => name),
+      asked.map(({ hash }) => hash),
+    );
+    const seen = found.filter(({ asset }) => options.roleFor(user, { id: asset.projectId }));
+    return asked.map(({ name, hash }) =>
+      seen.flatMap(({ asset, folder, hashes }) => {
+        const isKnown = hashes.includes(hash);
+        if (!isKnown && asset.name !== name) return [];
+        const { id: psdId, projectId, name: called } = asset;
+        return [{ psdId, projectId, folder, name: called, isKnown }];
+      }),
+    );
+  });
+
+  app.get('/api/psds/notices', async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return reply;
+    const notices = await library.team.noticesFor(user.id);
+    return notices.filter(({ psd }) => options.roleFor(user, { id: psd.projectId }));
+  });
+  app.post('/api/psds/notices/read', async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return reply;
+    await library.team.markNoticesRead(user.id);
+    return { ok: true };
   });
 
   // ---- News for everyone who is looking at the library

@@ -51,6 +51,12 @@ const envSchema = z.object({
   MAX_PSD_MB: z.coerce.number().positive().default(1024),
   /** What reading one PSD may take. The container needs this on top of the server itself. */
   PSD_MEMORY_MB: z.coerce.number().positive().default(2048),
+  /** How many versions of one PSD stay in the library. */
+  PSD_VERSIONS_KEEP: orEmpty(z.coerce.number().int().positive().default(20)),
+  /** How long a version of a PSD stays that is not the current one. */
+  PSD_VERSIONS_DAYS: orEmpty(z.coerce.number().positive().default(90)),
+  /** How long somebody counts as editing a PSD after they started or saved last. */
+  PSD_EDIT_MINUTES: orEmpty(z.coerce.number().positive().default(120)),
   SNAPSHOT_RETENTION_HOURS: z.coerce.number().positive().default(24),
   /** Where people open the app. The first address is the one in links. */
   APP_ORIGIN: z.string().optional(),

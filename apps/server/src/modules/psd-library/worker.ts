@@ -4,6 +4,8 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   findNode,
+  fingerprint,
+  originOf,
   walkNodes,
   type Pixels,
   type PsdManifest,
@@ -17,7 +19,8 @@ import { MANIFEST_FILE } from './storage.js';
 
 export type WorkerTask =
   | { type: 'convert'; source: string; folder: string; limits: PsdLimits }
-  | { type: 'group'; folder: string; nodeId: number; target: string };
+  | { type: 'group'; folder: string; nodeId: number; target: string }
+  | { type: 'origin'; folder: string; saved: string; current: string; older: string[] };
 export type WorkerLayer = {
   nodeId: number;
   parentId: number | null;
@@ -30,6 +33,7 @@ export type Converted = Pick<PsdManifest, 'width' | 'height' | 'layerCount' | 'g
 };
 /** `isEmpty` means that there is nothing to see in the group. */
 export type ComposedGroup = { isEmpty: boolean };
+export type FoundOrigin = { isCurrent: boolean };
 export type WorkerReply<T> = { result: T } | { error: string; isExpected: boolean };
 
 const PREVIEW_SIZE = 2048;
@@ -145,8 +149,28 @@ async function composeGroup(task: WorkerTask & { type: 'group' }): Promise<Compo
   return { isEmpty: false };
 }
 
+/** Whether a file was made from the current version, and from none of the older ones. */
+async function findOrigin(task: WorkerTask & { type: 'origin' }): Promise<FoundOrigin> {
+  const digest = (part: Uint8Array) => createHash('sha1').update(part).digest('base64');
+  // One after the other, so that only one file is in memory at a time.
+  const read = async (name: string) => {
+    const file = await readFile(join(task.folder, name));
+    return fingerprint(new Uint8Array(file.buffer, file.byteOffset, file.byteLength), digest);
+  };
+  const saved = await read(task.saved);
+  const current = await read(task.current);
+  for (const name of task.older)
+    if (originOf(saved, current, await read(name)) !== 'current') return { isCurrent: false };
+  return { isCurrent: true };
+}
+
+const start = (task: WorkerTask): Promise<unknown> => {
+  if (task.type === 'convert') return convert(task);
+  return task.type === 'group' ? composeGroup(task) : findOrigin(task);
+};
+
 process.once('message', (task: WorkerTask) => {
-  const work: Promise<unknown> = task.type === 'convert' ? convert(task) : composeGroup(task);
+  const work = start(task);
   work
     .then(
       (result): WorkerReply<unknown> => ({ result }),

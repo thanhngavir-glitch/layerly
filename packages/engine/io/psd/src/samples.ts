@@ -61,14 +61,20 @@ function makeLayer({ paint, maskPaint, children, mask, ...layer }: MadeLayer): L
   };
 }
 
+/** What Photoshop writes about the states of a document, the last one being its own. */
+const historyOf = (states: string[]) => `<x:xmpmeta xmlns:x="adobe:ns:meta/">
+<rdf:Description xmpMM:InstanceID="xmp.iid:${states.at(-1)}"><xmpMM:History><rdf:Seq>
+${states.map((state) => `<rdf:li stEvt:action="saved" stEvt:instanceID="xmp.iid:${state}"/>`).join('\n')}
+</rdf:Seq></xmpMM:History></rdf:Description></x:xmpmeta>`;
+
 /** Writes a small document, so that tests do not depend on files nobody else has. */
 export function makePsd(
   width: number,
   height: number,
   layers: MadeLayer[],
-  options: { composite?: Paint; isLarge?: boolean } = {},
+  options: { composite?: Paint; isLarge?: boolean; states?: string[] } = {},
 ): Uint8Array {
-  const { composite, isLarge = false } = options;
+  const { composite, isLarge = false, states } = options;
   return writePsdUint8Array(
     {
       width,
@@ -76,6 +82,7 @@ export function makePsd(
       children: layers.map(makeLayer),
       imageData: composite && paintArea(width, height, composite),
       imageResources: {
+        ...(states && { xmpMetadata: historyOf(states) }),
         versionInfo: {
           hasRealMergedData: composite !== undefined,
           writerName: 'test',

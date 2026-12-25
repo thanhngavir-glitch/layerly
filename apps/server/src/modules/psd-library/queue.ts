@@ -153,7 +153,8 @@ export class PsdQueue {
     return isDone;
   }
 
-  private async convert({ hash }: PsdAsset): Promise<Converted> {
+  /** Makes the pictures of an original. */
+  async convert({ hash }: Pick<PsdAsset, 'hash'>): Promise<Converted> {
     const { storage, limits } = this.options;
     const work = await storage.openOriginal(hash);
     if (!work) throw new ProcessingError('The original file is missing');

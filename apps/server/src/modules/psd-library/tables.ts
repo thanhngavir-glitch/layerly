@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   index,
   integer,
   pgTable,
@@ -26,6 +27,8 @@ export const psdAssets = pgTable(
     /** The SHA-256 of the original file, which is its name in the blob store. */
     hash: text('hash').notNull(),
     size: bigint('size', { mode: 'number' }).notNull(),
+    /** The number of the version everybody sees. */
+    version: integer('version').notNull().default(1),
     status: text('status').$type<PsdStatus>().notNull().default('queued'),
     /** Why the file could not be processed, written for the person who uploaded it. */
     error: text('error'),
@@ -66,5 +69,93 @@ export const psdLayers = pgTable(
   (table) => ({ key: primaryKey({ columns: [table.assetId, table.nodeId] }) }),
 );
 
+/** How a version came here: by the upload button, from a linked file, or from the history. */
+export type VersionSource = 'upload' | 'computer' | 'restore';
+
+export const psdVersions = pgTable(
+  'psd_versions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => psdAssets.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    hash: text('hash').notNull(),
+    size: bigint('size', { mode: 'number' }).notNull(),
+    source: text('source').$type<VersionSource>().notNull(),
+    /** The number of the version that was brought back. */
+    restoredFrom: integer('restored_from'),
+    /** It was not made from the newest version, so it was kept next to it. */
+    isConflict: boolean('is_conflict').notNull().default(false),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    numberUnique: uniqueIndex('psd_versions_number_unique').on(table.assetId, table.number),
+    byHash: index('psd_versions_hash_idx').on(table.hash),
+  }),
+);
+
+/** Files on computers that follow a file of the library. Where they are is never sent here. */
+export const psdLinks = pgTable(
+  'psd_links',
+  {
+    /** Made by the browser that keeps the link. */
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => psdAssets.id, { onDelete: 'cascade' }),
+    /** What the computer and the library had in common last. That version stays for the link. */
+    hash: text('hash'),
+    seenAt: timestamp('seen_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    byAsset: index('psd_links_asset_idx').on(table.assetId),
+    byUser: index('psd_links_user_idx').on(table.userId),
+  }),
+);
+
+/** Who is working on a file in Photoshop. */
+export const psdEdits = pgTable(
+  'psd_edits',
+  {
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => psdAssets.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    activeAt: timestamp('active_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({ key: primaryKey({ columns: [table.assetId, table.userId] }) }),
+);
+
+export type NoticeKind = 'version' | 'conflict';
+
+/** The latest news of each kind about a file, for the people who follow it. */
+export const psdNotices = pgTable(
+  'psd_notices',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => psdAssets.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<NoticeKind>().notNull(),
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => psdVersions.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp('read_at', { withTimezone: true }),
+  },
+  (table) => ({ key: primaryKey({ columns: [table.userId, table.assetId, table.kind] }) }),
+);
+
+export type PsdVersion = typeof psdVersions.$inferSelect;
 export type PsdAsset = typeof psdAssets.$inferSelect;
 export type PsdLayer = typeof psdLayers.$inferSelect;

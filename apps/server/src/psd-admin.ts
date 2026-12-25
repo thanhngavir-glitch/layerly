@@ -1,7 +1,7 @@
 import { loadEnv } from '../env.mjs';
 import { loadConfig } from './config.js';
 import { closeDatabase, createDatabase, migrateDatabase } from './db/index.js';
-import { PROCESSING_TIMEOUT_MS, PsdLibrary } from './modules/psd-library/index.js';
+import { PROCESSING_TIMEOUT_MS, PsdLibrary, psdVersionSettings } from './modules/psd-library/index.js';
 import { openStorage } from './storage/index.js';
 
 const USAGE = `Usage:
@@ -28,6 +28,7 @@ try {
     storage,
     dataDir: config.DATA_DIR,
     limits: { memory: config.PSD_MEMORY_MB * 1024 * 1024, timeoutMs: PROCESSING_TIMEOUT_MS },
+    ...psdVersionSettings(config),
     log: { error: (entry: unknown) => console.error(entry) },
   });
   if (isPurge) {
