@@ -172,6 +172,8 @@ const OPEN_TO_ALL = [
 ];
 /** These need something else than the right to change the library. */
 const OTHERWISE_GUARDED = [
+  'POST /api/psds/:psdId/versions/:versionId/pick',
+  'DELETE /api/psds/:psdId/pick',
   'POST /api/psds/:psdId/versions/:versionId/comments',
   'POST /api/psds/reviews/seen',
 ];
@@ -259,11 +261,29 @@ const abilities: Record<string, Ability> = {
       'a download': lookAt('/original'),
     },
   },
+  'picking a version': {
+    allowed: ['admin', 'boss', 'lead'],
+    reason: 'cannot_pick_versions',
+    tries: {
+      'what it would do': async (who) => {
+        const psd = await newPsd();
+        const [version] = await versionsOf(psd);
+        return call(who, 'GET', `/psds/${psd.id}/versions/${version!.id}/pick`);
+      },
+      pick: async (who) => {
+        const psd = await newPsd();
+        const newestId = (await versionsOf(psd))[0]!.id;
+        return call(who, 'POST', `/psds/${psd.id}/versions/${newestId}/pick`, { newestId });
+      },
+      undo: async (who) => call(who, 'DELETE', `/psds/${(await newPsd()).id}/pick`),
+    },
+  },
   'looking through what was saved': {
     allowed: ['admin', 'boss', 'lead'],
     reason: 'cannot_review',
     tries: {
       list: (who) => call(who, 'GET', '/psds/reviews'),
+      'files that wait for a pick': (who) => call(who, 'GET', '/psds/reviews/waiting'),
       seen: (who) => call(who, 'POST', '/psds/reviews/seen', { until: new Date().toISOString() }),
     },
   },

@@ -74,6 +74,7 @@ describe('settings that do not work', () => {
     [{ S3_PREFIX: `../${SECRET}` }, /^S3_PREFIX/],
     [{ S3_CACHE_MB: '-1' }, /^S3_CACHE_MB/],
     [{ STORAGE_DRIVER: SECRET }, /^STORAGE_DRIVER/],
+    [{ PSD_PICK_DAYS: '0' }, /^PSD_PICK_DAYS/],
     [{ SIGNUP_CODE: 'marked' }, /^SIGNUP_CODE/],
     [{ PUBLIC_ORIGIN: SECRET }, /^PUBLIC_ORIGIN/],
   ])('are named without repeating them: %o', (change, reason) => {

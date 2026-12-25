@@ -104,7 +104,7 @@ describe.each(['local', 's3'] as const)('versions with files in storage: %s', (d
       call('POST', `/psds/${id}/versions/${versionId}/restore`, { base }, cookie);
     const libraryWith = (keep: number, days = 90) =>
       new PsdLibrary({
-        ...{ db, storage: app.storage, dataDir, versions: { keep, days }, editMinutes: 120 },
+        ...{ db, storage: app.storage, dataDir, versions: { keep, days, pickDays: 3 }, editMinutes: 120 },
         limits: { memory: 1024 ** 3, timeoutMs: 60_000 },
         log: { error: () => undefined },
       });

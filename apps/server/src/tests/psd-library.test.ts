@@ -22,7 +22,7 @@ import { LocalStorage } from '../storage/index.js';
 import { openTestDatabase } from './test-database.js';
 
 const LIMITS = { memory: 2 * 1024 ** 3, timeoutMs: 60_000 };
-const VERSIONS = { versions: { keep: 20, days: 90 }, editMinutes: 120 };
+const VERSIONS = { versions: { keep: 20, days: 90, pickDays: 3 }, editMinutes: 120 };
 const sha256 = (content: Uint8Array) => createHash('sha256').update(content).digest('hex');
 const box = (left: number, top: number, right: number, bottom: number) => ({
   left,

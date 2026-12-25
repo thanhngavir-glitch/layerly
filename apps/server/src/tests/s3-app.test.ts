@@ -288,7 +288,7 @@ describe.skipIf(!hasMinio)('the app with its files in S3', () => {
       const [first, second] = [await add('one.psd', content), await add('two.psd', content)];
       await Promise.all([settled(first.id), settled(second.id)]);
       const library = new PsdLibrary({
-        versions: { keep: 20, days: 90 },
+        versions: { keep: 20, days: 90, pickDays: 3 },
         editMinutes: 120,
         db,
         storage: app.storage,
