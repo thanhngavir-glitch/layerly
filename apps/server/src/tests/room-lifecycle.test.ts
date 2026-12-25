@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { eq } from 'drizzle-orm';
 import { DocumentStore } from '@design-studio/document';
 import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
-import { files, users, type User } from '../db/schema.js';
+import { docUpdates, files, users, type User } from '../db/schema.js';
 import { RoomManager } from '../sync/room-manager.js';
 import { LocalStorage } from '../storage/index.js';
 import { openTestDatabase } from './test-database.js';
@@ -109,6 +109,33 @@ describe('room lifecycle', () => {
     }
     await rooms.close();
     expect(await rectangles()).toHaveLength(3);
+  });
+  it('keeps a new file when the server is gone before its first snapshot', async () => {
+    const socket = new FakeSocket();
+    const client = await join1(socket);
+    await rooms.update(client, 1, rectangleUpdate('one'));
+    const { doc } = await rooms.open(fileId);
+    const before = doc.doc.toJSON();
+    const restarted = new RoomManager(db, new LocalStorage(tmpdir()), '0.1.0');
+    expect((await restarted.open(fileId)).doc.doc.toJSON()).toEqual(before);
+    expect(before.meta).toMatchObject({ colorProfile: 'srgb' });
+  });
+  it('reads a new file that an earlier version stored without its beginning', async () => {
+    const server = new DocumentStore();
+    const beginning = server.version();
+    server.transact('server-migration', (store) => {
+      store.createNode('PAGE', undefined, { name: 'Page 1' });
+    });
+    const person = DocumentStore.replica();
+    person.importRemote(server.exportUpdates());
+    person.transact('draw', (store) => {
+      store.createNode('RECTANGLE', store.getChildren()[0], { name: 'drawn' });
+    });
+    for (const bytes of [server.exportUpdates(beginning), person.exportLocalUpdates(0)])
+      await db.insert(docUpdates).values({ fileId, clientSeq: 1, bytes: Buffer.from(bytes) });
+    const { doc } = await rooms.open(fileId);
+    expect(doc.doc.toJSON()).toEqual(person.doc.toJSON());
+    expect(await rectangles()).toHaveLength(1);
   });
   it('does not relay an update that cannot be decoded', async () => {
     const other = new FakeSocket();

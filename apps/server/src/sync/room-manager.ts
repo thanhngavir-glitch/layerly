@@ -153,17 +153,20 @@ export class RoomManager {
     }
     if (!doc && snapshots.length > 0)
       throw new Error(`No readable snapshot exists for file ${fileId}`);
-    doc ??= new DocumentStore();
     const updates = await this.db
       .select()
       .from(docUpdates)
       .where(and(eq(docUpdates.fileId, fileId), gt(docUpdates.id, lastUpdateId)))
       .orderBy(asc(docUpdates.id));
+    const isNew = !doc && updates.length === 0;
+    doc ??= isNew ? new DocumentStore() : DocumentStore.replica();
     for (const update of updates) {
-      doc.importRemote(new Uint8Array(update.bytes));
+      const bytes = new Uint8Array(update.bytes);
+      const beginning = doc.importRemote(bytes) ? undefined : DocumentStore.beginningBefore(bytes);
+      if (beginning) doc.importRemote(beginning);
       lastUpdateId = update.id;
     }
-    const normalized = this.normalize(doc);
+    const normalized = this.normalize(doc, isNew);
     if (normalized) {
       // Clients build on these operations, so they must be stored before anyone sees them.
       const inserted = await this.db
@@ -415,9 +418,12 @@ export class RoomManager {
     this.background.add(tracked);
   }
 
-  /** Brings a stored document up to date and returns the operations that did it, if any. */
-  private normalize(doc: DocumentStore): Uint8Array | undefined {
-    const before = doc.version();
+  /**
+   * Brings a stored document up to date and returns the operations that did it, if any. For a new
+   * document these are all of them: what comes later cannot be read without the first ones.
+   */
+  private normalize(doc: DocumentStore, isNew: boolean): Uint8Array | undefined {
+    const before = isNew ? undefined : doc.version();
     const version = Number(doc.doc.getMap('meta').get('schemaVersion') ?? 0);
     const roots = doc.getChildren();
     const hasPage = roots.some((id) => doc.getNode(id, false)?.type === 'PAGE');

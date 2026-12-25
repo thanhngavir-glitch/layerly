@@ -1,6 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./external-shims.d.ts" />
-import { LoroDoc, LoroMap, LoroText, UndoManager, VersionVector, type LoroEventBatch, type TreeID, type Value } from 'loro-crdt/nodejs/index.js';
+import { decodeImportBlobMeta, LoroDoc, LoroMap, LoroText, UndoManager, VersionVector, type LoroEventBatch, type TreeID, type Value } from 'loro-crdt/nodejs/index.js';
 import { CURRENT_SCHEMA_VERSION, defaultNodeProperties, migrateDocument, nodePropertiesSchema, paintSchema, strokeSchema, textRunStyleSchema, type DocumentJSON, type NodeInput, type NodeProperties, type NodeTree, type NodeType, type Paint, type StyledRange, type TextRunStyle } from './schema.js';
 
 /** For the `__tree` key, `parents` lists every parent whose children changed; null is the root. */
@@ -102,6 +102,22 @@ export class DocumentStore {
   /** An empty store for joining a document that already exists elsewhere. */
   static replica(peerId = randomPeerId()): DocumentStore {
     return new DocumentStore(peerId, new LoroDoc());
+  }
+
+  /**
+   * Every new document begins with the same operations, apart from who wrote them. The server once
+   * stored only what came after them, and nothing works without them. This makes them again.
+   */
+  static beginningBefore(update: Uint8Array): Uint8Array | undefined {
+    const { partialStartVersionVector } = decodeImportBlobMeta(update, false);
+    for (const [peer, count] of partialStartVersionVector.toJSON()) {
+      if (count === 0) continue;
+      const beginning = new DocumentStore(Number(peer));
+      const bytes = beginning.localOperationCount() === count ? beginning.exportUpdates() : undefined;
+      beginning.dispose();
+      if (bytes) return bytes;
+    }
+    return undefined;
   }
 
   static fromSnapshot(bytes: Uint8Array, peerId = randomPeerId()): DocumentStore {
@@ -270,8 +286,9 @@ export class DocumentStore {
     return this.exportUpdates(new VersionVector(known));
   }
 
-  importRemote(bytes: Uint8Array): void {
-    this.doc.import(bytes);
+  /** Returns false when it has to wait for operations that are not here yet. */
+  importRemote(bytes: Uint8Array): boolean {
+    return !this.doc.import(bytes).pending?.size;
   }
 
   snapshot(): Uint8Array {
