@@ -42,6 +42,7 @@ Web app thiết kế cho team dùng nội bộ: vẽ, sửa cùng nhau realtime,
 | 16 | [Phase 16: Kho PSD tối thiểu](./phase-16-psd-vault.md) | Pending |
 | 17 | [Phase 17: Mở PSD để export](./phase-17-psd-export-viewer.md) | Pending |
 | 18 | [Phase 18: PSD tự đồng bộ giữa kho và máy mọi người](./phase-18-psd-two-way-sync.md) | Done |
+| 19 | [Phase 19: Vai trò và góp ý trên phiên bản PSD](./phase-19-roles-and-reviews.md) | Done |
 | 4 | [Phase 04: Fill, stroke, effect, mask](./phase-04-appearance.md) | Pending |
 | 5 | [Phase 05: Độ chính xác, constraints, sắp xếp](./phase-05-precision-arrange.md) | Pending |
 | 6 | [Phase 06: Vector network, pen, boolean](./phase-06-vector-boolean.md) | Pending |
@@ -154,3 +155,11 @@ AC1–AC5 lấy nguyên từ acceptance criteria ở mục 10 của báo cáo br
     - Effort P03 giảm từ 11,5 xuống 11 người-tuần, vì đơn giản hơn link mời một chút.
 12. Người dùng yêu cầu ngày 2026-12-24 21:52: làm trước phần dùng hằng ngày của Pen, Text, Comment, chèn ảnh và export (trích từ P06, P07, P08, P12), rồi mới tới kho PSD (P16, P17). Endpoint blob làm luôn trong lượt này và P16 dùng lại. Phần nâng cao của các phase đó giữ nguyên vị trí cũ.
 13. PSD, người dùng đổi ý ngày 2026-12-24 23:38 sau khi dùng thử, thay phần "kéo PSD vào file thiết kế để sau" ở điểm 8: làm cả bốn kiểu kéo thả. (a) Kéo layer/group từ kho vào file thiết kế. (b) Di chuyển layer tạm thời trên trang PSD, không ghi vào .psd. (c) Kéo layer ra Desktop thành PNG. (d) "Open as design file": cả PSD thành file thiết kế, mỗi layer là một ảnh. Xuất ngược ra PSD vẫn để sau.
+
+## Quyết định bổ sung (2026-12-25)
+
+1. Chia quyền theo vai trò: Admin, Boss, Lead, Dev, Art; mỗi tài khoản một vai trò. Bảng quyền nằm ở `apps/server/src/modules/permissions` và là nơi duy nhất quyết định. Tài khoản cũ và người mới là Art cho tới khi admin đổi. Thay ý "chế độ leader" chỉ có một công tắc.
+2. Góp ý gắn vào từng phiên bản PSD, tách khỏi file: không tạo phiên bản, không đổi hash, không làm máy ai tải lại. Phiên bản còn góp ý chưa xong thì không bị dọn.
+3. Góp ý đã xong mờ đi và xếp sau, ở cả file thiết kế và PSD. Bộ lọc mặc định hiện cả hai loại.
+4. Máy đã nối của người không còn quyền lưu thì ngừng đồng bộ ở cả hai chiều. Không bao giờ ghi đè phần việc trên máy mà không gửi lên được.
+5. Chưa làm: duyệt hoặc từ chối phiên bản, vẽ tay lên ảnh, quyền theo folder.

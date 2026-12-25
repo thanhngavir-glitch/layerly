@@ -30,7 +30,7 @@ Server dừng ngay với tên biến bị thiếu hoặc sai, và không in giá
 
 Đăng ký và đăng nhập dùng mật khẩu ứng dụng. `ALLOWED_EMAIL_DOMAINS` là tùy chọn và `ALLOW_SIGNUP` mặc định bật.
 
-Người đăng ký đầu tiên là admin. Khi không còn admin nào vào được, chạy `docker compose -f infra/docker-compose.yml exec app node apps/server/dist/admin-create.js <email>`, hoặc `pnpm admin:create <email>` trên máy dev. Lệnh này cấp quyền admin cho email đó, tạo tài khoản nếu chưa có, rồi in một link đặt mật khẩu dùng một lần. Lệnh trên máy dev có test; lệnh trong container chưa chạy thử vì chưa build được image.
+Người đăng ký đầu tiên là admin. Người đăng ký sau là Art cho tới khi admin chọn vai trò khác (Admin, Boss, Lead, Dev, Art) ở trang **Accounts**; [docs/demo.md](../docs/demo.md#vai-trò) ghi mỗi vai trò làm được gì. Khi không còn admin nào vào được, chạy `docker compose -f infra/docker-compose.yml exec app node apps/server/dist/admin-create.js <email>`, hoặc `pnpm admin:create <email>` trên máy dev. Lệnh này cấp quyền admin cho email đó, tạo tài khoản nếu chưa có, rồi in một link đặt mật khẩu dùng một lần. Lệnh trên máy dev có test; lệnh trong container chưa chạy thử vì chưa build được image.
 
 ## Kho PSD
 
@@ -40,7 +40,7 @@ Người đăng ký đầu tiên là admin. Khi không còn admin nào vào đư
 - `PSD_VERSIONS_KEEP` (mặc định 20) và `PSD_VERSIONS_DAYS` (mặc định 90): mỗi file PSD giữ bao nhiêu phiên bản và trong bao nhiêu ngày.
 - `PSD_EDIT_MINUTES` (mặc định 120): dấu "is editing" tự tắt sau bao nhiêu phút không có lần Save nào.
 
-App tự dọn phiên bản cũ sau mỗi lần có bản mới và mỗi giờ một lần. Một phiên bản bị xóa khi nó quá số ngày, hoặc khi nó nằm ngoài số bản được giữ và đã hơn 24 giờ. Hai loại không bao giờ bị xóa: phiên bản đang dùng, và phiên bản mà file trên máy của ai đó vẫn đang giữ, miễn là máy đó còn mở app trong số ngày trên. Nội dung chỉ bị xóa khỏi nơi lưu trữ khi không còn file hay phiên bản nào dùng nó. Mỗi phiên bản là một file PSD đầy đủ, nên file 150 MB với 20 phiên bản chiếm khoảng 3 GB.
+App tự dọn phiên bản cũ sau mỗi lần có bản mới và mỗi giờ một lần. Một phiên bản bị xóa khi nó quá số ngày, hoặc khi nó nằm ngoài số bản được giữ và đã hơn 24 giờ. Ba loại không bị xóa: phiên bản đang dùng; phiên bản còn góp ý chưa xong; và phiên bản mà file trên máy của ai đó vẫn đang giữ, miễn là máy đó còn mở app trong số ngày trên. Phiên bản chỉ còn góp ý đã xong thì bị xóa như thường, cùng các góp ý đó. Nội dung chỉ bị xóa khỏi nơi lưu trữ khi không còn file hay phiên bản nào dùng nó. Mỗi phiên bản là một file PSD đầy đủ, nên file 150 MB với 20 phiên bản chiếm khoảng 3 GB.
 
 File gốc nằm trong `DATA_DIR/blobs`. Ảnh xem trước và PNG của layer nằm trong `DATA_DIR/derived/psd`, tạo lại được từ file gốc nên không có trong backup. Hai lệnh dưới đọc `DATABASE_URL` và `DATA_DIR` từ môi trường. Dừng app trước khi chạy, vì app cũng xử lý hàng đợi:
 

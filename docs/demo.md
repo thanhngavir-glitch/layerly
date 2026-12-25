@@ -6,13 +6,13 @@ Chạy một lệnh từ thư mục gốc repository
 pnpm demo
 ```
 
-Mở người 1 tại `http://localhost:4322/` hoặc người 2 tại `http://localhost:4322/?as=2`. Chrome, Edge và Firefox không hiện cảnh báo chứng chỉ ở địa chỉ này. Hãy gõ đúng `http://localhost`; link `https://127.0.0.1:4322` của các bản trước không còn dùng được.
+Mở người 1 tại `http://localhost:4322/`, người 2 tại `http://localhost:4322/?as=2`, và tương tự tới người 5. Mỗi người có một vai trò, xem [Vai trò](#vai-trò). Chrome, Edge và Firefox không hiện cảnh báo chứng chỉ ở địa chỉ này. Hãy gõ đúng `http://localhost`; link `https://127.0.0.1:4322` của các bản trước không còn dùng được.
 
 **Safari** không giữ phiên đăng nhập qua `http://localhost`, nên cần mở `https://localhost:4323/`. Safari sẽ cảnh báo chứng chỉ tự ký một lần: chọn **Show Details** rồi **visit this website**. Chứng chỉ chỉ dành cho máy dev và nằm trong `.dev-certs/` ngoài git.
 
-Demo tự đăng nhập bằng tài khoản mẫu `demo1@example.com`, `demo2@example.com` hoặc `demo3@example.com`. Mở bất kỳ trang nào khi chưa đăng nhập, kể cả link của một file, thì vào thẳng trang đó; thêm `?as=2` để vào bằng người 2. Các trang `/login`, `/signup` và `/reset-password` không tự đăng nhập. Sau khi **Log out**, tab đó giữ trạng thái đã thoát cho tới khi bạn mở lại trang `/`.
+Demo tự đăng nhập bằng tài khoản mẫu, từ `demo1@example.com` tới `demo5@example.com`. Mở bất kỳ trang nào khi chưa đăng nhập, kể cả link của một file, thì vào thẳng trang đó; thêm `?as=2` để vào bằng người 2. Các trang `/login`, `/signup` và `/reset-password` không tự đăng nhập. Sau khi **Log out**, tab đó giữ trạng thái đã thoát cho tới khi bạn mở lại trang `/`.
 
-Muốn thử trang đăng nhập, dùng một trong ba email trên với mật khẩu mà `pnpm demo` in ra terminal; mỗi lần khởi động có mật khẩu mới. Người 1 là admin và mở được trang **Accounts**. Đổi người nhanh bằng mục **Switch person** trong menu tài khoản. Hai tab trong cùng một trình duyệt dùng chung cookie, nên người thứ hai cần cửa sổ ẩn danh hoặc trình duyệt khác.
+Muốn thử trang đăng nhập, dùng một trong năm email trên với mật khẩu mà `pnpm demo` in ra terminal; mỗi lần khởi động có mật khẩu mới. Người 1 là Admin và mở được trang **Accounts**. Đổi vai trò ở đó để thử cũng được: mỗi lần khởi động, demo đặt lại vai trò ban đầu. Đổi người nhanh bằng mục **Switch person** trong menu tài khoản. Hai tab trong cùng một trình duyệt dùng chung cookie, nên người thứ hai cần cửa sổ ẩn danh hoặc trình duyệt khác.
 
 Đã có:
 
@@ -24,13 +24,30 @@ Muốn thử trang đăng nhập, dùng một trong ba email trên với mật k
 - **Ảnh:** `⇧⌘K`, kéo thả hoặc dán PNG, JPG, WebP, GIF; chế độ Fill, Fit, Crop, Tile trong color picker.
 - **Chữ:** phím `T`, gõ tiếng Việt, định dạng từng đoạn; font Inter, Be Vietnam Pro, Noto Sans và Noto Color Emoji được phục vụ từ chính app.
 - **Pen và Pencil:** phím `P` và `⇧P`; `Enter` hoặc double-click vào hình để sửa từng điểm.
-- **Comment:** phím `C` để ghim, trả lời, nhắc tên bằng `@`, resolve; `⇧C` để ẩn hoặc hiện.
+- **Comment:** phím `C` để ghim, trả lời, nhắc tên bằng `@`, resolve; `⇧C` để ẩn hoặc hiện. Góp ý đã xong thì mờ đi, nằm dưới góp ý chưa xong và ở cuối danh sách.
 - **Export:** PNG, JPG, SVG, PDF trong panel Export hoặc `⇧⌘E`; `⇧⌘C` để copy thành PNG.
 - **Component:** làm một lần, đặt nhiều nơi, sửa bản chính thì mọi nơi đổi theo; variants, property, thay và tách instance; xem [phần dưới](#component).
 - **Giao diện:** bảng lệnh `⌘K`, bảng phím tắt, menu chuột phải, giao diện sáng và tối.
 - **Kho PSD:** tải PSD lên, xem layer, xuất ảnh, sửa bằng Photoshop rồi để app tự cập nhật cho cả team, đưa layer vào file thiết kế; xem phần dưới.
 
-Chưa có: auto layout, boolean, prototype và Present, variables, import SVG/PDF, video, lịch sử phiên bản và phân quyền theo file. Ai có tài khoản và có link đều mở và sửa được file.
+Chưa có: auto layout, boolean, prototype và Present, variables, import SVG/PDF, video, lịch sử phiên bản và phân quyền theo file. Ai có tài khoản và có link đều mở và sửa được file thiết kế.
+
+## Vai trò
+
+Mỗi tài khoản có một vai trò. Admin chọn ở cột **Role** của trang **Accounts**. Người mới đăng ký là Art cho tới khi admin đổi. Đổi xong là có hiệu lực ngay, không cần đăng nhập lại.
+
+| Được làm gì                                                  | Admin (người 1) | Boss (2) | Lead (3) | Dev (4) | Art (5) |
+| ------------------------------------------------------------ | --------------- | -------- | -------- | ------- | ------- |
+| Quản lý tài khoản, vai trò, mã mời                           | có              |          |          |         |         |
+| Vẽ và sửa file thiết kế                                      | có              | có       | có       | có      | có      |
+| Mở góp ý mới, ở file thiết kế và ở phiên bản PSD             | có              | có       | có       | có      |         |
+| Trả lời, đánh dấu đã xong, mở lại góp ý                      | có              | có       | có       | có      | có      |
+| Xóa góp ý của người khác                                     | có              | có       | có       |         |         |
+| Tải lên, lưu bản mới, khôi phục, đổi tên, xóa trong kho PSD  | có              | có       | có       |         | có      |
+| Xem, tải về, xuất ảnh, đưa layer PSD vào file thiết kế       | có              | có       | có       | có      | có      |
+| Trang **Reviews**                                            | có              | có       | có       |         |         |
+
+Ai cũng sửa và xóa được lời của chính mình. Không bỏ được vai trò Admin của admin cuối cùng.
 
 Lần chạy đầu, demo tự tạo file `.env` ở gốc repository (quyền 600, ngoài git) với mật khẩu PostgreSQL ngẫu nhiên. Mọi biến được giải thích trong `.env.example`. Ảnh, PSD và tài liệu được lưu vào MinIO chạy trên chính máy này (`brew install minio`), giống S3 của bản deploy; xem [storage.md](storage.md).
 
@@ -124,6 +141,7 @@ Trình duyệt sẽ hỏi quyền sửa file. Chọn **Allow on every visit** đ
 | Conflict                     | Có hai bản cùng sửa từ một bản cũ. App giữ cả hai và hỏi bạn chọn bản nào.               |
 | Not connected                | Mất mạng, chưa có quyền, hoặc file đã bị chuyển chỗ hay xóa. Dòng bên dưới nói rõ lý do. |
 | Not synced                   | Có lỗi khi gửi hoặc cập nhật. Dòng bên dưới nói rõ lý do.                                |
+| Paused                       | Vai trò của bạn không được lưu vào kho, nên file không đồng bộ theo cả hai chiều.         |
 
 Cần biết:
 
@@ -135,7 +153,30 @@ Cần biết:
 
 **Phiên bản cũ**
 
-Bấm **Versions** ở menu của file để xem ai lưu bản nào, lúc nào, so ảnh với bản mới nhất, tải về hoặc khôi phục. Khôi phục tạo một bản mới giống bản cũ, và cũng xuống máy của mọi người đã nối. Thay file bằng **Replace** cũng giữ bản trước. Kho giữ 20 bản gần nhất trong 90 ngày; người vận hành đổi được, xem [infra/README.md](../infra/README.md#kho-psd).
+Bấm **Versions** ở menu của file để xem ai lưu bản nào, lúc nào, so ảnh với bản mới nhất, tải về hoặc khôi phục. Khôi phục tạo một bản mới giống bản cũ, và cũng xuống máy của mọi người đã nối. Thay file bằng **Replace** cũng giữ bản trước. Kho giữ 20 bản gần nhất trong 90 ngày, và giữ thêm bản còn góp ý chưa xong; người vận hành đổi được, xem [infra/README.md](../infra/README.md#kho-psd).
+
+**Khi vai trò đổi thành Dev**
+
+Các file đã nối trên máy người đó chuyển sang **Paused**: app không gửi lên và cũng không ghi gì xuống, file trên máy giữ nguyên. Khi có lại quyền lưu, app so hai bên như thường lệ. Nếu cả hai bên đều có bản mới thì app hỏi chọn bản nào.
+
+### Góp ý trên một phiên bản PSD
+
+Bấm **Show comments** khi đang mở PSD, dòng **unresolved** trên thẻ của file, hoặc **Comments on version …** trong hộp **Versions**.
+
+| Muốn                       | Cách làm                                                                                             |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Chỉ vào một chỗ            | Bấm vào chỗ đó trên ảnh rồi viết. Ghim nằm đúng chỗ ở mọi mức zoom.                                  |
+| Góp ý chung                | **Add a general comment**. Dùng được cả khi phiên bản không có ảnh xem trước.                        |
+| Phóng to, di chuyển        | `⌘` + lăn chuột hoặc nút + và −; kéo ảnh để di chuyển.                                               |
+| Xem góp ý của mọi bản      | Tab **All versions**. Mỗi góp ý ghi rõ thuộc phiên bản nào.                                          |
+| Báo đã sửa                 | Mở góp ý, bấm **Resolve**. Bấm **Reopen** để mở lại.                                                 |
+
+- Góp ý gắn với đúng phiên bản được chọn và không đụng tới file: PSD không đổi, không có phiên bản mới, máy đã nối không tải lại gì.
+- Người đã lưu phiên bản đó, người đang trao đổi và người được nhắc bằng `@` nhận thông báo ở chuông. Góp ý đã xong không còn tính là chưa đọc.
+- Bản còn góp ý chưa xong không bị dọn khi quá hạn. Bản chỉ còn góp ý đã xong thì được dọn như thường, cùng các góp ý đó.
+- Ảnh trên trang này là ảnh xem trước, cạnh dài tối đa 2048 pixel. Muốn soi từng pixel thì mở PSD.
+
+**Reviews** ở thanh trái (Admin, Boss, Lead) liệt kê các bản vừa được lưu trong toàn kho, mới nhất ở trên. Nhãn **New** là bản của người khác từ sau lần bạn xem trước. Tab **With unresolved comments** chỉ hiện bản còn việc phải sửa.
 
 ### Đưa PSD vào file thiết kế
 

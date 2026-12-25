@@ -14,7 +14,8 @@ caffeinate -i pnpm share
 
 1. **Mở link mời trước và tự đăng ký.** Tài khoản đầu tiên là admin. Trên chính máy chạy app cũng có thể mở `https://127.0.0.1:4422`.
 2. Gửi link mời cho đồng nghiệp. Mã mời được điền sẵn trong link; ai có mã đều tạo được tài khoản, nên chỉ gửi cho người trong team.
-3. Lần đầu mở, trình duyệt cảnh báo chứng chỉ vì chứng chỉ do chính máy bạn tạo. Chọn **Advanced** rồi **Proceed** (Safari: **Show Details** rồi **visit this website**).
+3. Mở trang **Accounts** và chọn vai trò cho từng người khi họ đã đăng ký. Người mới là **Art**: vẽ và lưu PSD được, trả lời góp ý được, nhưng không mở góp ý mới. Bảng đầy đủ nằm trong [demo.md](demo.md#vai-trò).
+4. Lần đầu mở, trình duyệt cảnh báo chứng chỉ vì chứng chỉ do chính máy bạn tạo. Chọn **Advanced** rồi **Proceed** (Safari: **Show Details** rồi **visit this website**).
 
 Nếu macOS hỏi có cho `node` nhận kết nối không, chọn **Allow**.
 
@@ -29,9 +30,13 @@ Muốn mời người vào app mà chưa cần mở file nào, admin bấm **Cop
 
 - App chỉ chạy khi máy đang mở, không ngủ, ở cùng mạng với mọi người và terminal còn mở. Gập máy là mọi người mất kết nối; khi có lại, app tự nối và gửi tiếp phần chưa lưu.
 - Khi máy đổi mạng, app tự tạo chứng chỉ mới, chạy lại và in địa chỉ mới. Link cũ dùng IP cũ sẽ không mở được; địa chỉ `.local` thì không đổi.
-- Ai có tài khoản và có link đều mở và sửa được file.
-- Kho PSD dùng chung cho cả team: ai có tài khoản đều tải lên, thay và xóa được file trong đó. Mỗi lần thay đều giữ bản cũ để khôi phục. Cách dùng, kể cả cách để file trên máy mỗi người tự cập nhật, nằm trong [demo.md](demo.md#kho-psd).
+- Ai có tài khoản và có link đều mở và sửa được file thiết kế.
+- Kho PSD dùng chung cho cả team: ai có tài khoản đều xem và tải về được; mọi vai trò trừ Dev đều tải lên, thay và xóa được file trong đó. Mỗi lần thay đều giữ bản cũ để khôi phục. Cách dùng, kể cả cách để file trên máy mỗi người tự cập nhật, nằm trong [demo.md](demo.md#kho-psd).
 - Trình duyệt nhớ file PSD đã nối theo địa chỉ của app. Khi địa chỉ đổi, mỗi người mở **Files on this computer**, bấm **Reconnect** và chọn lại thư mục một lần.
+
+## Khi nâng cấp từ bản chưa có vai trò
+
+Admin vẫn là admin. Mọi tài khoản khác thành **Art**, nên họ chưa mở được góp ý mới cho tới khi admin chọn vai trò ở trang **Accounts**. Việc này không đụng tới file, phiên bản hay file đã nối trên máy mọi người.
 
 ## Các lệnh khác
 

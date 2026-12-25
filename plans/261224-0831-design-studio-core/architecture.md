@@ -163,13 +163,13 @@ Lịch sử quyết định (giữ để tra cứu):
    - danh sách người dùng;
    - khóa/mở: khóa thì mọi session của người đó bị hủy và socket đang mở bị đóng;
    - đặt lại mật khẩu: sinh link đặt lại dùng một lần, hết hạn sau 24 giờ (`RESET_LINK_TTL_HOURS`). App không gửi mail; admin copy link gửi qua chat;
-   - cấp/thu quyền admin. Không thu được quyền của admin cuối cùng.
+   - chọn vai trò (2026-12-25): Admin, Boss, Lead, Dev, Art. Không bỏ được vai trò của admin cuối cùng. Admin là `users.is_admin`, thắng `users.role`; bốn vai trò còn lại nằm trong `users.role`, mặc định `art`. Mọi route hỏi `modules/permissions`, và `/api/auth/me` trả luôn danh sách quyền để web không chép lại bảng;
 7. CLI `pnpm admin:create <email>`:
    - email đã có tài khoản thì cấp quyền admin;
    - chưa có thì tạo user admin và in ra link đặt mật khẩu.
    - Dùng khi cần admin mà không ai đăng nhập được, hoặc khi người đăng ký đầu tiên không phải người cần làm admin.
 8. Demo, chỉ khi `NODE_ENV=development`:
-   - `pnpm demo` tạo 2–3 tài khoản demo và in mật khẩu ra terminal.
+   - `pnpm demo` tạo 5 tài khoản demo, mỗi người một vai trò, và in mật khẩu ra terminal.
    - `DEMO_AUTO_LOGIN=1` bật route `/api/auth/demo-login` để vào nhanh bằng tài khoản demo. Server đã từ chối khởi động nếu biến này bật ngoài development (`apps/server/src/config.ts`).
    - `DEV_LOGIN` bị bỏ.
 

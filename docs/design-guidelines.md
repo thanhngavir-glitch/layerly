@@ -256,7 +256,8 @@ Trong chế độ sửa vector, toolbar đổi thành: Move `V`, Lasso `Q`, Pen 
 - **Actions `⌘K`:** ô tìm kiếm, tab All / Actions / Assets, nhóm "Suggested"; mũi tên ↑↓ để duyệt, Enter để chạy, Esc để đóng.
 - **Share:** mời theo email (nhập nhiều địa chỉ ngăn bằng dấu phẩy/khoảng trắng, mỗi địa chỉ thành một chip; chỉ nhận `@example.com`, chip sai bị tô đỏ kèm thông báo lỗi), quyền can view/can edit, Link access, danh sách người có quyền (đổi quyền hoặc Remove), Copy link.
 - **Version history (thay panel phải):** nhóm theo ngày, phiên bản có tên (chấm đặc) và autosave (chấm rỗng). Bấm một phiên bản sẽ hiện banner "Viewing …" với Restore this version / Done; toolbar ẩn khi đang xem. Có nút lưu phiên bản và bộ lọc.
-- **Comment:** `C` bật chế độ comment, panel phải thành danh sách thread. Pin hình giọt nước có avatar và số reply. Thread popover có Resolve, menu, ô trả lời hỗ trợ @mention. Bấm vào chỗ trống trên canvas để thả pin mới.
+- **Comment:** `C` bật chế độ comment, panel phải thành danh sách thread. Pin hình giọt nước có avatar và số reply. Thread popover có Resolve, menu, ô trả lời hỗ trợ @mention. Bấm vào chỗ trống trên canvas để thả pin mới. Trang góp ý phiên bản PSD dùng cùng pin và cùng kiểu danh sách.
+- **Góp ý đã xong:** vẫn hiện mặc định nhưng mờ: pin xám có dấu tích, không có số hay màu nhấn, nằm dưới pin chưa xong. Đậm lại khi hover, focus bằng bàn phím hoặc đang mở. Trong danh sách, chúng ở sau góp ý chưa xong và có chữ “Resolved”. Mọi con số chỉ đếm góp ý chưa xong.
 - **Variables (modal ~960×600):** sidebar Collections (Primitives, Tokens, Spacing, + New collection) và Groups. Bảng gồm cột Name và một cột cho mỗi mode (Light/Dark…); nút `+` thêm mode; giá trị alias hiện dạng pill có swatch; nút Create variable (Color/Number/String/Boolean).
 - **Assets (rail → Assets):** tìm kiếm, nút Libraries; nhóm Local components và từng thư viện, hiển thị lưới thumbnail 2 cột.
 - **Libraries (dialog):** bật/tắt thư viện cho file, tab Updates, khối Publish.
@@ -307,7 +308,7 @@ Tên class trong prototype tương ứng 1:1 với component React sau này.
 | Chip (email) | `.chip` | nền pressed | | | | | `.is-invalid` đỏ |
 | Selection box / size badge | `.sel-box`, `.size-badge` | `--sel` | | | | | `.is-component` |
 | Remote selection / cursor | `.remote-sel`, `.mp-cursor` | màu `--mp-*` | | | | | ẩn qua View → Multiplayer cursors |
-| Comment pin | `.pin` | avatar trong giọt nước | | `.is-active` ring sel | ring | | `.is-resolved` mờ, `.count` |
+| Comment pin | `.pin` | avatar trong giọt nước | | `.is-active` ring sel | ring | | `.is-resolved` xám, có `.done`, nằm dưới; `.count` |
 | Guides / đo | `.guide-line`, `.measure-label` | `--guide` | | | | | |
 
 ## 6. Quy tắc tương tác
