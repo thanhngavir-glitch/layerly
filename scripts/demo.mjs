@@ -13,6 +13,8 @@ import { demoPaths, isTaken, postgresTools, root } from './share-lib.mjs';
 const paths = demoPaths();
 const { ports } = paths;
 const address = `http://localhost:${ports.app}`;
+/** What the server makes of the sample people, in their order. */
+const ROLES = ['Admin', 'Boss', 'Lead', 'Dev', 'Art'];
 const secureAddress = `https://localhost:${ports.secure}`;
 let database = '';
 let tools;
@@ -214,10 +216,10 @@ try {
   console.log(
     [
       'Layerly demo is ready',
-      `Person 1: ${address}/`,
-      `Person 2: ${address}/?as=2`,
-      `Safari:   ${secureAddress}/`,
-      `Login form: demo1@example.com, demo2@example.com or demo3@example.com with password ${password}`,
+      'Everybody has another role. Open each person in a browser window of their own:',
+      ...ROLES.map((role, index) => `Person ${index + 1}, ${`${role}:`.padEnd(7)}${address}/?as=${index + 1}`),
+      `Safari:          ${secureAddress}/`,
+      `Login form: demo1@example.com to demo${ROLES.length}@example.com with password ${password}`,
       'Demo auto-login is enabled. Press Ctrl+C to stop.',
     ].join('\n'),
   );
