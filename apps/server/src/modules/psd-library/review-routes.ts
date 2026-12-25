@@ -57,11 +57,12 @@ export async function registerReviewRoutes(
     scope.get(path, async (request, reply) => {
       const access = await requireAsset(request, reply);
       if (!access) return reply;
-      const [threads, people] = await Promise.all([
+      const [threads, people, versions] = await Promise.all([
         reviews.list(access.found.id),
         reviews.people(),
+        library.discussedVersions(access.found.id),
       ]);
-      return { threads, people };
+      return { threads, people, versions };
     });
     scope.post('/api/psds/:psdId/versions/:versionId/comments', async (request, reply) => {
       const access = await requireVersion(request, reply);

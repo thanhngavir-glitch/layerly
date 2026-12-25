@@ -1,7 +1,14 @@
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { findNode, MANIFEST_VERSION, type PsdManifest, type PsdNode } from '@design-studio/psd-io';
-import { eachOf, readAll, type Checkout, type ObjectStorage } from '../../storage/index.js';
+import {
+  findNode,
+  HEADER_BYTES,
+  MANIFEST_VERSION,
+  readHeader,
+  type PsdManifest,
+  type PsdNode,
+} from '@design-studio/psd-io';
+import { collect, eachOf, readAll, type Checkout, type ObjectStorage } from '../../storage/index.js';
 import { blobKey } from '../blobs/index.js';
 
 /** With its version, so that one from before an upgrade counts as missing. */
@@ -18,6 +25,8 @@ export function picturesOf(nodes: readonly PsdNode[]): string[] {
 }
 const pictureFile = (picture: string) => `pictures/${picture}.png`;
 
+export type CanvasSize = { width: number; height: number };
+
 /** Files for a program that reads them, and a place for what it makes. */
 export type Workplace = { path: string; draft: string; release(): Promise<void> };
 
@@ -28,6 +37,8 @@ export type Workplace = { path: string; draft: string; release(): Promise<void> 
 export class PsdStorage {
   /** Files in progress are always on this computer. */
   private readonly drafts: string;
+  /** Of originals somebody asked for. The same content always has the same size. */
+  private readonly sizes = new Map<string, CanvasSize>();
 
   constructor(
     readonly objects: ObjectStorage,
@@ -64,6 +75,18 @@ export class PsdStorage {
   /** The manifest is stored last, so with it everything else is there. */
   async hasPictures(hash: string): Promise<boolean> {
     return (await this.objects.head(this.manifest(hash), true)) !== undefined;
+  }
+
+  /** The size of the canvas, from the start of the original. Nothing else is read. */
+  async canvasSize(hash: string): Promise<CanvasSize | undefined> {
+    const known = this.sizes.get(hash);
+    if (known) return known;
+    const start = { start: 0, end: HEADER_BYTES - 1 };
+    const original = await this.objects.read(this.original(hash), start);
+    if (!original) return undefined;
+    const { width, height } = readHeader(await collect(original.stream));
+    this.sizes.set(hash, { width, height });
+    return { width, height };
   }
 
   /** The original as a file, and a folder to put the results in. */
@@ -124,6 +147,7 @@ export class PsdStorage {
   async removeEverything(hash: string): Promise<void> {
     await this.objects.removeFolder(this.folder(hash));
     await this.objects.remove(this.original(hash));
+    this.sizes.delete(hash);
   }
 
   private workplace(files: { path: string; release(): Promise<void> }, draft: string): Workplace {

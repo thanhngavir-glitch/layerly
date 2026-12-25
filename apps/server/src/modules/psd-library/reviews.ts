@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from 'drizzle-orm';
 import type { CommentNoticeKind } from '../../db/comment-tables.js';
 import type { Database } from '../../db/index.js';
 import { users, type User } from '../../db/schema.js';
@@ -72,6 +72,27 @@ export class PsdReviews extends Discussions<PsdThread> {
   /** The threads of all versions of a file, the oldest first. */
   async list(assetId: string): Promise<PsdThread[]> {
     return this.views(this.db, eq(psdVersions.assetId, assetId));
+  }
+
+  /** The versions that threads can be about, and whether any of them has a place in the picture. */
+  async versions(assetId: string) {
+    const isPlaced = and(
+      eq(psdCommentThreads.versionId, psdVersions.id),
+      isNotNull(psdCommentThreads.x),
+    );
+    return this.db
+      .select({
+        id: psdVersions.id,
+        number: psdVersions.number,
+        isConflict: psdVersions.isConflict,
+        hash: psdVersions.hash,
+        placed: count(psdCommentThreads.id),
+      })
+      .from(psdVersions)
+      .leftJoin(psdCommentThreads, isPlaced)
+      .where(eq(psdVersions.assetId, assetId))
+      .groupBy(psdVersions.id)
+      .orderBy(desc(psdVersions.number));
   }
 
   /** Tells whoever saved the version. */
@@ -245,7 +266,10 @@ export class PsdReviews extends Discussions<PsdThread> {
       .leftJoin(users, eq(users.id, psdCommentThreads.resolvedBy))
       .where(which)
       .orderBy(asc(psdCommentThreads.createdAt), asc(psdCommentThreads.id));
-    const byThread = await this.commentsIn(db, rows.map(({ thread }) => thread.id));
+    const byThread = await this.commentsIn(
+      db,
+      rows.map(({ thread }) => thread.id),
+    );
     return rows.map(({ thread: { id, versionId, x, y, resolvedAt, createdAt }, resolvedBy }) => ({
       ...{ id, versionId, x, y, resolvedBy, createdAt },
       resolved: resolvedAt !== null,
@@ -264,8 +288,6 @@ export class PsdReviews extends Discussions<PsdThread> {
       .innerJoin(psdVersions, eq(psdVersions.id, psdCommentThreads.versionId))
       .where(inArray(by, [...ids]))
       .groupBy(by);
-    return new Map(
-      rows.map(({ id, all, resolved }) => [id, { open: all - resolved, resolved }]),
-    );
+    return new Map(rows.map(({ id, all, resolved }) => [id, { open: all - resolved, resolved }]));
   }
 }

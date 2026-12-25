@@ -1,14 +1,15 @@
 import { EventEmitter } from 'node:events';
 import { and, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { PsdError } from '@design-studio/psd-io';
 import type { Database } from '../../db/index.js';
 import type { User } from '../../db/schema.js';
 import { capabilitiesOf } from '../permissions/index.js';
 import { projects } from '../projects/tables.js';
-import { StorageError, type ObjectStorage } from '../../storage/index.js';
+import { eachOf, StorageError, type ObjectStorage } from '../../storage/index.js';
 import { PsdQueue, type QueueLog } from './queue.js';
 import { ProcessingError, runWorker, type WorkerLimits } from './run-worker.js';
 import { PsdReviews } from './reviews.js';
-import { PsdStorage } from './storage.js';
+import { PsdStorage, type CanvasSize } from './storage.js';
 import {
   psdAssets,
   psdLayers,
@@ -50,11 +51,18 @@ export type OnConflict = 'replace' | 'keep-both';
 export type AddResult = { asset: PsdAsset } | { taken: PsdAsset };
 /** What is different in a folder: the files, or only what people say about them. */
 export type LibraryChange = { projectId: string; comments?: true };
+export type DiscussedVersion = {
+  id: string;
+  number: number;
+  isConflict: boolean;
+  size: CanvasSize | null;
+};
 export type FolderSummary = { count: number; covers: { id: string; hash: string }[] };
 
 const UNIQUE_VIOLATION = '23505';
 const MAX_NUMBER = 1000;
 const COVERS = 4;
+const SIZES_AT_ONCE = 8;
 const MINUTE_MS = 60_000;
 const PRUNE_EVERY_MS = 60 * MINUTE_MS;
 const isActive = isNull(psdAssets.deletedAt);
@@ -232,7 +240,12 @@ export class PsdLibrary {
       .select({ asset: psdAssets, folder: projects.name })
       .from(psdAssets)
       .innerJoin(projects, eq(projects.id, psdAssets.projectId))
-      .where(inArray(psdAssets.id, waiting.map(({ assetId }) => assetId)));
+      .where(
+        inArray(
+          psdAssets.id,
+          waiting.map(({ assetId }) => assetId),
+        ),
+      );
     const files = new Map(rows.map((row) => [row.asset.id, row]));
     return waiting.flatMap(({ assetId, versions, bytes }) => {
       const file = files.get(assetId);
@@ -314,9 +327,11 @@ export class PsdLibrary {
     await this.team.notify(asset, version);
     if (version.isConflict) this.changed(asset.projectId);
     else this.announce(asset);
-    void this.versions.prune(asset.id).catch((error: unknown) =>
-      this.options.log.error({ event: 'psd_prune_failed', error: String(error) }),
-    );
+    void this.versions
+      .prune(asset.id)
+      .catch((error: unknown) =>
+        this.options.log.error({ event: 'psd_prune_failed', error: String(error) }),
+      );
     return saved;
   }
 
@@ -361,6 +376,29 @@ export class PsdLibrary {
   /** Whether there are pictures of content that this file had in one of its versions. */
   async hasEarlierPictures(assetId: string, hash: string): Promise<boolean> {
     return (await this.versions.has(assetId, hash)) && this.storage.hasPictures(hash);
+  }
+
+  /**
+   * What a page has to know about versions to show their comments, the newest first. The size of
+   * the picture is only there when comments have a place in it. One that cannot be read right now
+   * is left out, as it is no reason to keep the comments from anybody.
+   */
+  async discussedVersions(assetId: string): Promise<DiscussedVersion[]> {
+    const versions = await this.reviews.versions(assetId);
+    const sizes = new Map<string, CanvasSize>();
+    const placed = versions.filter((version) => version.placed > 0);
+    await eachOf(placed, SIZES_AT_ONCE, async ({ hash }) => {
+      const size = await this.storage.canvasSize(hash).catch((error: unknown) => {
+        if (error instanceof StorageError || error instanceof PsdError) return undefined;
+        throw error;
+      });
+      if (size) sizes.set(hash, size);
+    });
+    return versions.map((version) => {
+      const { id, number, isConflict, hash } = version;
+      const size = version.placed > 0 ? sizes.get(hash) : undefined;
+      return { id, number, isConflict, size: size ?? null };
+    });
   }
 
   /** Makes the pictures of an earlier version when somebody wants to see it. */
@@ -455,7 +493,10 @@ export class PsdLibrary {
         .from(psdVersions)
         .where(inArray(psdVersions.assetId, old));
       const gone = await tx.delete(psdAssets).where(isOld).returning({ hash: psdAssets.hash });
-      await this.versions.leave(tx, [...gone, ...versions].map(({ hash }) => hash));
+      await this.versions.leave(
+        tx,
+        [...gone, ...versions].map(({ hash }) => hash),
+      );
       return gone.length;
     });
     await this.db.delete(projects).where(lt(projects.deletedAt, before));
@@ -478,9 +519,7 @@ export class PsdLibrary {
     return rows[0];
   }
 
-  private async insert(
-    { userId, ...file }: NewPsd,
-  ): Promise<PsdAsset | undefined> {
+  private async insert({ userId, ...file }: NewPsd): Promise<PsdAsset | undefined> {
     const { hash, size } = file;
     return this.versions.withContent({ hash, userId }, async (tx) => {
       const [asset] = await tx

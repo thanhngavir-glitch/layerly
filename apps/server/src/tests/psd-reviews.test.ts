@@ -11,6 +11,7 @@ import { buildApp, type DesignStudioApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
 import { psdAssets, psdLayers, psdLinks, psdVersions, users } from '../db/schema.js';
+import { blobKey } from '../modules/blobs/index.js';
 import { roleFor, type Role } from '../modules/permissions/index.js';
 import { PsdLibrary } from '../modules/psd-library/index.js';
 import type { PsdThread } from '../modules/psd-library/reviews.js';
@@ -187,6 +188,44 @@ describe.each(['local', 's3'] as const)('comments on versions, files in storage:
         expect(await threads(psd)).toEqual([pinned, general]);
       });
 
+      it('come with the size of the pictures they have a place in', async () => {
+        const { psd, versions } = await history(2);
+        const [second, first] = versions as [Version, Version];
+        const shown = async () =>
+          (await call(ann, 'GET', `/psds/${psd.id}/comments`)).body.versions;
+        const small = { width: 60, height: 20 };
+        await started(psd, second);
+        expect(await shown()).toEqual([
+          { id: second.id, number: 2, isConflict: false, size: null },
+          { id: first.id, number: 1, isConflict: false, size: null },
+        ]);
+        await started(psd, first, 'Here', { x: 0.5, y: 0.25 });
+        await started(psd, first, 'There', { x: 0.5, y: 0.75 });
+        expect(await shown()).toMatchObject([{ size: null }, { size: small }]);
+
+        const wide = await store(makePsd(90, 20, [], { composite: [1, 2, 3, 255] }));
+        const payload = { hash: wide, base: second.hash, older: [] };
+        const saved = await call(ann, 'POST', `/psds/${psd.id}/versions`, payload);
+        const third = saved.body.version as Version;
+        await started(psd, third, 'There', { x: 0, y: 1 });
+        const late = { hash: await store(makeFile()), base: first.hash, older: [] };
+        await call(ben, 'POST', `/psds/${psd.id}/versions`, late);
+        expect(await shown()).toMatchObject([
+          { number: 4, isConflict: true, size: null },
+          { number: 3, isConflict: false, size: { width: 90, height: 20 } },
+          { number: 2, size: null },
+          { number: 1, size: small },
+        ]);
+      });
+      it('are there although the original of a version is missing', async () => {
+        const { psd, versions } = await history(1);
+        await started(psd, versions[0]!, 'Here', { x: 0.5, y: 0.25 });
+        await app.storage.remove(blobKey(psd.hash));
+        const { status, body } = await call(ann, 'GET', `/psds/${psd.id}/comments`);
+        expect(status).toBe(200);
+        expect(body.threads).toHaveLength(1);
+        expect(body.versions).toMatchObject([{ number: 1, size: null }]);
+      });
       it('cannot be started by everybody, but everybody can answer and resolve them', async () => {
         const { psd, versions: [version] } = await history();
         const refused = await start(ann, psd, version!, { body: 'Hello' });
