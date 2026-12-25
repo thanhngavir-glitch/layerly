@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { Person } from './app.js';
 import {
   BLUE,
@@ -27,8 +28,7 @@ const version = (person: Person, number: number) =>
   versions(person).getByRole('button', { name: `Version ${number}` });
 const question = ({ page }: Person) => page.getByRole('dialog', { name: /^Pick version/ });
 /** Not the same as in an earlier run, because space is only freed when nothing else has it. */
-const run = Date.now();
-const color = [run % 256, (run >> 8) % 256] as const;
+const color = [...randomBytes(2)] as [number, number];
 const shade = (blue: number) =>
   psd('a.psd', [
     box('Only', 0, 0, 400, 300, [...color, blue, 255]),
