@@ -55,6 +55,8 @@ beforeAll(async () => {
   admin = await join_('Admin');
   ann = await join_('Ann');
   bao = await join_('Bảo Trần');
+  // Both may start comments, but neither may touch what others wrote.
+  for (const { id } of [ann, bao]) await call(admin, 'PATCH', `/api/admin/users/${id}`, { role: 'dev' });
 });
 beforeEach(async () => {
   await sql`TRUNCATE files, comment_threads, comments, notifications CASCADE`;
