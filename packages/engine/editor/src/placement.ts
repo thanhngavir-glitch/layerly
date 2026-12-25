@@ -53,7 +53,10 @@ export function freeze(scene: SceneGraph, id: string): Frozen | undefined {
     transform: node.transform,
     box: node.box,
     properties: node.properties,
-    children: node.children.map((child) => freeze(scene, child)).filter((child) => !!child),
+    // What is inside of an instance follows from its component and its size.
+    children: node.component
+      ? []
+      : node.children.map((child) => freeze(scene, child)).filter((child) => !!child),
   };
 }
 
@@ -139,7 +142,8 @@ export function stretch(
       x: anchor.x + (middle.x - anchor.x) * by.x,
       y: anchor.y + (middle.y - anchor.y) * by.y,
     });
-  const patch: Patch = withLook ? scaledLook(node.properties, Math.max(grow.x, grow.y)) : {};
+  const scalesLook = withLook && node.type !== 'INSTANCE';
+  const patch: Patch = scalesLook ? scaledLook(node.properties, Math.max(grow.x, grow.y)) : {};
   out.set(node.id, patch);
   if (factor.x < 0 || factor.y < 0) patch.transform = { ...transform, matrix };
 

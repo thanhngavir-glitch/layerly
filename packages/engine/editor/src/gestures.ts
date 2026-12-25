@@ -18,6 +18,7 @@ import {
 } from '@design-studio/geometry';
 import type { SceneNode } from '@design-studio/scene';
 import { rotationAbout } from './commands.js';
+import { canHold, cargoOf, isLoose, isOpen, type Cargo } from './containers.js';
 import type { EditorController } from './controller.js';
 import {
   freeze,
@@ -111,10 +112,10 @@ export class MarqueeGesture implements Gesture {
       ids.flatMap((id) => {
         const node = scene.getNode(id);
         if (!node || !node.visible || node.locked) return [];
-        const opens = node.type === 'SECTION' || node.type === 'FRAME';
+        const opens = isOpen(node) || isLoose(node);
         if (lookInside && opens && node.children.length > 0) {
           if (containsRect(area, node.bounds)) return [id];
-          return scene.intersects(id, area) ? pick(node.children, node.type === 'SECTION') : [];
+          return scene.intersects(id, area) ? pick(node.children, isLoose(node)) : [];
         }
         return scene.intersects(id, area) ? [id] : [];
       });
@@ -129,6 +130,7 @@ export class MoveGesture implements Gesture {
   private readonly start: Point;
   private items?: Dragged[];
   private area?: Rect;
+  private cargo?: Cargo;
 
   constructor(
     private readonly controller: EditorController,
@@ -169,7 +171,7 @@ export class MoveGesture implements Gesture {
   private begin(duplicates: boolean): Dragged[] {
     const { commands, scene } = this.controller;
     commands.beginGesture();
-    const movable = this.controller.movableIds();
+    const movable = this.controller.draggableIds();
     const ids = duplicates && movable.length > 0 ? commands.duplicate(movable, { x: 0, y: 0 }) : movable;
     const items = ids.map((id) => {
       const frozen = freeze(scene, id)!;
@@ -187,19 +189,24 @@ export class MoveGesture implements Gesture {
   private changeParents(pointer: Point): void {
     const { scene, commands } = this.controller;
     const items = this.items!.filter(({ parentId }) => {
-      const parent = parentId ? scene.getNode(parentId)?.type : 'PAGE';
-      return parent === 'PAGE' || parent === 'FRAME' || parent === 'SECTION';
+      const parent = parentId ? scene.getNode(parentId) : undefined;
+      return !parentId || (parent && (parent.type === 'PAGE' || isOpen(parent)));
     });
     if (items.length === 0) return;
     const dragged = new Set(items.map(({ frozen }) => frozen.id));
     const hasSection = items.some(({ frozen }) => frozen.type === 'SECTION');
     const area = this.area!;
+    this.cargo ??= cargoOf(scene, [...dragged]);
     const target =
       scene.containerAt(pointer, (node: SceneNode) => {
-        if (node.type !== 'SECTION' && (node.type !== 'FRAME' || hasSection)) return false;
+        if (!isOpen(node) || (hasSection && node.type !== 'SECTION')) return false;
         const isLarger = area.width > node.bounds.width && area.height > node.bounds.height;
         const isOrigin = items.some(({ parentId }) => parentId === node.id);
-        return (isOrigin || !isLarger) && !scene.isWithin(node.id, dragged);
+        return (
+          (isOrigin || !isLarger) &&
+          !scene.isWithin(node.id, dragged) &&
+          (isOrigin || canHold(scene, node.id, this.cargo!))
+        );
       }) ?? scene.pageId;
     const returning = items.filter(({ parentId }) => parentId === target);
     const joining = items.filter(({ parentId }) => parentId !== target);
@@ -405,7 +412,7 @@ export function parentAt(controller: EditorController, point: Point, isSection =
   return (
     scene.containerAt(
       point,
-      ({ type }) => type === 'SECTION' || (type === 'FRAME' && !isSection),
+      (node) => isOpen(node) && (node.type === 'SECTION' || !isSection),
     ) ?? scene.pageId
   );
 }

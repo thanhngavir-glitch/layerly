@@ -1,4 +1,4 @@
-import type { DocumentStore } from '@design-studio/document';
+import { isInsideInstance, splitId, type DocumentStore } from '@design-studio/document';
 import {
   applyMatrix,
   containsRect,
@@ -16,6 +16,7 @@ import { SceneGraph, type SceneNode } from '@design-studio/scene';
 import { ACTIONS, type AppActionId } from './actions.js';
 import { Camera, type CameraState, type WheelInput } from './camera.js';
 import { CommandBus, type ClipboardPort } from './commands.js';
+import { isLoose, isOpen } from './containers.js';
 import {
   DrawGesture,
   LineEndGesture,
@@ -58,7 +59,13 @@ export type ControllerOptions = {
   settings?: Partial<EditorSettings>;
   mac?: boolean;
 };
-type LabelledFrame = { id: string; name: string; bounds: Rect; isSection: boolean };
+type LabelledFrame = {
+  id: string;
+  name: string;
+  bounds: Rect;
+  isSection: boolean;
+  isComponent: boolean;
+};
 
 const DRAG_THRESHOLD = 3;
 const HIT_TOLERANCE = 4;
@@ -263,7 +270,7 @@ export class EditorController {
   editVector(id: string, tool?: VectorTool): VectorEditing | undefined {
     this.refresh();
     const node = this.scene.getNode(id);
-    if (!hasPoints(node) || node.locked) return undefined;
+    if (!hasPoints(node) || node.locked || isInsideInstance(id)) return undefined;
     const editing = new VectorEditing(this, id, tool);
     this.startMode(editing);
     return editing;
@@ -281,7 +288,7 @@ export class EditorController {
         : this.selection.value.nodeIds;
     for (const id of ids) {
       const node = this.scene.getNode(id);
-      const network = node?.type === 'VECTOR' ? node.properties.vectorNetwork : undefined;
+      const network = node?.type === 'VECTOR' && !isInsideInstance(id) ? node.properties.vectorNetwork : undefined;
       const [point] = network?.vertices ?? [];
       if (!point || network!.segments.length > 0) continue;
       return this.editVector(id, 'pen')?.startFrom(point.id);
@@ -299,7 +306,8 @@ export class EditorController {
     const nodes = this.selectedNodes();
     const [node] = nodes;
     if (nodes.length === 1 && node!.type === 'TEXT') this.editText(node!.id);
-    else if (nodes.length === 1 && hasPoints(node)) this.editVector(node.id);
+    else if (nodes.length === 1 && hasPoints(node) && !isInsideInstance(node.id))
+      this.editVector(node.id);
     else this.selectChildren();
   }
 
@@ -336,7 +344,13 @@ export class EditorController {
   /** The selected layers that can be changed on the canvas, without layers inside each other. */
   movableIds(): string[] {
     const ids = topmost(this.scene, this.selection.value.nodeIds);
-    return ids.filter((id) => !this.scene.getNode(id)?.locked);
+    return ids.filter((id) => !isInsideInstance(id) && !this.scene.getNode(id)?.locked);
+  }
+
+  /** What moves when the selection is dragged. Layers inside of an instance only move with it. */
+  draggableIds(): string[] {
+    const ids = this.selection.value.nodeIds.map((id) => splitId(id).instanceId);
+    return topmost(this.scene, [...new Set(ids)]).filter((id) => !this.scene.getNode(id)?.locked);
   }
 
   /** Everything beside the selection, or everything directly on the page. */
@@ -384,9 +398,50 @@ export class EditorController {
 
   canUngroup(): boolean {
     return this.selectedNodes().some(
-      ({ type, children }) =>
-        children.length > 0 && (type === 'GROUP' || type === 'FRAME' || type === 'SECTION'),
+      ({ id, type, children }) =>
+        !isInsideInstance(id) &&
+        children.length > 0 &&
+        (type === 'GROUP' || type === 'FRAME' || type === 'SECTION'),
     );
+  }
+
+  // ---- Components
+
+  /** The component that the selected instances have in common. */
+  private shownComponent(): string | undefined {
+    const components = new Set(this.selectedNodes().map((node) => node.component));
+    return components.size === 1 ? [...components][0] : undefined;
+  }
+
+  canGoToComponent(): boolean {
+    const component = this.shownComponent();
+    return component !== undefined && this.commands.components.stateOf(component) === undefined;
+  }
+
+  /** Shows a component on its page and selects it. Without one, that of the selected instances. */
+  goToComponent(component = this.shownComponent()): void {
+    const page = component && this.pageOf(component);
+    if (!page) return;
+    this.setPage(page);
+    this.selection.set([component]);
+    const node = this.scene.getNode(component);
+    if (!node) return;
+    if (containsRect(this.visibleArea(), node.bounds)) return;
+    const { width, height } = this.visibleArea();
+    if (node.bounds.width > width || node.bounds.height > height) this.zoomToSelection();
+    else this.camera.centerOn(node.bounds, this.view);
+  }
+
+  canRestoreComponent(): boolean {
+    const component = this.shownComponent();
+    const state = component && this.commands.components.stateOf(component);
+    return state === 'removed' || state === 'plain';
+  }
+
+  restoreComponent(): void {
+    const component = this.shownComponent();
+    const [id] = this.selection.value.nodeIds;
+    if (component && id) this.commands.components.restore(component, id);
   }
 
   canAlign(): boolean {
@@ -464,9 +519,10 @@ export class EditorController {
       const visit = (ids: readonly string[]) => {
         for (const id of ids) {
           const node = this.scene.getNode(id);
-          if (!node?.visible || (node.type !== 'FRAME' && node.type !== 'SECTION')) continue;
+          if (!node?.visible || !(isOpen(node) || isLoose(node))) continue;
           const isSection = node.type === 'SECTION';
-          frames.push({ id, name: node.name, bounds: node.bounds, isSection });
+          const isComponent = node.type === 'COMPONENT' || node.type === 'COMPONENT_SET';
+          frames.push({ id, name: node.name, bounds: node.bounds, isSection, isComponent });
           if (isSection) visit(node.children);
         }
       };
@@ -604,8 +660,7 @@ export class EditorController {
   pasteAt(screen: Point): void {
     const at = this.camera.screenToWorld(screen);
     const parentId =
-      this.scene.containerAt(at, ({ type }) => type === 'FRAME' || type === 'SECTION') ??
-      this.pageId;
+      this.scene.containerAt(at, isOpen) ?? this.pageId;
     this.commands.paste({ at, parentId });
   }
 
@@ -641,7 +696,7 @@ export class EditorController {
     const near = [...this.selection.value.nodeIds, this.leafAt(input)];
     for (const id of near) {
       const node = id ? this.scene.getNode(id) : undefined;
-      if (node?.type !== 'VECTOR' || node.locked) continue;
+      if (node?.type !== 'VECTOR' || node.locked || isInsideInstance(node.id)) continue;
       if (!new VectorEditing(this, node.id).openEndAt(input)) continue;
       return this.editVector(node.id, 'pen')!.penGesture(input);
     }
@@ -691,7 +746,7 @@ export class EditorController {
     const node = this.scene.getNode(target)!;
     const isBackground =
       !label && !input.mod && target === leaf && node.children.length > 0 &&
-      (node.type === 'FRAME' || node.type === 'SECTION');
+      (isOpen(node) || isLoose(node));
     if (isBackground) {
       if (!input.shift) this.selection.clear();
       return new MarqueeGesture(this, input, () => this.selection.select(target, input.shift));
@@ -847,11 +902,15 @@ export class EditorController {
 
   /** The page that a layer is on, or nothing when the layer is gone. */
   pageOf(id: string): string | undefined {
-    for (let current: string | null = id; current; current = this.store.parentOf(current)) {
+    const { instanceId, path } = splitId(id);
+    let page: string | undefined;
+    for (let current: string | null = instanceId; current; current = this.store.parentOf(current)) {
       const node = this.store.getNode(current, false);
       if (!node) return undefined;
-      if (node.type === 'PAGE') return current;
+      if (node.type === 'PAGE') page = current;
     }
-    return undefined;
+    // A layer that a component no longer has is gone from its instances as well.
+    if (path && page === this.pageId && !this.scene.getNode(id)) return undefined;
+    return page;
   }
 }

@@ -1,4 +1,5 @@
 import type { SceneGraph } from '@design-studio/scene';
+import { isLoose } from './containers.js';
 import { Signal } from './signal.js';
 
 export type SelectionState = { readonly nodeIds: string[]; readonly anchor?: string };
@@ -67,7 +68,8 @@ export function inPaintOrder(scene: SceneGraph, ids: readonly string[]): string[
 
 /**
  * Decides which layer a click on `leaf` means. A click picks the outermost layer, but looks
- * through sections and one level into frames that sit directly on the page. Layers next to, or
+ * through sections and one level into frames that sit directly on the page. The same goes for sets
+ * and their components, but an instance is picked as a whole. Layers next to, or
  * inside the same parent as, the current selection can be picked directly.
  */
 export function pickTarget(
@@ -79,8 +81,9 @@ export function pickTarget(
   const path = scene.pathTo(leaf);
   const last = path.length - 1;
   let level = 0;
-  while (level < last && scene.getNode(path[level]!)?.type === 'SECTION') level += 1;
-  if (level < last && scene.getNode(path[level]!)?.type === 'FRAME') level += 1;
+  while (level < last && isLoose(scene.getNode(path[level]!)!)) level += 1;
+  const outer = scene.getNode(path[level]!)?.type;
+  if (level < last && (outer === 'FRAME' || outer === 'COMPONENT')) level += 1;
   for (const id of selected) {
     const parent = scene.getNode(id)?.parentId;
     const beside = parent ? path.indexOf(parent) : -1;

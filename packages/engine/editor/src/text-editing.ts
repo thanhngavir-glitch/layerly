@@ -1,4 +1,4 @@
-import type { ChangeEvent, TextDelta } from '@design-studio/document';
+import { isInsideInstance, type ChangeEvent, type TextDelta } from '@design-studio/document';
 import {
   applyMatrix,
   invertMatrix,
@@ -52,7 +52,10 @@ export class TextEditing implements CanvasMode {
   }
 
   get text(): string {
-    return this.controller.store.getProperty<string>(this.nodeId, 'characters') ?? '';
+    if (!isInsideInstance(this.nodeId))
+      return this.controller.store.getProperty<string>(this.nodeId, 'characters') ?? '';
+    this.controller.refresh();
+    return this.controller.scene.getNode(this.nodeId)?.properties.characters ?? '';
   }
 
   /** The selected characters, first to last. */
@@ -179,8 +182,9 @@ export class TextEditing implements CanvasMode {
     this.isComposing = false;
     this.stop();
     const { commands, store } = this.controller;
-    if (!store.getNode(this.nodeId, false)) return commands.endGesture();
-    if (this.text === '') {
+    const isInside = isInsideInstance(this.nodeId);
+    if (!isInside && !store.getNode(this.nodeId, false)) return commands.endGesture();
+    if (this.text === '' && !isInside) {
       if (this.isNew) return commands.cancelGesture();
       commands.endGesture();
       return commands.delete([this.nodeId]);
@@ -221,6 +225,15 @@ export class TextEditing implements CanvasMode {
       });
     }
     return items;
+  }
+
+  /** The text of an instance is replaced as a whole, so the caret can only stay inside of it. */
+  refresh(): void {
+    if (!isInsideInstance(this.nodeId) || this.isTyping) return;
+    const { length } = this.text;
+    const { anchor, focus } = this.selection.value;
+    if (Math.max(anchor, focus) > length)
+      this.selection.publish({ anchor: limit(anchor, length), focus: limit(focus, length) });
   }
 
   /** Keeps the selection on the same characters when someone else or undo changes the text. */

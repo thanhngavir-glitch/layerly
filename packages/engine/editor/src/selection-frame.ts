@@ -8,6 +8,7 @@ import {
   type Point,
   type Rect,
 } from '@design-studio/geometry';
+import { isInsideInstance } from '@design-studio/document';
 import { lineEnds, type SceneNode } from '@design-studio/scene';
 import type { EditorController } from './controller.js';
 
@@ -30,9 +31,12 @@ const CORNER_REACH = 7;
 const EDGE_REACH = 5;
 const ROTATE_REACH = 24;
 
-/** Locked and hidden layers cannot be changed on the canvas, so they get no handles. */
+/**
+ * Locked and hidden layers cannot be changed on the canvas, so they get no handles. Neither do
+ * layers inside of an instance, which are where their component has them.
+ */
 export function selectionFrame(controller: EditorController): SelectionFrame | undefined {
-  const nodes = controller.selectedNodes().filter((node) => node.visible && !node.locked);
+  const nodes = controller.selectedNodes().filter((node) => node.visible && !node.locked && !isInsideInstance(node.id));
   if (nodes.length === 0) return undefined;
   if (nodes.length === 1) {
     const [node] = nodes as [SceneNode];

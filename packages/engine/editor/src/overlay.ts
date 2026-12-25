@@ -10,6 +10,7 @@ import {
   type Point,
   type Rect,
 } from '@design-studio/geometry';
+import { isInsideInstance } from '@design-studio/document';
 import type { OverlayItem, Rgba } from '@design-studio/renderer-api';
 import { DEGREES } from '@design-studio/geometry';
 import { pathForNode, type SceneNode } from '@design-studio/scene';
@@ -21,6 +22,10 @@ import { toolById } from './tools.js';
 export type OverlayPalette = {
   selection: Rgba;
   badge: Rgba;
+  /** For components, their instances and everything inside of an instance. */
+  component: Rgba;
+  componentBadge: Rgba;
+  componentLabel: Rgba;
   onBadge: Rgba;
   frameLabel: Rgba;
   sectionLabel: Rgba;
@@ -42,6 +47,9 @@ const BLACK: Rgba = [0, 0, 0, 1];
 export const DEFAULT_PALETTE: OverlayPalette = {
   selection: [0.05, 0.58, 0.95, 1],
   badge: [0.04, 0.44, 0.77, 1],
+  component: [0.63, 0.42, 0.98, 1],
+  componentBadge: [0.55, 0.31, 0.94, 1],
+  componentLabel: [0.69, 0.54, 1, 1],
   onBadge: [1, 1, 1, 1],
   frameLabel: [0.7, 0.7, 0.7, 1],
   sectionLabel: [0.96, 0.96, 0.96, 1],
@@ -61,7 +69,7 @@ export function frameLabels(controller: EditorController): FrameLabel[] {
   const screen = toScreen(controller);
   const visible = { x: 0, y: 0, width: view.width, height: view.height };
   const labels: FrameLabel[] = [];
-  for (const { id, name, bounds, isSection } of controller.labelledFrames()) {
+  for (const { id, name, bounds, isSection, isComponent } of controller.labelledFrames()) {
     const box = transformRect(screen, bounds);
     const room = isSection ? box.width - SECTION_LABEL_INSET * 2 : box.width;
     if (room < 16 || !intersectsRect({ ...box, y: box.y - 24, height: box.height + 24 }, visible))
@@ -89,7 +97,11 @@ export function frameLabels(controller: EditorController): FrameLabel[] {
             kind: 'label',
             text: name,
             position,
-            color: isSelected ? palette.selection : palette.frameLabel,
+            color: isComponent
+              ? palette.componentLabel
+              : isSelected
+                ? palette.selection
+                : palette.frameLabel,
             maxWidth: room,
           },
     });
@@ -138,7 +150,7 @@ export function buildOverlay(controller: EditorController): OverlayItem[] {
 
   const hovered = controller.hover.value ? scene.getNode(controller.hover.value) : undefined;
   if (hovered?.visible && !gesture && !controller.selection.has(hovered.id))
-    items.push(outlineOf(hovered, screen, palette.selection, 2));
+    items.push(outlineOf(hovered, screen, colorOf(hovered, palette), 2));
 
   if (controller.mode) items.push(...controller.mode.overlay());
   else items.push(...selectionItems(controller, screen));
@@ -176,15 +188,23 @@ export function buildOverlay(controller: EditorController): OverlayItem[] {
   return items;
 }
 
+/** Components and what comes from them have a colour of their own wherever they are shown. */
+export const belongsToComponent = ({ id, type, component }: SceneNode): boolean =>
+  component !== undefined || type === 'COMPONENT' || type === 'COMPONENT_SET' || isInsideInstance(id);
+
+const colorOf = (node: SceneNode, palette: OverlayPalette): Rgba =>
+  belongsToComponent(node) ? palette.component : palette.selection;
+
 function selectionItems(controller: EditorController, screen: Matrix): OverlayItem[] {
   const { palette, gesture } = controller;
-  const color = palette.selection;
   const nodes = controller.selectedNodes().filter((node) => node.visible);
+  const isOfComponent = nodes.length > 0 && nodes.every(belongsToComponent);
+  const color = isOfComponent ? palette.component : palette.selection;
   const items: OverlayItem[] = [];
   const frame = selectionFrame(controller);
   const isSingle = nodes.length === 1;
   if (nodes.length <= MAX_OUTLINES)
-    items.push(...nodes.map((node) => outlineOf(node, screen, color)));
+    items.push(...nodes.map((node) => outlineOf(node, screen, colorOf(node, palette))));
   if (!frame) return items;
 
   const transform = multiplyMatrix(screen, frame.transform);
@@ -214,7 +234,7 @@ function selectionItems(controller: EditorController, screen: Matrix): OverlayIt
     position: { x: around.x + around.width / 2, y: around.y + around.height + 8 },
     align: 'center',
     color: palette.onBadge,
-    background: palette.badge,
+    background: isOfComponent ? palette.componentBadge : palette.badge,
     padding: 5,
     radius: 3,
   });

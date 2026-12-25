@@ -1,4 +1,12 @@
-import type { DocumentStore, NodeProperties, NodeTree, NodeType, TextRunStyle } from '@design-studio/document';
+import {
+  isInsideInstance,
+  splitId,
+  type DocumentStore,
+  type NodeProperties,
+  type NodeTree,
+  type NodeType,
+  type TextRunStyle,
+} from '@design-studio/document';
 import {
   applyMatrix,
   DEGREES,
@@ -26,6 +34,15 @@ import {
   type Placement,
   type SceneNode,
 } from '@design-studio/scene';
+import { ComponentCommands } from './component-commands.js';
+import { canHold, cargoOf, isOpen, type Cargo } from './containers.js';
+import { copyLayer, CopyInserter, type CopiedNode } from './copying.js';
+import {
+  isPartOfInstance,
+  styleInInstance,
+  typeInInstance,
+  writeToInstance,
+} from './instance-writing.js';
 import {
   fitNetwork,
   freeze,
@@ -40,11 +57,6 @@ import { initialLook, picturePaint } from './tools.js';
 
 export type AlignEdge = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
 export type ZOrder = 'front' | 'back' | 'forward' | 'backward';
-type CopiedNode = {
-  type: NodeType;
-  properties: NodeProperties;
-  children: CopiedNode[];
-};
 export type ClipboardContent = {
   nodes: { node: CopiedNode; transform: Matrix; bounds: Rect }[];
   /** The layers that were copied, so that pasting does not put a copy inside its original. */
@@ -82,6 +94,9 @@ export class CommandBus {
   shaper?: TextShaper;
   private pasteCount = 0;
   private pastedIds: string[] = [];
+  readonly components: ComponentCommands;
+  /** Called when instances were pasted into a file that does not have their component. */
+  onPlainPaste?: (count: number) => void;
 
   constructor(
     private readonly store: DocumentStore,
@@ -90,7 +105,22 @@ export class CommandBus {
     private readonly scene: SceneGraph = new SceneGraph(store),
     private readonly refreshScene: () => void = () => void scene.rebuild(),
     private readonly clipboard: ClipboardPort = new MemoryClipboard(),
-  ) {}
+  ) {
+    this.components = new ComponentCommands({
+      store,
+      scene,
+      asOneStep: (work) => this.asOneStep(work),
+      run: (origin, work) => this.run(origin, work),
+      node: (id) => this.node(id),
+      write: (id, patch) => this.write(id, patch),
+      place: (node, world, parentId) => this.place(node, world, parentId),
+      arrange: (ids, parentId, index) => this.arrange(ids, parentId, index),
+      wrap: (ids, type, name) => this.wrap(ids, type, name),
+      ungroup: (ids) => this.ungroup([...ids]),
+      landingAt: (point, cargo) => this.landingAt(point, cargo),
+      select: (ids) => this.setSelection({ nodeIds: [...ids], anchor: ids[0] }),
+    });
+  }
 
   // ---- Creating and editing
 
@@ -160,6 +190,9 @@ export class CommandBus {
   /** Replaces characters of a text. */
   typeText(nodeId: string, start: number, end: number, value: string): void {
     this.run('type', () => {
+      const node = this.node(nodeId);
+      if (node && isInsideInstance(nodeId))
+        return this.write(nodeId, typeInInstance(this.scene, node, { start, end, value }));
       this.store.replaceText(nodeId, start, end, value);
       this.unfitted.add(nodeId);
     });
@@ -177,13 +210,13 @@ export class CommandBus {
         if (node?.type !== 'TEXT') continue;
         this.unfitted.add(id);
         const { characters, textStyle } = node.properties;
-        if (range && (range.start > 0 || range.end < characters.length)) {
-          this.store.styleText(id, range.start, range.end, style);
-          continue;
-        }
-        // The whole text gets the look, so no part of it needs one of its own any more.
-        const own = Object.fromEntries(Object.keys(style).map((key) => [key, undefined]));
-        this.store.styleText(id, 0, characters.length, own);
+        const isPart = range && (range.start > 0 || range.end < characters.length);
+        const area = isPart ? range : { start: 0, end: characters.length };
+        // When the whole text gets the look, no part of it needs one of its own any more.
+        const own = isPart ? style : unset(style);
+        if (isInsideInstance(id)) this.write(id, styleInInstance(this.scene, node, area, own));
+        else this.store.styleText(id, area.start, area.end, own);
+        if (isPart) continue;
         const { fills, ...rest } = style;
         if (fills) this.write(id, { fills });
         if (Object.keys(rest).length > 0) this.write(id, { textStyle: { ...textStyle, ...rest } });
@@ -219,7 +252,7 @@ export class CommandBus {
   setNetwork(nodeId: string, network: Network, frame?: Matrix, change: Patch = {}): void {
     this.run('edit-vector', () => {
       const node = this.node(nodeId);
-      if (!node) return;
+      if (!node || isInsideInstance(nodeId)) return;
       const { properties } = node;
       const patch = fitNetwork(network, frame ?? localTransform(properties), properties);
       this.write(nodeId, { ...patch, ...change });
@@ -372,10 +405,14 @@ export class CommandBus {
   reparent(nodeIds: string | readonly string[], parentId: string | null, index?: number): void {
     this.run('reparent', () => {
       const target = new Set(parentId ? [parentId] : []);
-      const ids = inPaintOrder(this.scene, topmost(this.scene, [nodeIds].flat())).filter(
+      const own = [nodeIds].flat().filter((id) => !isInsideInstance(id));
+      const ids = inPaintOrder(this.scene, topmost(this.scene, own)).filter(
         (id) => this.node(id) && !(parentId && this.scene.isWithin(parentId, new Set([id]))),
       );
       if (parentId && !this.node(parentId)) return;
+      // Putting layers in another order inside their component is always fine.
+      const arriving = ids.filter((id) => this.node(id)!.parentId !== parentId);
+      if (!canHold(this.scene, parentId, cargoOf(this.scene, arriving)) && arriving.length > 0) return;
       const left = new Set<string>();
       for (const id of ids) {
         const node = this.node(id)!;
@@ -391,14 +428,18 @@ export class CommandBus {
     if (nodeIds.length === 0) return;
     this.run('delete', () => {
       const parents = new Set<string>();
-      for (const id of topmost(this.scene, nodeIds)) {
+      const ids = topmost(this.scene, nodeIds);
+      const own = ids.filter((id) => !isInsideInstance(id));
+      for (const id of own) {
         const parent = this.node(id)?.parentId;
         if (parent) parents.add(parent);
-        this.store.deleteNode(id);
       }
+      this.components.remove(own);
       this.removeEmptyGroups(parents);
+      // An instance has all the layers of its component, but it does not have to show them.
+      this.setVisible(ids.filter(isInsideInstance), false);
     });
-    this.setSelection({ nodeIds: [] });
+    this.setSelection({ nodeIds: nodeIds.filter(isInsideInstance) });
   }
 
   group(nodeIds = this.selectedIds()): string | undefined {
@@ -416,7 +457,7 @@ export class CommandBus {
     this.run('ungroup', () => {
       for (const id of topmost(this.scene, nodeIds)) {
         const node = this.node(id);
-        if (!node || node.children.length === 0) continue;
+        if (!node || node.children.length === 0 || isInsideInstance(id)) continue;
         if (node.type !== 'GROUP' && node.type !== 'FRAME' && node.type !== 'SECTION') continue;
         const children = [...node.children];
         const index = this.scene.childrenOf(node.parentId).indexOf(id);
@@ -435,7 +476,8 @@ export class CommandBus {
   reorder(nodeIds: readonly string[], order: ZOrder): void {
     this.run('reorder', () => {
       const byParent = new Map<string | null, string[]>();
-      for (const id of inPaintOrder(this.scene, nodeIds)) {
+      const own = nodeIds.filter((id) => !isInsideInstance(id));
+      for (const id of inPaintOrder(this.scene, own)) {
         const parent = this.node(id)?.parentId ?? null;
         byParent.set(parent, [...(byParent.get(parent) ?? []), id]);
       }
@@ -477,7 +519,7 @@ export class CommandBus {
       sourceIds: ids,
       nodes: ids.map((id) => {
         const { transform, bounds } = this.scene.getNode(id)!;
-        return { node: this.takeCopy(id), transform, bounds };
+        return { node: copyLayer(this.scene, id, { isPortable: true }), transform, bounds };
       }),
     });
   }
@@ -491,7 +533,11 @@ export class CommandBus {
     const content = this.clipboard.read();
     if (!content) return [];
     this.sync();
-    const parent = parentId !== undefined ? parentId : this.pasteParent(content);
+    const inserter = new CopyInserter(
+      this.store,
+      content.nodes.map(({ node }) => node),
+    );
+    const parent = this.pasteParent(content, inserter.cargo, parentId);
     const area = unionRects(content.nodes.map((item) => item.bounds))!;
     this.pasteCount += 1;
     const shift = PASTE_OFFSET * this.pasteCount;
@@ -510,9 +556,11 @@ export class CommandBus {
       for (const { node, transform } of content.nodes) {
         const world = multiplyMatrix(translateMatrix(offset.x, offset.y), transform);
         const local = multiplyMatrix(toParent, world);
-        ids.push(this.insertCopy(node, parent, placementFor(local, node.properties)));
+        ids.push(inserter.insert(node, parent, placementFor(local, node.properties)));
       }
+      inserter.connect();
     });
+    if (inserter.plainCount > 0) this.onPlainPaste?.(inserter.plainCount);
     this.pastedIds.push(...ids);
     this.setSelection({ nodeIds: ids, anchor: ids[0] });
     return ids;
@@ -522,12 +570,16 @@ export class CommandBus {
   duplicate(nodeIds = this.selectedIds(), offset: Point = { x: PASTE_OFFSET, y: PASTE_OFFSET }): string[] {
     const copies: string[] = [];
     this.run('duplicate', () => {
-      for (const id of inPaintOrder(this.scene, topmost(this.scene, nodeIds))) {
+      const own = nodeIds.filter((id) => !isInsideInstance(id));
+      for (const id of inPaintOrder(this.scene, topmost(this.scene, own))) {
         const node = this.node(id)!;
         const toParent = invertMatrix(parentTransform(this.scene, node.parentId));
         const world = multiplyMatrix(translateMatrix(offset.x, offset.y), node.transform);
         const placement = placementFor(multiplyMatrix(toParent, world), node.properties);
-        const copy = this.insertCopy(this.takeCopy(id), node.parentId, placement);
+        const source = copyLayer(this.scene, id, { isPortable: false });
+        const inserter = new CopyInserter(this.store, [source]);
+        const copy = inserter.insert(source, node.parentId, placement);
+        inserter.connect();
         const index = this.store.getChildren(node.parentId ?? undefined).indexOf(id) + 1;
         this.arrange([copy], node.parentId, index);
         copies.push(copy);
@@ -601,7 +653,7 @@ export class CommandBus {
   /** The last page cannot be deleted. */
   deletePage(pageId: string): boolean {
     if (this.pages().length < 2) return false;
-    this.run('delete-page', () => this.store.deleteNode(pageId));
+    this.run('delete-page', () => this.components.remove([pageId]));
     return true;
   }
 
@@ -652,6 +704,16 @@ export class CommandBus {
 
   private selectedIds(): string[] {
     return [...this.getSelection().nodeIds];
+  }
+
+  private asOneStep(work: () => void): void {
+    if (this.gesture) return work();
+    this.beginGesture();
+    try {
+      work();
+    } finally {
+      this.endGesture();
+    }
   }
 
   private sync(): void {
@@ -708,6 +770,7 @@ export class CommandBus {
   private write(id: string, patch: Patch): void {
     const node = this.scene.getNode(id);
     const current = node?.properties;
+    if (node && isPartOfInstance(node)) return writeToInstance(this.store, node, patch);
     if (node?.type === 'TEXT') this.unfitted.add(id);
     for (const [key, value] of Object.entries(patch) as [keyof NodeProperties, never][])
       if (!current || JSON.stringify(current[key]) !== JSON.stringify(value))
@@ -715,9 +778,10 @@ export class CommandBus {
   }
 
   /** Where something goes that is dropped at this point of the world. */
-  private landingAt(point: Point): { parentId: string | null; toParent: Matrix } {
-    const isOpen = ({ type }: SceneNode) => type === 'FRAME' || type === 'SECTION';
-    const parentId = this.scene.containerAt(point, isOpen) ?? this.scene.pageId;
+  private landingAt(point: Point, cargo?: Cargo): { parentId: string | null; toParent: Matrix } {
+    const accepts = (node: SceneNode) =>
+      isOpen(node) && (!cargo || canHold(this.scene, node.id, cargo));
+    const parentId = this.scene.containerAt(point, accepts) ?? this.scene.pageId;
     return { parentId, toParent: invertMatrix(parentTransform(this.scene, parentId)) };
   }
 
@@ -757,11 +821,19 @@ export class CommandBus {
     }
   }
 
-  private wrap(nodeIds: readonly string[], type: 'GROUP' | 'FRAME'): string | undefined {
+  private wrap(
+    nodeIds: readonly string[],
+    type: 'GROUP' | 'FRAME' | 'COMPONENT',
+    name = this.freeName(defaultName(type)),
+  ): string | undefined {
     this.sync();
+    if (nodeIds.some(isInsideInstance)) return undefined;
     const ids = inPaintOrder(this.scene, topmost(this.scene, nodeIds));
     const front = ids.at(-1) && this.scene.getNode(ids.at(-1)!);
     if (!front) return undefined;
+    // Layers from elsewhere come along, and not everything can be inside of a component.
+    const arriving = ids.filter((id) => this.scene.getNode(id)!.parentId !== front.parentId);
+    if (!canHold(this.scene, front.parentId, cargoOf(this.scene, arriving))) return undefined;
     let wrapper = '';
     this.run(type === 'GROUP' ? 'group' : 'frame-selection', () => {
       const parentId = front.parentId;
@@ -783,7 +855,7 @@ export class CommandBus {
         .slice(0, siblings.indexOf(front.id))
         .filter((id) => !moving.has(id)).length;
       wrapper = this.store.createNode(type, parentId ?? undefined, {
-        name: this.freeName(defaultName(type)),
+        name,
         bounds,
       });
       const inside = invertMatrix(multiplyMatrix(world, translateMatrix(bounds.x, bounds.y)));
@@ -824,32 +896,24 @@ export class CommandBus {
     return `${base} ${number}`;
   }
 
-  private takeCopy(id: string): CopiedNode {
-    const { type, properties, children } = this.scene.getNode(id)!;
-    return {
-      type,
-      properties: structuredClone(properties),
-      children: children.map((child) => this.takeCopy(child)),
-    };
-  }
-
-  private insertCopy(node: CopiedNode, parentId: string | null, change: Patch = {}): string {
-    const properties = { ...structuredClone(node.properties), ...change };
-    delete (properties as { type?: unknown }).type;
-    const id = this.store.createNode(node.type, parentId ?? undefined, properties);
-    for (const child of node.children) this.insertCopy(child, id);
-    return id;
-  }
-
-  private pasteParent(content: ClipboardContent): string | null {
+  /** Where pasted layers go: into the wanted place, or the closest one around it that takes them. */
+  private pasteParent(
+    content: ClipboardContent,
+    cargo: Cargo,
+    wanted?: string | null,
+  ): string | null {
     const selected = this.selectedIds();
-    const front = selected.at(-1);
+    // Next to an instance is as close as anything gets to the layers inside of it.
+    const front = selected.length > 0 ? splitId(selected.at(-1)!).instanceId : undefined;
     const node = front ? this.scene.getNode(front) : undefined;
-    if (!node) return this.scene.pageId;
     const own = new Set([...content.sourceIds, ...this.pastedIds]);
-    const opens = node.type === 'FRAME' || node.type === 'SECTION';
-    let parent = opens && selected.length === 1 ? node.id : node.parentId;
-    while (parent && this.scene.isWithin(parent, own))
+    let parent = wanted ?? null;
+    if (wanted === undefined && node) {
+      parent = isOpen(node) && selected.length === 1 ? node.id : node.parentId;
+      while (parent && this.scene.isWithin(parent, own))
+        parent = this.scene.getNode(parent)?.parentId ?? null;
+    }
+    while (parent && !canHold(this.scene, parent, cargo))
       parent = this.scene.getNode(parent)?.parentId ?? null;
     return parent ?? this.scene.pageId;
   }
@@ -889,4 +953,9 @@ function openFlatLine(
     x: flat.x !== undefined && index === all.length - 1 ? flat.x : point.x,
     y: flat.y !== undefined && index === all.length - 1 ? flat.y : point.y,
   }));
+}
+
+/** Takes a style away again, so that characters follow their layer. */
+function unset(style: TextRunStyle): Partial<Record<keyof TextRunStyle, undefined>> {
+  return Object.fromEntries(Object.keys(style).map((key) => [key, undefined]));
 }

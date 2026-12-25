@@ -4,7 +4,7 @@ import type { EditorController } from './controller.js';
 import { TOOL_REGISTRY } from './tools.js';
 import { hasPoints } from './vector-editing.js';
 
-export type ActionGroup = 'Tools' | 'View' | 'Zoom' | 'Selection' | 'Edit' | 'Text' | 'Vector' | 'Arrange' | 'File';
+export type ActionGroup = 'Tools' | 'View' | 'Zoom' | 'Selection' | 'Edit' | 'Text' | 'Vector' | 'Component' | 'Arrange' | 'File';
 /** Actions that belong to the window around the canvas. The app decides what they do. */
 export type AppActionId =
   | 'actions'
@@ -450,6 +450,54 @@ export const ACTIONS: EditorAction[] = [
     keys: [],
     run: (c) => c.toggleRatioLock(),
     isEnabled: hasSelection,
+  },
+  {
+    id: 'create-component',
+    label: 'Create component',
+    group: 'Component',
+    keys: ['⌥⌘K'],
+    run: (c) => void c.commands.components.create(selected(c)),
+    isEnabled: (c) => c.commands.components.canCreate(selected(c)),
+  },
+  {
+    id: 'create-components',
+    label: 'Create multiple components',
+    group: 'Component',
+    keys: [],
+    run: (c) => void c.commands.components.createEach(selected(c)),
+    isEnabled: (c) => selected(c).length > 1 && c.commands.components.canCreate(selected(c)),
+  },
+  {
+    id: 'detach-instance',
+    label: 'Detach instance',
+    group: 'Component',
+    keys: ['⌥⌘B'],
+    run: (c) => c.commands.components.detach(selected(c)),
+    isEnabled: (c) => c.commands.components.canDetach(selected(c)),
+  },
+  {
+    id: 'go-to-component',
+    label: 'Go to main component',
+    group: 'Component',
+    keys: [],
+    run: (c) => c.goToComponent(),
+    isEnabled: (c) => c.canGoToComponent(),
+  },
+  {
+    id: 'reset-instance',
+    label: 'Reset all changes',
+    group: 'Component',
+    keys: [],
+    run: (c) => c.commands.components.reset(selected(c)),
+    isEnabled: (c) => c.commands.components.hasChanges(selected(c)),
+  },
+  {
+    id: 'restore-component',
+    label: 'Restore main component',
+    group: 'Component',
+    keys: [],
+    run: (c) => c.restoreComponent(),
+    isEnabled: (c) => c.canRestoreComponent(),
   },
   textAlign('LEFT', 'text-left', 'Text align left', '⌥⌘L'),
   textAlign('CENTER', 'text-center', 'Text align center', '⌥⌘T'),
