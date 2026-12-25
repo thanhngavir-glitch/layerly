@@ -11,6 +11,7 @@
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "check:secrets": "node scripts/check-secrets.mjs",
     "bench:loro": "tsx packages/document/src/bench.ts",
+    "bench:components": "tsx packages/engine/scene/src/bench.ts",
     "bench:render": "playwright test --config playwright.bench.config.ts",
     "bench:layers": "node scripts/bench-layers.mjs",
     "build:wasm": "wasm-pack build crates/layout --target web --out-dir ../../packages/engine/layout-wasm",

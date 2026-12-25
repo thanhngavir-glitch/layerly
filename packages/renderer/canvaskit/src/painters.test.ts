@@ -286,3 +286,43 @@ describe('drawing layers for a file', () => {
     expect(() => drawImage(ck, { nodes, area: huge, scale: 4 })).toThrow(/too large/);
   });
 });
+
+describe('an instance', () => {
+  const inside: RenderScope = { kind: 'clip', path: outline(30, 30), transform: translateMatrix(0, 0) };
+  const parts = [
+    rect('', { x: 0, y: 0, width: 30, height: 30 }, RED),
+    rect('dot', { x: 20, y: 20, width: 40, height: 10 }, GREEN, { scopes: [inside] }),
+  ];
+  const instance = (id: string, x: number): RenderNode => ({
+    id,
+    transform: translateMatrix(x, 10),
+    bounds: { x, y: 10, width: 30, height: 30 },
+    paintBounds: { x, y: 10, width: 60, height: 30 },
+    scopes: [],
+    content: parts,
+  });
+
+  it('is painted as its layers, each time in its own place', () => {
+    const { at } = drawScene([instance('a', 0), instance('b', 50)]);
+    for (const x of [0, 50]) {
+      expect(at(x + 5, 15)).toEqual([255, 0, 0, 255]);
+      expect(at(x + 25, 35)).toEqual([0, 255, 0, 255]);
+      expect(at(x + 35, 35)).toEqual([0, 0, 0, 0]);
+    }
+  });
+
+  it('is painted again when a layer inside uses a picture or font that arrives', () => {
+    const picture = { ...parts[1]!, fills: [{ color: GREEN, image: { hash: 'h', mode: 'FILL', box: { width: 40, height: 10 } } as const }] };
+    const { painter } = drawScene([{ ...instance('a', 0), content: [parts[0]!, picture] }]);
+    expect([...painter.pictureHashes()]).toEqual(['h']);
+  });
+
+  it('counts as all of its layers when the page is cut into parts that are painted again', () => {
+    const many = Array.from({ length: 150 }, (_, index) => rect(`p${index}`, { x: 0, y: 0, width: 1, height: 1 }, BLUE));
+    const nodes = Array.from({ length: 8 }, (_, index) => ({ ...instance(`i${index}`, 0), content: many }));
+    const painter = new ScenePainter(ck);
+    painter.apply({ upsert: nodes, remove: [], order: nodes.map(({ id }) => id) });
+    expect((painter as unknown as { chunks: { ids: string[] }[] }).chunks.map(({ ids }) => ids.length)).toEqual([2, 2, 2, 2]);
+    painter.dispose();
+  });
+});

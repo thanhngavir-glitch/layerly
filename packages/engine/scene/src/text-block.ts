@@ -65,15 +65,24 @@ export function fitTo(
   properties: Placement & Pick<NodeProperties, 'textStyle'>,
   size: Size,
 ): NodeProperties['bounds'] {
-  const { bounds, textStyle } = properties;
+  return fitSize(
+    properties,
+    size,
+    { CENTER: 0.5, RIGHT: 1, LEFT: 0, JUSTIFIED: 0 }[properties.textStyle.textAlign],
+  );
+}
+
+/** Changes the size of a layer. One place on its top edge stays, from 0 on the left to 1. */
+export function fitSize(placement: Placement, size: Size, share = 0): NodeProperties['bounds'] {
+  const { bounds } = placement;
   if (size.width === bounds.width && size.height === bounds.height) return bounds;
-  const share = { CENTER: 0.5, RIGHT: 1, LEFT: 0, JUSTIFIED: 0 }[textStyle.textAlign];
-  const old = localTransform(properties);
+  const old = localTransform(placement);
   const fixed = applyMatrix(old, { x: bounds.width * share, y: 0 });
-  const resized = localTransform({ ...properties, bounds: { ...bounds, ...size } });
+  const resized = localTransform({ ...placement, bounds: { ...bounds, ...size } });
   const moved = applyMatrix(resized, { x: size.width * share, y: 0 });
   return {
-    ...size,
+    width: size.width,
+    height: size.height,
     x: tidy(bounds.x + fixed.x - moved.x),
     y: tidy(bounds.y + fixed.y - moved.y),
   };

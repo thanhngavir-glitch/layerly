@@ -1,12 +1,13 @@
-import type {
-  Paint,
-  RenderNode,
-  RenderScope,
-  RenderStroke,
-  Rgba,
-  SceneDiff,
-  TextBlock,
-  Viewport,
+import {
+  expandNode,
+  type Paint,
+  type RenderNode,
+  type RenderScope,
+  type RenderStroke,
+  type Rgba,
+  type SceneDiff,
+  type TextBlock,
+  type Viewport,
 } from '@design-studio/renderer-api';
 import {
   identityMatrix,
@@ -93,7 +94,8 @@ export class ScenePainter {
   pictureHashes(): Set<string> {
     const hashes = new Set<string>();
     for (const node of this.nodes.values())
-      for (const { image } of paintsOf(node)) if (image) hashes.add(image.hash);
+      for (const part of partsOf(node))
+        for (const { image } of paintsOf(part)) if (image) hashes.add(image.hash);
     return hashes;
   }
 
@@ -102,7 +104,11 @@ export class ScenePainter {
     for (const chunk of this.chunks)
       if (
         chunk.pictures.size > 0 &&
-        chunk.ids.some((id) => paintsOf(this.nodes.get(id)!).some(({ image }) => image?.hash === hash))
+        chunk.ids.some((id) =>
+          partsOf(this.nodes.get(id)!).some((part) =>
+            paintsOf(part).some(({ image }) => image?.hash === hash),
+          ),
+        )
       )
         this.invalidate(chunk);
   }
@@ -110,11 +116,14 @@ export class ScenePainter {
   /** Paints all texts again, because a font became available. */
   fontsChanged(): void {
     for (const chunk of this.chunks)
-      if (chunk.ids.some((id) => this.nodes.get(id)?.text)) this.invalidate(chunk);
+      if (chunk.ids.some((id) => partsOf(this.nodes.get(id)!).some(({ text }) => text)))
+        this.invalidate(chunk);
   }
 
   textBlocks(): TextBlock[] {
-    return [...this.nodes.values()].flatMap(({ text }) => (text ? [text] : []));
+    return [...this.nodes.values()].flatMap((node) =>
+      partsOf(node).flatMap(({ text }) => (text ? [text] : [])),
+    );
   }
 
   /** Returns how many nodes were inside the view. */
@@ -153,8 +162,13 @@ export class ScenePainter {
   private arrange(order: string[]): void {
     const previous = this.chunks;
     this.chunks = [];
-    for (let start = 0; start < order.length; start += CHUNK_SIZE) {
-      const ids = order.slice(start, start + CHUNK_SIZE);
+    for (let start = 0; start < order.length; ) {
+      const ids: string[] = [];
+      // An instance counts as all of the layers that it shows.
+      for (let size = 0; size < CHUNK_SIZE && start < order.length; start += 1) {
+        ids.push(order[start]!);
+        size += partsOf(this.nodes.get(order[start]!)!).length;
+      }
       const old = previous[this.chunks.length];
       const same = old?.ids.length === ids.length && old.ids.every((id, at) => id === ids[at]);
       const chunk = same ? old : { ids, pictures: new Map() };
@@ -181,10 +195,15 @@ export class ScenePainter {
     let open: readonly RenderScope[] = [];
     for (const id of chunk.ids) {
       const node = this.nodes.get(id)!;
-      open = this.switchScopes(canvas, open, node.scopes);
-      if (Math.max(node.bounds.width, node.bounds.height) < smallest)
-        this.drawSpeck(canvas, node);
-      else this.drawNode(canvas, node);
+      const isSpeck = Math.max(node.bounds.width, node.bounds.height) < smallest;
+      for (const part of isSpeck ? [node] : expandNode(node)) {
+        open = this.switchScopes(canvas, open, part.scopes);
+        if (isSpeck || Math.max(part.bounds.width, part.bounds.height) < smallest)
+          this.drawSpeck(canvas, part);
+        else this.drawNode(canvas, part);
+        // Only the paths of the layers on the page itself are known by when they change.
+        if (node.content) this.forgetPath(part.id);
+      }
     }
     this.switchScopes(canvas, open, []);
     const picture = recorder.finishRecordingAsPicture();
@@ -217,10 +236,13 @@ export class ScenePainter {
   }
 
   private drawSpeck(canvas: any, node: RenderNode): void {
-    // Letters cover less than half of their box.
-    const paint: Paint | undefined = node.text
-      ? { color: node.text.runs[0]!.look.color, opacity: 0.4 }
-      : (node.fills?.[0] ?? node.stroke?.paints[0]);
+    const [paint] = partsOf(node).flatMap(({ text, fills, stroke }) => {
+      // Letters cover less than half of their box.
+      const main = text
+        ? { color: text.runs[0]!.look.color, opacity: 0.4 }
+        : (fills?.[0] ?? stroke?.paints[0]);
+      return main ? [main] : [];
+    });
     if (!paint) return;
     const { x, y, width, height } = node.bounds;
     this.fill.setColor(this.color(paint.color, paint.opacity));
@@ -363,6 +385,9 @@ export class ScenePainter {
     }
   }
 }
+
+/** What a node consists of, without putting it in its place. */
+const partsOf = (node: RenderNode): readonly RenderNode[] => node.content ?? [node];
 
 function paintsOf(node: RenderNode): Paint[] {
   return node.stroke ? [...(node.fills ?? []), ...node.stroke.paints] : (node.fills ?? []);

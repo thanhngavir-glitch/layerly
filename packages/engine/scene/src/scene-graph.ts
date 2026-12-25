@@ -1,14 +1,21 @@
 import RBush from 'rbush';
-import type { DocumentStore, NodeProperties, NodeType } from '@design-studio/document';
+import {
+  isInsideInstance,
+  joinId,
+  parseOverrideKey,
+  splitId,
+  type DocumentStore,
+  type NodeProperties,
+  type NodeType,
+  type OverrideTarget,
+} from '@design-studio/document';
 import {
   applyMatrix,
   convexIntersectsRect,
   distanceToPolylines,
   flattenPath,
-  identityMatrix,
   invertMatrix,
   multiplyMatrix,
-  outsetRect,
   pathBounds,
   pointInPolylines,
   rectCorners,
@@ -17,21 +24,37 @@ import {
   unionRects,
   type Matrix,
   type Point,
-  type Polyline,
   type Rect,
 } from '@design-studio/geometry';
-import type { RenderNode, RenderScope, SceneDiff, TextShaper } from '@design-studio/renderer-api';
 import {
-  cornerRadii,
-  outlineForNode,
-  renderPaints,
-  renderStroke,
-  strokeReach,
-  type NodeOutline,
-} from './node-shape.js';
+  expandNode,
+  type RenderNode,
+  type RenderScope,
+  type SceneDiff,
+  type TextShaper,
+} from '@design-studio/renderer-api';
+import { ComponentLibrary, type ComponentInfo } from './component-library.js';
+import {
+  InstanceResolver,
+  isAny,
+  type InstanceContent,
+  type InstanceLayer,
+  type InstanceProblem,
+  type ShownInstance,
+  type StoredInstance,
+} from './instance-content.js';
+import { readOverrides } from './instance-overrides.js';
+import { outlineForNode } from './node-shape.js';
 import { localTransform } from './node-transform.js';
+import {
+  deriveNode,
+  fitted,
+  renderNodeOf,
+  ROOT,
+  type Derived,
+  type Outline,
+} from './render-node.js';
 import { strokeBounds } from './stroke-bounds.js';
-import { fitTo, textBlock } from './text-block.js';
 
 export type SceneNode = {
   id: string;
@@ -51,6 +74,17 @@ export type SceneNode = {
   visible: boolean;
   /** True when the node or one of its ancestors is locked. */
   locked: boolean;
+  /** For an instance: the component that it shows. */
+  component?: string;
+  /** Why it cannot show its component. */
+  problem?: InstanceProblem;
+  /** For a layer inside of an instance: the layer in the document that it is a picture of. */
+  master?: string;
+};
+export type InstanceChange = Omit<OverrideTarget, 'path'> & {
+  key: string;
+  value: unknown;
+  path: string | undefined;
 };
 export type CutOut = { nodes: RenderNode[]; area: Rect };
 export type HitOptions = {
@@ -63,27 +97,14 @@ export type HitOptions = {
 type Source = {
   type: NodeType;
   parentId: string | null;
-  children: string[];
+  children: readonly string[];
+  /** What the document says. For an instance, `shown` is how it looks. */
   properties: NodeProperties;
+  stored?: StoredInstance;
+  shown?: ShownInstance;
 };
-type Derived = {
-  transform: Matrix;
-  visible: boolean;
-  locked: boolean;
-  scopes: readonly RenderScope[];
-  childScopes: readonly RenderScope[];
-};
-/** The flattened lines are for picking and made when they are needed. */
-type Outline = NodeOutline & { lines?: Polyline[]; strokeLines?: Polyline[] };
 type Entry = { id: string; minX: number; minY: number; maxX: number; maxY: number };
 
-const ROOT: Derived = {
-  transform: identityMatrix(),
-  visible: true,
-  locked: false,
-  scopes: [],
-  childScopes: [],
-};
 /** Changing one of these also changes how the children are placed or painted. */
 const INHERITED = new Set([
   'bounds',
@@ -113,6 +134,10 @@ export class SceneGraph {
   private readonly dirty = new Set<string>();
   private readonly dirtyBranches = new Set<string>();
   private readonly dirtyParents = new Set<string | null>();
+  private readonly instances = new Set<string>();
+  private readonly resolver: InstanceResolver;
+  /** Every component of the document, whichever page is shown. */
+  readonly components: ComponentLibrary;
   private reset = true;
   private page: string | null = null;
   private revision = 0;
@@ -120,6 +145,8 @@ export class SceneGraph {
   private readonly unsubscribe: () => void;
 
   constructor(private readonly store: DocumentStore) {
+    this.components = new ComponentLibrary(store);
+    this.resolver = new InstanceResolver(this.components);
     this.unsubscribe = store.onChange((event) => {
       if (event.key === 'reset') this.reset = true;
       else if (event.key === '__tree') {
@@ -134,6 +161,7 @@ export class SceneGraph {
 
   dispose(): void {
     this.unsubscribe();
+    this.components.dispose();
   }
 
   /** Grows whenever `rebuild` finds a change, so views know when to read again. */
@@ -143,7 +171,11 @@ export class SceneGraph {
 
   /** Whether the document changed since the last `rebuild`. */
   get stale(): boolean {
-    return this.reset || this.dirty.size + this.dirtyBranches.size + this.dirtyParents.size > 0;
+    return (
+      this.reset ||
+      this.components.stale ||
+      this.dirty.size + this.dirtyBranches.size + this.dirtyParents.size > 0
+    );
   }
 
   get pageId(): string | null {
@@ -153,6 +185,8 @@ export class SceneGraph {
   /** From now on texts are as large as this shaper says. Call it again when fonts have arrived. */
   setTextShaper(shaper: TextShaper | undefined): void {
     this.shaper = shaper;
+    this.components.setTextShaper(shaper);
+    this.resolver.setTextShaper(shaper);
     for (const [id, { type }] of this.sources)
       if (type === 'TEXT') {
         this.dirty.add(id);
@@ -172,7 +206,9 @@ export class SceneGraph {
     this.revision += 1;
     this.groupBoxes.clear();
     const restructured = this.reset || this.dirtyParents.size > 0;
-    const branches = this.reset ? this.loadEverything() : this.loadChanges();
+    const changed = this.components.refresh();
+    this.resolver.forget(changed);
+    const branches = this.reset ? this.loadEverything() : this.loadChanges(changed);
     const touched = new Set<string>();
     for (const id of branches) this.derive(id, true, touched);
     for (const id of this.dirty) this.derive(id, false, touched);
@@ -184,24 +220,102 @@ export class SceneGraph {
   }
 
   getNode(id: string): SceneNode | undefined {
+    if (isInsideInstance(id)) return this.innerNode(id);
     const source = this.sources.get(id);
     const derived = this.derived.get(id);
     if (!source || !derived) return undefined;
     const box = this.boxOf(id);
+    const { properties } = source.shown ?? source;
     return {
       id,
       type: source.type,
-      name: source.properties.name,
+      name: properties.name,
       parentId: source.parentId,
-      children: source.children,
-      properties: source.properties,
+      children: this.childrenOf(id),
+      properties,
       transform: derived.transform,
       absoluteTransform: derived.transform,
       box,
       bounds: transformRect(derived.transform, box),
       visible: derived.visible,
       locked: derived.locked,
+      ...aboutInstance(source.shown?.content.root),
     };
+  }
+
+  private innerNode(id: string): SceneNode | undefined {
+    const layer = this.layerOf(id);
+    const { instanceId } = splitId(id);
+    const instance = this.derived.get(instanceId);
+    if (!layer || !instance) return undefined;
+    const { type, properties, derived, box, children, parentPath, master } = layer;
+    const transform = multiplyMatrix(instance.transform, derived.transform);
+    return {
+      id,
+      type,
+      name: properties.name,
+      parentId: joinId(instanceId, parentPath ?? ''),
+      children: children.map(({ path }) => joinId(instanceId, path)),
+      properties,
+      transform,
+      absoluteTransform: transform,
+      box,
+      bounds: transformRect(transform, box),
+      visible: instance.visible && derived.visible,
+      locked: instance.locked || derived.locked,
+      ...aboutInstance(layer),
+      master,
+    };
+  }
+
+  /** A layer inside of an instance, or the instance itself, as it was worked out. */
+  layerOf(id: string): InstanceLayer | undefined {
+    const { instanceId, path } = splitId(id);
+    return this.sources.get(instanceId)?.shown?.content.layer(path);
+  }
+
+  /** Every component that an instance on this page has something of. */
+  componentsIn(id: string): ReadonlySet<string> {
+    return this.sources.get(id)?.shown?.content.uses ?? new Set();
+  }
+
+  /**
+   * What an instance on this page changes. `path` leads to the layer that it is about now, which
+   * is another one than in the key after the instance was given another component. It is missing
+   * while there is no such layer.
+   */
+  changesOf(instanceId: string): InstanceChange[] {
+    const { stored, shown } = this.sources.get(instanceId) ?? {};
+    if (!stored || !shown) return [];
+    return Object.entries(stored.properties.overrides).flatMap(([key, value]): InstanceChange[] => {
+      const target = parseOverrideKey(key);
+      if (!target) return [];
+      let path: string | undefined = '';
+      for (const id of target.path ? target.path.split('/') : []) {
+        const component: string | undefined = shown.content.layer(path)?.component;
+        const info: ComponentInfo | undefined =
+          component === undefined ? undefined : this.components.info(component);
+        const match: string | undefined = !info || info.layers.has(id)
+          ? id
+          : this.components.counterpart(id, info).id;
+        path = match && (path ? `${path}/${match}` : match);
+        if (path === undefined || !shown.content.layer(path)) return [{ ...target, key, value, path: undefined }];
+      }
+      return [{ ...target, key, value, path }];
+    });
+  }
+
+  /** What an instance on this page is stored as, before it takes over the look of its component. */
+  storedInstance(id: string): StoredInstance | undefined {
+    return this.sources.get(id)?.stored;
+  }
+
+  /** A component on its own, for a picture of it. It can be on any page. */
+  componentCutOut(id: string): CutOut | undefined {
+    const content = this.resolver.contentOf(id);
+    if (!content?.root.reach) return undefined;
+    const { x, y, width, height } = content.root.reach;
+    return { nodes: content.nodes, area: { x, y, width, height } };
   }
 
   /** The nodes directly on the page, back to front. */
@@ -210,7 +324,11 @@ export class SceneGraph {
   }
 
   childrenOf(id: string | null): readonly string[] {
-    return id === null ? this.rootIds : (this.sources.get(id)?.children ?? []);
+    if (id === null) return this.rootIds;
+    const layer = this.layerOf(id);
+    if (!layer) return this.sources.get(id)?.children ?? [];
+    const { instanceId } = splitId(id);
+    return layer.children.map(({ path }) => joinId(instanceId, path));
   }
 
   /** Painted nodes, back to front. */
@@ -225,32 +343,22 @@ export class SceneGraph {
   cutOut(ids: readonly string[]): CutOut | undefined {
     const wanted = new Set(ids);
     const roots = ids.filter((id) => {
-      const parent = this.sources.get(id)?.parentId ?? null;
-      return this.derived.get(id)?.visible && !(parent && this.isWithin(parent, wanted));
+      const parent = this.parentOf(id);
+      return this.isVisible(id) && !(parent && this.isWithin(parent, wanted));
     });
     const nodes: RenderNode[] = [];
     const areas: Rect[] = [];
     roots.sort((a, b) => (this.position(a) ?? 0) - (this.position(b) ?? 0));
     for (const root of roots) {
-      const { scopes: own, childScopes } = this.derived.get(root)!;
-      const { parentId, type } = this.sources.get(root)!;
-      const inherited = parentId === null ? 0 : this.derived.get(parentId)!.childScopes.length;
-      const clipsChildren = childScopes.length > own.length;
-      const visit = (id: string) => {
-        const node = this.renderNodes.get(id);
-        if (node && this.derived.get(id)!.visible) {
-          const scopes = node.scopes.slice(inherited);
-          nodes.push({ ...node, scopes });
-          if (id === root || !clipsChildren) {
-            const area = clippedTo(scopes, this.painted(node));
-            if (area) areas.push(area);
-          }
-        }
-        for (const child of this.childrenOf(id)) visit(child);
-      };
-      visit(root);
-      if (type === 'PAGE') continue;
-      areas.push(this.getNode(root)!.bounds);
+      const inherited = this.inheritedScopes(root);
+      for (const node of this.worldNodes(root)) {
+        const scopes = node.scopes.slice(inherited);
+        nodes.push({ ...node, scopes });
+        const area = clippedTo(scopes, this.painted(node));
+        if (area) areas.push(area);
+      }
+      const { type, bounds } = this.getNode(root)!;
+      if (type !== 'PAGE') areas.push(bounds);
     }
     const area = unionRects(areas);
     return area && { nodes, area };
@@ -261,7 +369,7 @@ export class SceneGraph {
     const path: string[] = [];
     for (let current: string | null = id; current && current !== this.page; ) {
       path.unshift(current);
-      current = this.sources.get(current)?.parentId ?? null;
+      current = this.parentOf(current);
     }
     return path;
   }
@@ -269,7 +377,7 @@ export class SceneGraph {
   isWithin(id: string, ancestors: ReadonlySet<string>): boolean {
     for (let current: string | null = id; current; ) {
       if (ancestors.has(current)) return true;
-      current = this.sources.get(current)?.parentId ?? null;
+      current = this.parentOf(current);
     }
     return false;
   }
@@ -284,12 +392,33 @@ export class SceneGraph {
         maxY: point.y + tolerance,
       })
       .sort((a, b) => this.rank.get(b.id)! - this.rank.get(a.id)!);
-    return candidates.find(
-      ({ id }) =>
-        !this.derived.get(id)!.locked &&
-        !(ignore && this.isWithin(id, ignore)) &&
-        this.touches(id, point, tolerance),
-    )?.id;
+    for (const { id } of candidates) {
+      if (this.derived.get(id)!.locked || (ignore && this.isWithin(id, ignore))) continue;
+      const content = this.sources.get(id)!.shown?.content;
+      if (content) {
+        const path = this.hitInside(id, content, point, tolerance);
+        if (path !== undefined) return joinId(id, path);
+      } else if (
+        touches(this.renderNodes.get(id)!, this.outlineOf(id), point, tolerance)
+      )
+        return id;
+    }
+    return undefined;
+  }
+
+  /** The frontmost layer of an instance under the point, as the way to it. */
+  private hitInside(
+    id: string,
+    { nodes, layer }: InstanceContent,
+    point: Point,
+    tolerance: number,
+  ): string | undefined {
+    if (!insideClips(this.derived.get(id)!.scopes, point)) return undefined;
+    const local = applyMatrix(invertMatrix(this.derived.get(id)!.transform), point);
+    return [...nodes].reverse().find((node) => {
+      const { derived, outline } = layer(node.id)!;
+      return !derived.locked && touches(node, outline, local, tolerance);
+    })?.id;
   }
 
   /** The deepest unlocked container of one of the given types whose box covers the point. */
@@ -310,7 +439,7 @@ export class SceneGraph {
         local.y >= 0 &&
         local.x <= node.box.width &&
         local.y <= node.box.height &&
-        this.insideClips(id, point);
+        insideClips(this.derived.get(id)!.scopes, point);
       if (inside) return id;
     }
     return undefined;
@@ -326,8 +455,58 @@ export class SceneGraph {
 
   private rootIds: string[] = [];
 
+  private parentOf(id: string): string | null {
+    const { instanceId, path } = splitId(id);
+    if (!path) return this.sources.get(id)?.parentId ?? null;
+    return joinId(instanceId, this.layerOf(id)?.parentPath ?? '');
+  }
+
+  private isVisible(id: string): boolean {
+    const { instanceId, path } = splitId(id);
+    const isShown = this.derived.get(instanceId)?.visible ?? false;
+    return path ? isShown && (this.layerOf(id)?.derived.visible ?? false) : isShown;
+  }
+
+  /** How many of the scopes of a layer come from what is around it. */
+  private inheritedScopes(id: string): number {
+    const { instanceId, path } = splitId(id);
+    if (path) {
+      const { parentPath } = this.layerOf(id)!;
+      const around = this.layerOf(joinId(instanceId, parentPath ?? ''))!;
+      return this.derived.get(instanceId)!.scopes.length + around.derived.childScopes.length;
+    }
+    const parent = this.sources.get(id)!.parentId;
+    return parent === null ? 0 : this.derived.get(parent)!.childScopes.length;
+  }
+
+  /** Everything that is painted for a layer and what is inside it, back to front. */
+  private worldNodes(id: string): RenderNode[] {
+    const { instanceId, path } = splitId(id);
+    const result: RenderNode[] = [];
+    if (path) {
+      const inside = pathsWithin(this.layerOf(id)!);
+      const node = this.renderNodes.get(instanceId)!;
+      const content = node.content!.filter((part) => inside.has(part.id));
+      return [...expandNode({ ...node, content })];
+    }
+    const visit = (current: string) => {
+      const node = this.renderNodes.get(current);
+      if (node && this.derived.get(current)!.visible) result.push(...expandNode(node));
+      for (const child of this.sources.get(current)?.children ?? []) visit(child);
+    };
+    visit(id);
+    return result;
+  }
+
   /** Where a layer, or else the first thing inside it, comes in the paint order. */
   private position(id: string): number | undefined {
+    const { instanceId, path } = splitId(id);
+    if (path) {
+      const { content } = this.sources.get(instanceId)!.shown!;
+      const inside = pathsWithin(this.layerOf(id)!);
+      const at = content.nodes.findIndex((node) => inside.has(node.id));
+      return (this.rank.get(instanceId) ?? 0) + (at + 1) / (content.nodes.length + 1);
+    }
     const own = this.rank.get(id);
     if (own !== undefined) return own;
     for (const child of this.childrenOf(id)) {
@@ -346,16 +525,17 @@ export class SceneGraph {
 
   private boxOf(id: string): Rect {
     const source = this.sources.get(id)!;
-    const { width, height } = source.properties.bounds;
+    const { width, height } = (source.shown?.placed ?? source.properties).bounds;
     if (source.type !== 'GROUP') return { x: 0, y: 0, width, height };
     const known = this.groupBoxes.get(id);
     if (known) return known;
     const box = unionRects(
       source.children
         .filter((child) => this.sources.has(child))
-        .map((child) =>
-          transformRect(localTransform(this.sources.get(child)!.properties), this.boxOf(child)),
-        ),
+        .map((child) => {
+          const { shown, properties } = this.sources.get(child)!;
+          return transformRect(localTransform(shown?.placed ?? properties), this.boxOf(child));
+        }),
     ) ?? { x: 0, y: 0, width, height };
     this.groupBoxes.set(id, box);
     return box;
@@ -365,13 +545,14 @@ export class SceneGraph {
     this.sources.clear();
     this.derived.clear();
     this.outlines.clear();
+    this.instances.clear();
     this.rootIds = this.store.getChildren();
     const top = this.page === null ? this.rootIds : [this.page];
     for (const id of top) this.load(id, null);
     return top;
   }
 
-  private loadChanges(): Iterable<string> {
+  private loadChanges(changed: ReadonlySet<string> | 'all'): Iterable<string> {
     for (const parent of this.dirtyParents) {
       const source = parent === null ? undefined : this.sources.get(parent);
       if (parent !== null && !source) continue;
@@ -392,9 +573,16 @@ export class SceneGraph {
       const source = this.sources.get(id);
       const node = source && this.store.getNode(id, false);
       if (!node) continue;
+      // Instances may find themselves inside of a component now, or no longer.
+      if (source.type !== node.type) this.instancesWithin(id).forEach((inside) => this.resolve(inside));
       source.type = node.type;
-      source.properties = this.fitted(node.type, node.properties);
+      source.properties = node.properties;
+      this.look(id, source);
       this.outlines.delete(id);
+    }
+    for (const id of this.instances) {
+      const uses = this.sources.get(id)?.shown?.content.uses;
+      if (uses && !this.dirty.has(id) && (changed === 'all' || isAny(uses, changed))) this.resolve(id);
     }
     return this.dirtyBranches;
   }
@@ -403,20 +591,48 @@ export class SceneGraph {
     const node = this.store.getNode(id, false);
     if (!node) return;
     const children = this.store.getChildren(id);
-    const properties = this.fitted(node.type, node.properties);
-    this.sources.set(id, { type: node.type, parentId, children, properties });
+    const source: Source = { type: node.type, parentId, children, properties: node.properties };
+    this.sources.set(id, source);
+    this.look(id, source);
     this.outlines.delete(id);
     for (const child of children) this.load(child, id);
   }
 
-  /**
-   * The size of a growing text follows from what it says, so everyone sees the same size even when
-   * two people type at once and each stored the size that they saw.
-   */
-  private fitted(type: NodeType, properties: NodeProperties): NodeProperties {
-    if (type !== 'TEXT' || !this.shaper || properties.textAutoResize === 'NONE') return properties;
-    const size = this.shaper.measure(textBlock(properties));
-    return { ...properties, bounds: fitTo(properties, size) };
+  /** Completes what the document says about a layer with what follows from it. */
+  private look(id: string, source: Source): void {
+    const { type, properties } = source;
+    delete source.stored;
+    delete source.shown;
+    this.instances.delete(id);
+    if (type !== 'INSTANCE' || !properties.componentRef) {
+      source.properties = fitted(type, properties, this.shaper);
+      return;
+    }
+    this.instances.add(id);
+    const within = this.components.componentOf(id);
+    source.stored = {
+      properties,
+      overrides: readOverrides(properties.overrides),
+      ...(within ? { within } : {}),
+    };
+    source.shown = this.resolver.resolve(source.stored);
+  }
+
+  /** Works out an instance again, because something else changed than the instance. */
+  private resolve(id: string): void {
+    const source = this.sources.get(id);
+    if (!source?.stored) return;
+    const within = this.components.componentOf(id);
+    const { properties, overrides } = source.stored;
+    source.stored = { properties, overrides, ...(within ? { within } : {}) };
+    source.shown = this.resolver.resolve(source.stored);
+    this.outlines.delete(id);
+    this.dirty.add(id);
+  }
+
+  private instancesWithin(id: string): string[] {
+    const around = new Set([id]);
+    return [...this.instances].filter((instance) => this.isWithin(instance, around));
   }
 
   private derive(id: string, withChildren: boolean, touched: Set<string>): void {
@@ -424,26 +640,11 @@ export class SceneGraph {
     if (!source || (touched.has(id) && !withChildren)) return;
     const parent = source.parentId === null ? ROOT : this.derived.get(source.parentId);
     if (!parent) return;
-    const { properties, type } = source;
-    const isPage = type === 'PAGE';
-    const transform = isPage
-      ? parent.transform
-      : multiplyMatrix(parent.transform, localTransform(properties));
-    let scopes = parent.childScopes;
-    if (properties.opacity < 1 && !isPage)
-      scopes = [...scopes, { kind: 'opacity', opacity: properties.opacity }];
-    let childScopes = scopes;
-    if (properties.clipContent && type !== 'GROUP' && !isPage) {
-      const path = this.outlineOf(id)?.path;
-      if (path) childScopes = [...scopes, { kind: 'clip', path, transform }];
-    }
-    this.derived.set(id, {
-      transform,
-      visible: parent.visible && properties.visible,
-      locked: parent.locked || properties.locked,
-      scopes,
-      childScopes,
-    });
+    const { properties, type, shown } = source;
+    this.derived.set(
+      id,
+      deriveNode(parent, type, shown?.placed ?? properties, () => this.outlineOf(id)?.path),
+    );
     touched.add(id);
     if (withChildren) for (const child of source.children) this.derive(child, true, touched);
   }
@@ -490,7 +691,8 @@ export class SceneGraph {
     return { upsert, remove, ...(order ? { order } : {}) };
   }
 
-  private updateIndex(changed: Entry[]): void {
+  private updateIndex(entries: Entry[]): void {
+    const changed = entries.filter((entry) => !isSameEntry(this.entries.get(entry.id), entry));
     const rebuildAll = changed.length > 500 && changed.length > this.entries.size / 2;
     if (rebuildAll) {
       for (const entry of changed) this.entries.set(entry.id, entry);
@@ -531,6 +733,7 @@ export class SceneGraph {
         this.sources.delete(id);
         this.derived.delete(id);
         this.outlines.delete(id);
+        this.instances.delete(id);
       }
     return order;
   }
@@ -539,6 +742,7 @@ export class SceneGraph {
     const known = this.outlines.get(id);
     if (known) return known;
     const source = this.sources.get(id)!;
+    if (source.shown) return source.shown.content.root.outline;
     const outline: Outline | undefined = outlineForNode(source.type, source.properties);
     if (!outline) return undefined;
     this.outlines.set(id, outline);
@@ -546,81 +750,70 @@ export class SceneGraph {
   }
 
   private renderNodeFor(id: string): RenderNode | undefined {
-    const { type, properties } = this.sources.get(id)!;
-    const { visible, transform, scopes } = this.derived.get(id)!;
-    if (!visible || type === 'PAGE' || type === 'GROUP') return undefined;
-    const { width, height } = properties.bounds;
-    const box = { x: 0, y: 0, width, height };
-    const rectangular = type !== 'ELLIPSE' && this.isPlainRectangle(type, properties);
-    const outline = this.outlineOf(id);
+    const { type, properties, shown } = this.sources.get(id)!;
+    const derived = this.derived.get(id)!;
+    if (!shown) return renderNodeOf(id, type, properties, derived, this.outlineOf(id), this.shaper);
+    if (!derived.visible) return undefined;
+    const { transform, scopes } = derived;
+    const { content } = shown;
+    const { box, reach = box } = content.root;
     return {
       id,
-      ...(rectangular
-        ? { shape: { kind: 'RECT', width, height } as const }
-        : type === 'ELLIPSE'
-          ? { shape: { kind: 'OVAL', width, height } as const }
-          : {}),
-      path: outline?.path,
-      ...(outline?.strokePath ? { strokePath: outline.strokePath } : {}),
-      fills: outline?.hasArea ? renderPaints(properties.fills, box) : [],
-      stroke: renderStroke(type, properties, outline?.hasSides),
+      path: content.root.outline?.path,
       transform,
       bounds: transformRect(transform, box),
-      paintBounds: transformRect(
-        transform,
-        type === 'TEXT' ? this.textReach(properties) : outsetRect(box, strokeReach(type, properties)),
-      ),
+      paintBounds: transformRect(transform, reach),
       scopes,
-      ...(type === 'TEXT' ? { text: textBlock(properties) } : {}),
+      content: content.nodes,
     };
   }
+}
 
-  /** Text can be longer than its box, and accents and slanted letters stick out a little. */
-  private textReach(properties: NodeProperties): Rect {
-    const block = textBlock(properties);
-    const { width, height } = block.box;
-    const size = this.shaper?.measure(block) ?? block.box;
-    const largest = Math.max(...block.runs.map(({ look }) => look.fontSize));
-    const spare = Math.max(0, size.height - height);
-    return outsetRect(
-      { x: 0, y: -spare, width: Math.max(width, size.width), height: height + spare * 2 },
-      largest / 2,
-    );
-  }
+function touches(
+  node: RenderNode,
+  outline: Outline | undefined,
+  point: Point,
+  tolerance: number,
+): boolean {
+  if (!outline || !insideClips(node.scopes, point)) return false;
+  outline.lines ??= flattenPath(outline.path);
+  // Mirroring and rotation keep lengths, so distances measured here are world distances.
+  const local = applyMatrix(invertMatrix(node.transform), point);
+  const filled = node.fills!.length > 0 || node.text !== undefined;
+  if (filled && pointInPolylines(outline.lines, local, outline.path.windingRule)) return true;
+  if (!node.stroke) return false;
+  const reach = node.stroke.align === 'CENTER' ? node.stroke.width / 2 : node.stroke.width;
+  // A filled shape is easy to hit already; the extra tolerance is only for bare outlines.
+  const allowed = filled ? reach : Math.max(reach, tolerance);
+  outline.strokeLines ??= outline.strokePath ? flattenPath(outline.strokePath) : outline.lines;
+  return distanceToPolylines(outline.strokeLines, local) <= allowed;
+}
 
-  private isPlainRectangle(type: NodeType, properties: NodeProperties): boolean {
-    if (type !== 'RECTANGLE' && type !== 'FRAME' && type !== 'SECTION') return false;
-    return cornerRadii(properties).every((radius) => radius === 0);
-  }
+function insideClips(scopes: readonly RenderScope[], point: Point): boolean {
+  return scopes.every(
+    (scope) =>
+      scope.kind !== 'clip' ||
+      pointInPolylines(
+        flattenPath(scope.path),
+        applyMatrix(invertMatrix(scope.transform), point),
+      ),
+  );
+}
 
-  private touches(id: string, point: Point, tolerance: number): boolean {
-    if (!this.insideClips(id, point)) return false;
-    const node = this.renderNodes.get(id)!;
-    const outline = this.outlineOf(id);
-    if (!outline) return false;
-    outline.lines ??= flattenPath(outline.path);
-    // Mirroring and rotation keep lengths, so distances measured here are world distances.
-    const local = applyMatrix(invertMatrix(node.transform), point);
-    const filled = node.fills!.length > 0 || node.text !== undefined;
-    if (filled && pointInPolylines(outline.lines, local, outline.path.windingRule)) return true;
-    if (!node.stroke) return false;
-    const reach = node.stroke.align === 'CENTER' ? node.stroke.width / 2 : node.stroke.width;
-    // A filled shape is easy to hit already; the extra tolerance is only for bare outlines.
-    const allowed = filled ? reach : Math.max(reach, tolerance);
-    outline.strokeLines ??= outline.strokePath ? flattenPath(outline.strokePath) : outline.lines;
-    return distanceToPolylines(outline.strokeLines, local) <= allowed;
-  }
+/** The paths of a layer in an instance and of everything inside it. */
+function pathsWithin(layer: InstanceLayer): Set<string> {
+  const paths = new Set<string>();
+  const visit = ({ path, children }: InstanceLayer) => {
+    paths.add(path);
+    children.forEach(visit);
+  };
+  visit(layer);
+  return paths;
+}
 
-  private insideClips(id: string, point: Point): boolean {
-    return this.derived.get(id)!.scopes.every(
-      (scope) =>
-        scope.kind !== 'clip' ||
-        pointInPolylines(
-          flattenPath(scope.path),
-          applyMatrix(invertMatrix(scope.transform), point),
-        ),
-    );
-  }
+function aboutInstance(layer: InstanceLayer | undefined): Pick<SceneNode, 'component' | 'problem'> {
+  if (!layer?.component) return {};
+  return { component: layer.component, ...(layer.problem ? { problem: layer.problem } : {}) };
 }
 
 /** The part of a box that is left after clipping, or nothing. */
@@ -636,4 +829,14 @@ function clippedTo(scopes: readonly RenderScope[], box: Rect): Rect | undefined 
     bottom = Math.min(bottom, clip.y + clip.height);
   }
   return right < x || bottom < y ? undefined : { x, y, width: right - x, height: bottom - y };
+}
+
+function isSameEntry(a: Entry | undefined, b: Entry): boolean {
+  return (
+    a !== undefined &&
+    a.minX === b.minX &&
+    a.minY === b.minY &&
+    a.maxX === b.maxX &&
+    a.maxY === b.maxY
+  );
 }

@@ -1,4 +1,13 @@
-import type { ImageFit, Matrix, PathData, Point, Rect, Size } from '@design-studio/geometry';
+import {
+  multiplyMatrix,
+  transformRect,
+  type ImageFit,
+  type Matrix,
+  type PathData,
+  type Point,
+  type Rect,
+  type Size,
+} from '@design-studio/geometry';
 
 export type ColorSpace = 'srgb' | 'display-p3';
 /** Red, green, blue and alpha, each from 0 to 1. */
@@ -49,7 +58,45 @@ export type RenderNode = {
   scopes: readonly RenderScope[];
   /** Drawn instead of `fills`, which only tell whether the layer has any. */
   text?: TextBlock;
+  /**
+   * An instance is painted as these, back to front and nothing else. They are in the coordinates
+   * of the node, and instances that look the same share them.
+   */
+  content?: readonly RenderNode[];
 };
+
+/** Puts what an instance is painted as in its place in the world. Other nodes stay as they are. */
+export function expandNode(node: RenderNode): readonly RenderNode[] {
+  const { id, transform, scopes, content } = node;
+  if (!content) return [node];
+  const placedScopes = new Map<RenderScope, RenderScope>();
+  const placedLists = new Map<readonly RenderScope[], readonly RenderScope[]>();
+  // Nodes that share their scopes go on sharing them, so they can still be told apart.
+  const place = (scope: RenderScope): RenderScope => {
+    if (scope.kind === 'opacity') return scope;
+    let placed = placedScopes.get(scope);
+    if (!placed) {
+      placed = { ...scope, transform: multiplyMatrix(transform, scope.transform) };
+      placedScopes.set(scope, placed);
+    }
+    return placed;
+  };
+  return content.map((inside) => {
+    let list = placedLists.get(inside.scopes);
+    if (!list) {
+      list = inside.scopes.length > 0 ? [...scopes, ...inside.scopes.map(place)] : scopes;
+      placedLists.set(inside.scopes, list);
+    }
+    return {
+      ...inside,
+      id: inside.id ? `${id}/${inside.id}` : id,
+      transform: multiplyMatrix(transform, inside.transform),
+      bounds: transformRect(transform, inside.bounds),
+      paintBounds: transformRect(transform, inside.paintBounds),
+      scopes: list,
+    };
+  });
+}
 export type SceneDiff = {
   upsert: RenderNode[];
   remove: string[];
