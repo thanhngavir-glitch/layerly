@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { connect } from 'node:net';
 import { homedir, hostname, networkInterfaces } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { loadEnv } from '../apps/server/env.mjs';
 
 export const root = resolve(import.meta.dirname, '..');
 
@@ -12,6 +13,7 @@ export function sharePaths(env = process.env) {
   const home = resolve(env.SHARE_DIR ?? join(homedir(), '.design-studio/share'));
   return {
     home,
+    settings: join(home, '.env'),
     postgres: join(home, 'postgres'),
     postgresPassword: join(home, 'postgres-password'),
     data: join(home, 'data'),
@@ -30,6 +32,38 @@ export const sharePorts = (env = process.env) => ({
   app: Number(env.SHARE_PORT ?? 4422),
   postgres: Number(env.SHARE_POSTGRES_PORT ?? 5533),
 });
+
+const SETTINGS = `# Cấu hình của bản chia sẻ trên máy này. File này chứa khóa, đừng gửi cho ai.
+# Sửa xong thì chạy lại pnpm share. Mọi biến có trong .env.example ở gốc repository.
+
+# Địa chỉ công khai khi có proxy hoặc tunnel, ví dụ https://design.example.com
+PUBLIC_ORIGIN=
+TRUST_PROXY=
+
+# Đổi thành s3 sau khi đã chép dữ liệu bằng: pnpm storage:migrate --to s3 --share
+STORAGE_DRIVER=local
+S3_ENDPOINT=
+S3_REGION=
+S3_BUCKET=
+S3_PREFIX=
+S3_ACCESS_KEY_ID=
+S3_SECRET_ACCESS_KEY=
+S3_FORCE_PATH_STYLE=
+`;
+
+/**
+ * The shared app has settings of its own. The ones in the folder of the code belong to the demo,
+ * and must never decide where a team keeps its files.
+ */
+export function loadShareSettings({ home, settings }, env = process.env) {
+  if (!existsSync(settings)) {
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    writeFileSync(settings, SETTINGS, { mode: 0o600 });
+  }
+  chmodSync(settings, 0o600);
+  env.ENV_FILE = settings;
+  loadEnv(settings, env);
+}
 
 /** Sample people and signing in without a password must never be reachable from the network. */
 export function refuseDemo(env = process.env) {
@@ -161,12 +195,23 @@ export function runningScript(file, script) {
   return stdout.includes(script) ? id : undefined;
 }
 
+/** Where PostgreSQL 17 usually is: from Homebrew on a Mac or Linux, and from packages on Linux. */
+const POSTGRES_PLACES = [
+  '/opt/homebrew/opt/postgresql@17/bin',
+  '/usr/local/opt/postgresql@17/bin',
+  '/usr/lib/postgresql/17/bin',
+  '/home/linuxbrew/.linuxbrew/opt/postgresql@17/bin',
+];
+
 export function postgresTools(env = process.env) {
   if (env.PG_BIN) return env.PG_BIN;
   const { stdout } = spawnSync('brew', ['--prefix', 'postgresql@17'], { encoding: 'utf8' });
-  if (!stdout?.trim())
-    throw new Error('PostgreSQL 17 is missing. Install it with: brew install postgresql@17');
-  return `${stdout.trim()}/bin`;
+  const places = [...(stdout?.trim() ? [`${stdout.trim()}/bin`] : []), ...POSTGRES_PLACES];
+  const found = places.find((place) => existsSync(join(place, 'initdb')));
+  if (found) return found;
+  throw new Error(
+    'PostgreSQL 17 is missing. Install it with: brew install postgresql@17. If it is somewhere else, set PG_BIN.',
+  );
 }
 
 export function databaseUrl(paths, ports) {
@@ -180,7 +225,7 @@ export function stopPostgres(paths, tools) {
     spawnSync(join(tools, 'pg_ctl'), ['-D', paths.postgres, '-m', 'fast', '-w', 'stop']);
 }
 
-/** Saves the database and the stored files. Returns the folder. */
+/** Saves the database and the stored files, or in S3 the database only. Returns the folder. */
 export function backUp(paths, ports, tools) {
   const { status, stdout, stderr } = spawnSync(join(root, 'infra/backup.sh'), [], {
     encoding: 'utf8',

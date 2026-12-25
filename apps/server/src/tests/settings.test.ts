@@ -6,7 +6,7 @@ import { eq, like } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { keepInEnv, loadEnv, requireEnv } from '../../env.mjs';
 import { buildApp } from '../app.js';
-import { ConfigError, loadConfig } from '../config.js';
+import { ConfigError, loadConfig, SETTING_NAMES } from '../config.js';
 import { closeDatabase } from '../db/index.js';
 import { files, users } from '../db/schema.js';
 import { openTestDatabase, SERVER_URL } from './test-database.js';
@@ -49,6 +49,13 @@ describe('the file with settings', () => {
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(env).toEqual({ ONE: 'a$&b', TWO: 'kept', THREE: 'three' });
     expect(keepInEnv(make, file, {})).toEqual([]);
+  });
+
+  it('has an example with every setting the server knows', () => {
+    const root = resolve(import.meta.dirname, '../../../..');
+    const example = readFileSync(join(root, '.env.example'), 'utf8');
+    const named = [...example.matchAll(/^(?:# )?([A-Z0-9_]+)=/gm)].map(([, name]) => name);
+    expect(named).toEqual(expect.arrayContaining(SETTING_NAMES));
   });
 
   it('is asked for a setting that is missing by its name', () => {

@@ -70,6 +70,8 @@ const envSchema = z.object({
   /** Set on the demo people at every start. Ignored without DEMO_AUTO_LOGIN. */
   DEMO_PASSWORD: z.string().min(8).optional(),
 });
+/** Everything that can be set, for checking that the examples are complete. */
+export const SETTING_NAMES = Object.keys(envSchema.shape);
 type Settings = z.infer<typeof envSchema>;
 export type ServerConfig = Settings & {
   allowedDomains: string[];

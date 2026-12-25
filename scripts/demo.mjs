@@ -1,10 +1,11 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:tls';
+import { envFile, keepInEnv } from '../apps/server/env.mjs';
 import { demoPaths, isTaken, postgresTools, root } from './share-lib.mjs';
 
 /** Runs the app with sample people on this computer only. */
@@ -12,7 +13,7 @@ const paths = demoPaths();
 const { ports } = paths;
 const address = `http://localhost:${ports.app}`;
 const secureAddress = `https://localhost:${ports.secure}`;
-const database = `postgres://design_studio@127.0.0.1:${ports.postgres}/design_studio`;
+let database = '';
 let tools;
 let server;
 let isPostgresOurs = false;
@@ -26,12 +27,31 @@ function run(command, args, options = {}) {
 const works = (command, args) =>
   spawnSync(command, args, { cwd: root, stdio: 'ignore' }).status === 0;
 
+/** Made once for this computer. Other commands and the tests find the database with it as well. */
+function prepareSettings() {
+  keepInEnv({ POSTGRES_PASSWORD: () => randomBytes(24).toString('hex') });
+  const password = encodeURIComponent(process.env.POSTGRES_PASSWORD);
+  database = `postgres://design_studio:${password}@127.0.0.1:${ports.postgres}/design_studio`;
+  if (!process.env.DEMO_DIR) keepInEnv({ DATABASE_URL: () => database });
+}
+
+function makeCluster() {
+  mkdirSync(paths.postgres, { recursive: true });
+  const file = `${paths.postgres}.password`;
+  writeFileSync(file, process.env.POSTGRES_PASSWORD, { mode: 0o600 });
+  try {
+    run(join(tools, 'initdb'), [
+      ...['-D', paths.postgres, '-U', 'design_studio', '--auth=scram-sha-256'],
+      ...[`--pwfile=${file}`, '--encoding=UTF8', '--locale=C'],
+    ]);
+  } finally {
+    rmSync(file);
+  }
+}
+
 function startPostgres() {
   const target = ['-h', '127.0.0.1', '-p', String(ports.postgres)];
-  if (!existsSync(join(paths.postgres, 'PG_VERSION'))) {
-    mkdirSync(paths.postgres, { recursive: true });
-    run(join(tools, 'initdb'), ['-D', paths.postgres, '--auth=trust', '--encoding=UTF8']);
-  }
+  if (!existsSync(join(paths.postgres, 'PG_VERSION'))) makeCluster();
   if (works(join(tools, 'pg_isready'), target))
     console.log(`PostgreSQL ${ports.postgres} already running, reusing it.`);
   else {
@@ -41,16 +61,22 @@ function startPostgres() {
     const start = ['-D', paths.postgres, '-l', paths.postgresLog, '-o', options, '-w', 'start'];
     run(join(tools, 'pg_ctl'), start, { stdio: 'ignore' });
   }
-  // The account that made the database is named after the person who uses this computer.
-  const query = (user, sql) =>
-    spawnSync(join(tools, 'psql'), [...target, '-U', user, '-d', 'postgres', '-Atc', sql], {
+  const env = { ...process.env, PGPASSWORD: process.env.POSTGRES_PASSWORD };
+  const query = (sql) =>
+    spawnSync(join(tools, 'psql'), [...target, '-U', 'design_studio', '-w', '-d', 'postgres', '-Atc', sql], {
       encoding: 'utf8',
+      env,
     });
-  if (query('design_studio', 'SELECT 1').status !== 0)
+  const answer = query('SELECT 1');
+  if (answer.stderr.includes('password authentication failed'))
+    throw new Error(
+      `POSTGRES_PASSWORD in ${envFile()} is not the one the database in ${paths.postgres} was made with. Put the old one back, or delete that folder to begin again.`,
+    );
+  // Databases of earlier versions belong to the person who uses this computer.
+  if (answer.status !== 0)
     run(join(tools, 'createuser'), [...target, '-U', userInfo().username, '--createdb', 'design_studio']);
-  const found = query('design_studio', "SELECT 1 FROM pg_database WHERE datname = 'design_studio'");
-  if (found.stdout.trim() !== '1')
-    run(join(tools, 'createdb'), [...target, '-U', 'design_studio', 'design_studio']);
+  if (query("SELECT 1 FROM pg_database WHERE datname = 'design_studio'").stdout.trim() !== '1')
+    run(join(tools, 'createdb'), [...target, '-U', 'design_studio', '-w', 'design_studio'], { env });
 }
 
 function ensureCertificate() {
@@ -134,6 +160,7 @@ async function stop(problem) {
 }
 
 try {
+  prepareSettings();
   tools = postgresTools();
   for (const port of [ports.app, ports.secure])
     if (await isTaken(port))

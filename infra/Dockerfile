@@ -28,6 +28,7 @@ COPY --from=build --chown=designstudio:designstudio /app/packages/document/node_
 COPY --from=build --chown=designstudio:designstudio /app/packages/document/package.json ./packages/document/package.json
 COPY --from=build --chown=designstudio:designstudio /app/apps/server/dist ./apps/server/dist
 COPY --from=build --chown=designstudio:designstudio /app/apps/server/package.json ./apps/server/package.json
+COPY --from=build --chown=designstudio:designstudio /app/apps/server/env.mjs ./apps/server/env.mjs
 COPY --from=build --chown=designstudio:designstudio /app/apps/server/src/db/migrations ./apps/server/src/db/migrations
 COPY --from=build --chown=designstudio:designstudio /app/apps/web/dist ./apps/web/dist
 COPY --from=build --chown=designstudio:designstudio /app/packages/document/dist ./packages/document/dist

@@ -18,6 +18,7 @@ import {
   ensureCertificate,
   isTaken,
   keptSecret,
+  loadShareSettings,
   newCode,
   postgresTools,
   refuseDemo,
@@ -131,6 +132,7 @@ function announce(code) {
       'Open it yourself first and sign up: the first account is the admin.',
       'Browsers warn about the certificate once, because this computer made it.',
       `Everything is kept in ${paths.home}`,
+      ...(process.env.STORAGE_DRIVER === 's3' ? ['Pictures, PSD files and documents are in S3.'] : []),
       'Stop: Ctrl+C or pnpm share:stop. New code: pnpm share:code. Backup: pnpm share:backup.',
       '',
     ].join('\n'),
@@ -175,6 +177,7 @@ async function stop(status = 0) {
 }
 
 try {
+  loadShareSettings(paths);
   refuseDemo();
   if (runningShare(paths)) throw new Error('It is shared already. Stop it with: pnpm share:stop');
   tools = postgresTools();

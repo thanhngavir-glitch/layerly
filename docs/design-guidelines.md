@@ -1,6 +1,6 @@
 # Design guidelines: Design Studio
 
-Cập nhật: 2026-12-24. Áp dụng cho web app `design-studio`, công cụ thiết kế UI cộng tác realtime dùng nội bộ tại the company.
+Cập nhật: 2026-12-24. Áp dụng cho web app `design-studio`, công cụ thiết kế UI cộng tác realtime dùng nội bộ.
 
 Nguồn sự thật cho giá trị token là `design/prototype/assets/css/tokens.css`. Tài liệu này giải thích token, quy tắc dùng và hành vi. Khi hai bên lệch nhau thì file CSS đúng, và tài liệu cần được sửa lại.
 
@@ -486,7 +486,7 @@ Các quy tắc còn lại:
 | Menu chuột phải, Main menu | Build this with code, Add motion, Plugins, Widgets | Bỏ |
 | Trang file | Community, Resources, gói Free/Upgrade, "See what's included", ô prompt AI, tạo FigJam/Slides/Make/Spec | Bỏ; chỉ tạo Design file. Thêm "Drafts", "Trash" và tài khoản ở đáy sidebar |
 | Đăng nhập | Tài khoản Figma, SSO | Email `@example.com` + mật khẩu mail, khóa tạm sau 5 lần sai |
-| Share | Mời bất kỳ email | Chỉ nhận `@example.com`; link access trong phạm vi the company |
+| Share | Mời bất kỳ email | Chỉ nhận `@example.com`; link access trong phạm vi công ty |
 | Variables | Mở từ rail / panel phải | Giống vậy; thêm nút "Open variables" ở panel phải khi không chọn gì |
 | Present | Mở tab mới | Overlay trong cùng tab (prototype). Bản thật nên mở tab mới như Figma |
 
