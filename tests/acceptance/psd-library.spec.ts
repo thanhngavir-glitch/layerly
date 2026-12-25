@@ -216,6 +216,7 @@ test('people who may only look get no way to change anything', async ({ first, f
     'Open',
     'Open as design file',
     'Download original',
+    'Versions',
     'Copy link',
   ]);
   await page.keyboard.press('Escape');
