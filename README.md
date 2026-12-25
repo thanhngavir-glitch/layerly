@@ -1,35 +1,161 @@
-# Design Studio
+<div align="center">
 
-Nền tảng thiết kế realtime nội bộ, dùng TypeScript, Loro và CanvasKit. Phase nền móng cung cấp document model, scene graph, renderer API và trang đo hiệu năng.
+<img src="apps/web/public/favicon.svg" width="72" alt="">
 
-## Cài đặt
+# Layerly
+
+**A realtime design editor for teams, with a shared Photoshop library.**
+
+[![CI](https://github.com/thanhngavir-glitch/layerly/actions/workflows/ci.yml/badge.svg)](https://github.com/thanhngavir-glitch/layerly/actions/workflows/ci.yml)
+![Node 22](https://img.shields.io/badge/node-22-3c873a)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)
+[![License: MIT](https://img.shields.io/badge/license-MIT-555)](LICENSE)
+
+[Features](#features) · [Quick start](#quick-start) · [Self-hosting](#self-hosting) · [Development](#development) · [Roadmap](#roadmap)
+
+</div>
+
+![Two people working on a game screen in the Layerly editor](docs/images/editor.png)
+
+Layerly runs in the browser and on your own server. Several people can draw in the same file at once, and Photoshop files live next to the designs that use them. It was started for a team that makes user interfaces for games, where most of the artwork begins as a PSD.
+
+## Features
+
+### Design together
+
+- **Live editing** with cursors, selections and offline changes that merge when you are back
+- **Shapes, frames, sections and groups** with resizing, rotation, alignment, fills and strokes
+- **Pen and pencil** with editing of single points
+- **Text** with mixed formatting and self-hosted fonts that cover Vietnamese
+- **Pictures** by drag and drop or paste, with fill, fit, crop and tile
+- **Comments** pinned to layers, with replies and mentions
+- **Export** to PNG, JPG, SVG and PDF
+- Command palette, keyboard shortcuts, light and dark theme
+
+### Photoshop library
+
+![A PSD opened in the browser with its layers](docs/images/psd-library.png)
+
+- **Open PSD and PSB files in the browser**, browse their layers and export any layer, group or area
+- **Edit in Photoshop, update everyone.** Link a file on your computer once. Each save becomes a new version in the library and reaches the linked computers of your team
+- **Never overwrites unsaved work.** If two people change the same version, both are kept and you choose
+- **Version history** with previews, downloads and restore
+- **Use PSD layers in a design** one by one, or open a whole PSD as a design file
+
+Layerly stores and passes on the exact bytes that Photoshop saved. It does not modify PSD files.
+
+## Quick start
+
+You need [Node.js 22](https://nodejs.org), [PostgreSQL 17](https://www.postgresql.org) and [MinIO](https://min.io). On macOS:
 
 ```bash
+brew install node@22 postgresql@17 minio
+
+git clone https://github.com/thanhngavir-glitch/layerly.git
+cd layerly
 corepack enable
 pnpm install
 pnpm demo
 ```
 
-`pnpm demo` cần PostgreSQL 17 và MinIO (`brew install postgresql@17 minio`), tự tạo cấu hình ở lần đầu và in ra địa chỉ để mở. Kiểm tra code bằng `pnpm lint`, `pnpm typecheck`, `pnpm build` và `pnpm test`.
+The first run creates a `.env` file with random passwords. Then open:
 
-Test của server dùng PostgreSQL trong `TEST_POSTGRES_URL` hoặc `DATABASE_URL`, với database riêng. Demo đã ghi sẵn `DATABASE_URL` vào `.env`, nên chỉ cần để demo chạy, hoặc trỏ `TEST_POSTGRES_URL` tới một PostgreSQL khác. Test với S3 chạy khi có MinIO: `brew install minio`, rồi `pnpm minio`.
+- <http://localhost:4322> as the first person
+- <http://localhost:4322/?as=2> in a private window as the second person
 
-## Cấu hình và thông tin bí mật
+Linking files with Photoshop and dragging PSD layers out to the desktop need Chrome or Edge on a computer. Everything else also works in Firefox and Safari; for Safari, use the `https` address that the demo prints.
 
-Mọi mật khẩu, khóa và địa chỉ thật nằm trong `.env`, không bao giờ nằm trong git. `.env.example` liệt kê đủ biến. CI chặn commit có khóa hoặc file `.env`; bật kiểm tra ngay trên máy bằng một lệnh:
+## Self-hosting
+
+| Way | For | Guide |
+| --- | --- | --- |
+| `pnpm share` | A small team, from one Mac | [docs/share.md](docs/share.md) |
+| Docker Compose | A server | [infra/README.md](infra/README.md) |
+
+Files are stored on disk or in any S3-compatible storage; see [docs/storage.md](docs/storage.md). All settings come from environment variables, which [`.env.example`](.env.example) lists and explains.
+
+> [!NOTE]
+> The Docker setup and AWS S3 have not been tested in production yet. The S3 driver is tested against MinIO.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI[React interface] --> Engine[Editor engine]
+    Engine --> Canvas[CanvasKit renderer]
+    Engine <--> Doc[Loro document]
+    Link[PSD link]
+  end
+  PS[Photoshop] <--> Disk[File on your computer] <--> Link
+  Doc <-->|WebSocket| Server[Fastify server]
+  Link <-->|HTTP| Server
+  Server --> DB[(PostgreSQL)]
+  Server --> Files[(Disk or S3)]
+  Server --> Worker[PSD worker]
+```
+
+- **Design files** are [Loro](https://loro.dev) CRDTs, so changes from several people merge without locking.
+- **Drawing** uses [CanvasKit](https://skia.org/docs/user/modules/canvaskit/), the WebAssembly build of Skia.
+- **PSD files** are identified by the SHA-256 of their content. The server accepts a new version only if it was made from the current one, and keeps it as a conflict otherwise.
+
+| Folder | Contents |
+| --- | --- |
+| `apps/web` | The interface |
+| `apps/server` | API, realtime sync, accounts, PSD library |
+| `packages/document` | Document model and sync client |
+| `packages/engine` | Scene, geometry, editor tools, import and export |
+| `packages/renderer` | Renderer interface and its CanvasKit version |
+| `infra` | Docker Compose and backups |
+| `tests/acceptance` | Browser tests |
+
+## Development
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm build
+pnpm test        # needs PostgreSQL; keep `pnpm demo` running or set TEST_POSTGRES_URL
+pnpm test:e2e    # Chromium, Firefox and WebKit; needs `pnpm demo` running
+```
+
+Install the browsers for the last one with `pnpm exec playwright install`. The tests for S3 run when MinIO is running, which `pnpm minio` starts on its own.
+
+Secrets belong in `.env`, which is never committed. CI rejects commits that contain keys or `.env` files. To run the same check before each commit:
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-## Tài liệu
+<details>
+<summary>Why is there a <code>pnpmfile.cjs</code>?</summary>
 
-- [Demo trên một máy](docs/demo.md)
-- [Cho cả team dùng chung](docs/share.md)
-- [Nơi để file: ổ đĩa hoặc S3](docs/storage.md)
-- [Vận hành với Docker](infra/README.md)
-- [Số đo hiệu năng](docs/benchmarks.md)
+The published `loro-crdt` 1.21.2 names a file in its `exports` that is not in the package. `pnpmfile.cjs` corrects that entry during installation and can go once this is fixed upstream.
 
-## Ghi chú về cài đặt
+</details>
 
-`pnpmfile.cjs` chỉ điều chỉnh metadata `exports` của `loro-crdt 1.21.2` trong lúc cài đặt. Bản phát hành này có đường dẫn `src/index.ts` không tồn tại trong tarball, trong khi các entry `bundler`, `browser` và `nodejs` vẫn đầy đủ. Workaround giữ nguyên phiên bản đã chốt và sẽ được bỏ khi upstream sửa metadata.
+### Contributing
+
+Issues and pull requests are welcome. For larger changes, please open an issue first. Keep each pull request to one subject, add a test for changed behaviour, and use [conventional commits](https://www.conventionalcommits.org), such as `fix(psd): keep the layer order`.
+
+## Roadmap
+
+**In progress**
+
+- Components with instances and overrides
+- Team roles, and comments on versions of PSD files
+
+**Later**
+
+- Auto layout and boolean operations
+- Shared styles and variables
+- Prototypes and presentation mode
+- Version history for design files
+
+## Documentation
+
+These guides are in Vietnamese for now: [using the demo and the PSD library](docs/demo.md), [sharing with a team](docs/share.md), [file storage](docs/storage.md), [running on a server](infra/README.md), [design guidelines](docs/design-guidelines.md) and [benchmarks](docs/benchmarks.md).
+
+## License
+
+[MIT](LICENSE). The fonts and icons in this repository keep their own licenses, which are next to them in [`apps/web/public`](apps/web/public).
