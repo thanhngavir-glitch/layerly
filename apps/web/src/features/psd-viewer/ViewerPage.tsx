@@ -1,9 +1,11 @@
-import { formatKeys, isMac } from '@design-studio/editor-engine';
+import { formatKeys, isMac, Signal } from '@design-studio/editor-engine';
 import type { PsdManifest } from '@design-studio/psd-io';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, errorMessage } from '../../app/api.js';
 import { holdPage } from '../../app/page-hold.js';
-import { navigate } from '../../app/router.js';
+import { NO_NEW_COMMENTS, useMay } from '../../app/roles.js';
+import { navigate, useSearch } from '../../app/router.js';
+import { isWriting } from '../../editor/ThreadWindow.js';
 import { Dialog } from '../../ui/Dialog.js';
 import { Icon } from '../../ui/Icon.js';
 import { toggleMenu, type MenuItem } from '../../ui/Menu.js';
@@ -20,37 +22,64 @@ import {
   LIBRARY_PATH,
   openFile,
   retryFile,
+  reviewPath,
+  REVIEWS_PATH,
   viewerPath,
   type PsdFile,
 } from '../psd-library/library.js';
 import { useLiveReload } from '../psd-library/live-updates.js';
 import { copyLink } from '../psd-library/parts.js';
-import { CommentsSection } from '../psd-review/CommentCount.js';
+import { CommentOverlay } from '../psd-review/CommentOverlay.js';
+import { CommentsPanel } from '../psd-review/CommentsPanel.js';
+import { shownThreads } from '../psd-review/shown-threads.js';
+import { useComments, type Comments } from '../psd-review/use-comments.js';
 import { PhotoshopSection } from '../psd-sync/index.js';
 import { ExportPanel } from './ExportPanel.js';
 import { AreaSection, FileSection, PositionSection, WarningsSection } from './InfoSections.js';
 import { LayerTree } from './LayerTree.js';
 import type { PictureLink } from './drag-out.js';
 import { linkOf, saveAsArranged } from './node-picture.js';
-import { listenToKeys } from './viewer-keys.js';
+import { listenToKeys, type CommentKeys } from './viewer-keys.js';
 import { TopBar } from './TopBar.js';
 import { ViewerCanvas } from './ViewerCanvas.js';
-import { PsdViewer } from './viewer.js';
+import type { Point } from './hit-test.js';
+import { PsdViewer, type Tool } from './viewer.js';
 import './viewer.css';
+import '../psd-review/review.css';
+
+type Tab = 'export' | 'comments';
+/** What the person chose on this page. It stays when a new version of the file is shown. */
+type Choices = {
+  tool: Signal<Tool>;
+  tab: Tab;
+  onTab: (tab: Tab) => void;
+  hidesPins: boolean;
+  onTogglePins: () => void;
+};
 
 /** One Photoshop file: its layers, how it looks, and what can be exported from it. */
 export default function ViewerPage({ fileId }: { fileId: string }) {
   const [file, setFile] = useState<PsdFile>();
-  /** Somebody replaced the file while its layers were arranged here. */
+  /** Somebody replaced the file while there was something here that would be lost. */
   const [newer, setNewer] = useState<PsdFile>();
   const isArranged = useRef<() => boolean>(() => false);
   const [failure, setFailure] = useState<{ text: string; isGone: boolean }>();
   usePage(file?.name, 'editor');
+  const comments = useComments(fileId, file?.projectId);
+  const [tab, setTab] = useState<Tab>();
+  const [tool] = useState(() => new Signal<Tool>('select'));
+  const [hidesPins, setHidesPins] = useState(false);
+  /** A comment belongs to the version that is on the page, so that one stays until it is sent. */
+  const isCommenting = useRef(false);
+  isCommenting.current = comments.draft !== undefined;
 
   /** The content that is on the page. */
   const shown = useRef<string>(undefined);
   const show = (next: PsdFile) => {
+    // What was written is still there for a comment on the new version.
+    if (shown.current !== next.hash && isCommenting.current) comments.close();
     shown.current = next.hash;
+    setTab((chosen) => chosen ?? (next.openComments > 0 ? 'comments' : 'export'));
     setNewer(undefined);
     setFile(next);
   };
@@ -62,7 +91,8 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
         if (mine !== round.current) return;
         setFailure(undefined);
         const isReplaced = shown.current !== undefined && shown.current !== next.hash;
-        if (isReplaced && isArranged.current()) return setNewer(next);
+        const isBusy = isArranged.current() || isCommenting.current || isWriting();
+        if (isReplaced && isBusy) return setNewer(next);
         if (isReplaced) showToast('There is a new version of this file. Showing it now.');
         show(next);
       },
@@ -78,6 +108,25 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
     );
   };
   useLiveReload(load, fileId, file?.projectId);
+
+  const search = useSearch();
+  const linkedId = search.get('thread') ?? undefined;
+  const isLinked = linkedId !== undefined || search.has('comments');
+  useEffect(() => {
+    if (!isLinked || !file || (linkedId && !comments.content)) return;
+    setTab('comments');
+    if (linkedId) {
+      const { threads, versions } = comments.content!;
+      const linked = threads.find(({ id }) => id === linkedId);
+      const about = versions.find(({ id }) => id === linked?.versionId);
+      // The file is asked for again as well, and then this version is on the page.
+      if (about && !about.isConflict && about.number > file.version) return;
+      if (about && linked!.resolved && about.number !== file.version)
+        return navigate(reviewPath(fileId, about.id, linkedId), { replace: true });
+      comments.open({ threadId: linkedId, bringsIntoView: true });
+    }
+    navigate(viewerPath(fileId), { replace: true });
+  }, [isLinked, linkedId, file, comments.content]);
 
   // A short interruption of the connection does not take away what is open.
   if (failure && !file)
@@ -99,6 +148,11 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
     <OpenFile
       key={file.hash}
       file={file}
+      comments={comments}
+      choices={{
+        ...{ tool, hidesPins, tab: tab ?? 'export', onTab: setTab },
+        onTogglePins: () => setHidesPins(!hidesPins),
+      }}
       isArranged={isArranged}
       onReload={load}
       onShowNewer={newer && (() => show(newer))}
@@ -106,7 +160,7 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
   );
 }
 
-function useViewer({ id, hash, status }: PsdFile, onReload: () => void) {
+function useViewer({ id, hash, status }: PsdFile, tool: Signal<Tool>, onReload: () => void) {
   const [viewer, setViewer] = useState<PsdViewer>();
   const [failure, setFailure] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -123,6 +177,7 @@ function useViewer({ id, hash, status }: PsdFile, onReload: () => void) {
         opened = new PsdViewer(
           manifest,
           (picture) => `/api/psds/${id}/pictures/${picture}?v=${picture}&of=${hash}`,
+          tool,
         );
         setViewer(opened);
       })
@@ -143,18 +198,26 @@ function useViewer({ id, hash, status }: PsdFile, onReload: () => void) {
 
 function OpenFile({
   file,
+  comments,
+  choices,
   isArranged,
   onReload,
   onShowNewer,
 }: {
   file: PsdFile;
+  comments: Comments;
+  choices: Choices;
   /** Tells the page whether there is something here that would be lost. */
   isArranged: { current: () => boolean };
   onReload: () => void;
   /** When the file has been replaced. */
   onShowNewer?: () => void;
 }) {
-  const { viewer, failure, retry } = useViewer(file, onReload);
+  const { viewer, failure, retry } = useViewer(file, choices.tool, onReload);
+  const { shown, version, onComment, keys } = useFileComments(file, comments, choices, viewer);
+  const tool = useSignal(choices.tool);
+  const { tab, onTab } = choices;
+  const unresolved = shown.filter(({ thread }) => !thread.resolved).length;
   const [isDeleting, setDeleting] = useState(false);
   const [isPanning, setPanning] = useState(false);
   const isOpen = useRef(false);
@@ -164,7 +227,9 @@ function OpenFile({
   }, []);
   /** What continues when the person leaves the page after all. */
   const [leave, setLeave] = useState<() => void>();
-  useEffect(() => (viewer ? listenToKeys(viewer, setPanning) : undefined), [viewer]);
+  const latestKeys = useRef(keys);
+  latestKeys.current = keys;
+  useEffect(() => viewer && listenToKeys(viewer, setPanning, () => latestKeys.current), [viewer]);
   useEffect(() => {
     if (!viewer) return;
     const isNeeded = () => viewer.arrangement.isMoved.value;
@@ -207,6 +272,7 @@ function OpenFile({
     }
   };
   const canEdit = file.role === 'editor';
+  const mayReview = useMay('review');
   const processAgain = () =>
     void retryFile(file.id).catch((error) => showToast(errorMessage(error)));
   const change: MenuItem[] = [
@@ -226,6 +292,7 @@ function OpenFile({
     ...(canEdit ? change : []),
     'separator',
     { label: 'Back to folder', run: () => navigate(folderPath(file.projectId)) },
+    ...(mayReview ? [{ label: 'All reviews', run: () => navigate(REVIEWS_PATH) }] : []),
   ];
   const menuFor = (id: number): MenuItem[] => {
     const node = viewer?.node(id);
@@ -292,16 +359,9 @@ function OpenFile({
           previewUrl={fileUrl(file, 'preview')}
           isPanning={isPanning}
           menuFor={menuFor}
+          onComment={onComment}
         />
-        <ViewerToolbar viewer={viewer} />
-        {onShowNewer && (
-          <div className="viewer-replaced" role="status">
-            There is a new version of this file. Your arrangement is of the one before.
-            <button className="btn btn--secondary" type="button" onClick={onShowNewer}>
-              Show new version
-            </button>
-          </div>
-        )}
+        <ViewerToolbar viewer={viewer} onComment={keys.start} />
       </>
     );
 
@@ -334,20 +394,72 @@ function OpenFile({
         </div>
         {viewer && <LayerTree viewer={viewer} linkOf={pictureOf} menuFor={menuFor} />}
       </aside>
-      <main className="stage">{stage}</main>
-      <aside className="rp" aria-label="Export" data-testid="right-panel">
+      <main className="stage">
+        {stage}
+        <CommentOverlay
+          comments={comments}
+          shown={shown}
+          picture={viewer && { camera: viewer.camera, size: viewer.bounds }}
+          hidesPins={choices.hidesPins && tool !== 'comment'}
+          onFocus={viewer?.focus}
+        />
+        {onShowNewer && (
+          <div className="viewer-replaced" role="status">
+            There is a new version of this file.{' '}
+            {viewer?.arrangement.isMoved.value
+              ? 'Your arrangement is of the one before.'
+              : 'What you see is the one before.'}
+            <button className="btn btn--secondary" type="button" onClick={onShowNewer}>
+              Show new version
+            </button>
+          </div>
+        )}
+      </main>
+      <aside
+        className="rp"
+        aria-label={tab === 'export' ? 'Export' : 'Comments'}
+        data-testid="right-panel"
+      >
         <TopBar onDownload={() => download(fileUrl(file, 'original'))} />
         <div className="rp__tabs">
           <div className="tabs" role="tablist" aria-label="Panel">
-            <button className="tab" role="tab" type="button" aria-selected="true">
+            <button
+              className="tab"
+              role="tab"
+              type="button"
+              aria-selected={tab === 'export'}
+              onClick={() => onTab('export')}
+            >
               Export
+            </button>
+            <button
+              className="tab"
+              role="tab"
+              type="button"
+              aria-selected={tab === 'comments'}
+              aria-label={unresolved > 0 ? `Comments, ${unresolved} unresolved` : undefined}
+              onClick={() => onTab('comments')}
+            >
+              Comments
+              {unresolved > 0 && <span className="tab__count">{unresolved}</span>}
             </button>
           </div>
           {viewer && <ZoomButton viewer={viewer} />}
         </div>
-        <div className="rp__body">
+        {tab === 'comments' && (
+          <CommentsPanel
+            comments={comments}
+            shown={shown}
+            emptyText="No comments on this file yet."
+            hint={viewer && 'Press C or take the comment tool, then click the picture.'}
+            pins={viewer && { areHidden: choices.hidesPins, onToggle: choices.onTogglePins }}
+            onOpen={(threadId) => comments.open({ threadId, bringsIntoView: true })}
+            onWrite={() => comments.write(version)}
+          />
+        )}
+        {/* An export goes on, and its settings stay, while somebody reads the comments. */}
+        <div className="rp__body" hidden={tab !== 'export'}>
           <PhotoshopSection psd={file} />
-          <CommentsSection psd={file} />
           {viewer && (
             <button
               className="btn btn--secondary btn--md panel-btn"
@@ -380,6 +492,59 @@ function OpenFile({
       {leave && <LeaveDialog onStay={() => setLeave(undefined)} onLeave={leave} />}
     </div>
   );
+}
+
+/** The comments that belong on the page while this version of the file is on it. */
+function useFileComments(
+  file: PsdFile,
+  comments: Comments,
+  { tool: toolSignal, onTab, onTogglePins }: Choices,
+  viewer?: PsdViewer,
+) {
+  const tool = useSignal(toolSignal);
+  const mayStart = useMay('startComments');
+  const { content, draft, openId } = comments;
+  const { threads = [], versions = [] } = content ?? {};
+  /** What was not resolved when the person saw it here, or is in front of them. */
+  const kept = useRef(new Set<string>());
+  if (openId) kept.current.add(openId);
+  const shown = shownThreads({
+    ...{ threads, versions, number: file.version, kept: kept.current },
+    size: viewer?.bounds,
+  });
+  for (const { thread } of shown) kept.current.add(thread.id);
+  const version = versions.find(({ number }) => number === file.version);
+
+  useEffect(() => {
+    if (mayStart) return;
+    if (tool === 'comment') toolSignal.publish('select');
+    if (draft) comments.close();
+  }, [mayStart]);
+  // The place was chosen with the tool. Another tool gives it up, but not the text.
+  useEffect(() => {
+    if (tool !== 'comment' && draft?.place) comments.close();
+  }, [tool]);
+
+  const onComment = ({ x, y }: Point) => {
+    const { width, height } = viewer!.bounds;
+    const isInside = x >= 0 && y >= 0 && x <= width && y <= height;
+    comments.placeAt(version, isInside ? { x: x / width, y: y / height } : undefined);
+  };
+  const keys: CommentKeys = {
+    start: () => {
+      onTab('comments');
+      if (mayStart) toolSignal.publish('comment');
+      else showToast(NO_NEW_COMMENTS);
+    },
+    togglePins: onTogglePins,
+    stepBack: () => {
+      if (comments.opened) comments.close();
+      else if (tool === 'comment') toolSignal.publish('select');
+      else return false;
+      return true;
+    },
+  };
+  return { shown, version, onComment, keys };
 }
 
 function historyItems(viewer?: PsdViewer): MenuItem[] {
@@ -489,13 +654,15 @@ function ZoomButton({ viewer }: { viewer: PsdViewer }) {
   );
 }
 
-function ViewerToolbar({ viewer }: { viewer: PsdViewer }) {
+function ViewerToolbar({ viewer, onComment }: { viewer: PsdViewer; onComment: () => void }) {
   const tool = useSignal(viewer.tool);
+  const mayStart = useMay('startComments');
   const button = (
     value: typeof tool,
-    icon: 'mouse-pointer-2' | 'hand',
+    icon: 'mouse-pointer-2' | 'hand' | 'message-circle',
     name: string,
     key: string,
+    take = () => viewer.tool.publish(value),
   ) => (
     <button
       className="tool"
@@ -505,7 +672,7 @@ function ViewerToolbar({ viewer }: { viewer: PsdViewer }) {
       data-tip={name}
       data-keys={key}
       data-tip-place="top-center"
-      onClick={() => viewer.tool.publish(value)}
+      onClick={take}
     >
       <Icon name={icon} />
     </button>
@@ -514,6 +681,7 @@ function ViewerToolbar({ viewer }: { viewer: PsdViewer }) {
     <div className="toolbar" role="toolbar" aria-label="Tools">
       {button('select', 'mouse-pointer-2', 'Select', 'V')}
       {button('hand', 'hand', 'Hand', 'H')}
+      {mayStart && button('comment', 'message-circle', 'Comment', 'C', onComment)}
     </div>
   );
 }

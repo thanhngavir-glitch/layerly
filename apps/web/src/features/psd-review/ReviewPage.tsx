@@ -1,100 +1,91 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { copyLink } from '../../app/links.js';
-import { markPsdCommentsRead, psdCommentNotices } from '../../app/notifications.js';
-import { NO_NEW_COMMENTS, useMay } from '../../app/roles.js';
+import { useEffect, useRef, useState } from 'react';
+import { ApiError, errorMessage } from '../../app/api.js';
+import { useMay } from '../../app/roles.js';
 import { navigate, useSearch } from '../../app/router.js';
-import { useAppStore } from '../../app/store.js';
-import { CommentField } from '../../editor/CommentField.js';
-import { CommentItem } from '../../editor/CommentItem.js';
-import { COMMENT_STATES } from '../../editor/CommentList.js';
-import {
-  attempt,
-  CommentMessage,
-  openFirst,
-  RemovalDialog,
-  ResolvedMark,
-  threadRemoval,
-  useMayDelete,
-  type Removal,
-} from '../../editor/CommentMessage.js';
-import type { CommentFilter } from '../../editor/comments.js';
 import { timeAgo } from '../../files/relative-time.js';
 import { Icon } from '../../ui/Icon.js';
-import { toggleMenu, type MenuItem } from '../../ui/Menu.js';
-import { showToast } from '../../ui/Toast.js';
 import { usePage } from '../../ui/use-page.js';
-import { useSignal } from '../../ui/use-signal.js';
 import {
+  commentsPath,
   download,
   LIBRARY_PATH,
+  openFile,
   reviewPath,
   REVIEWS_PATH,
   viewerPath,
   type PsdFile,
 } from '../psd-library/library.js';
+import { useLiveReload } from '../psd-library/live-updates.js';
 import { PickButtons } from '../psd-sync/PickVersion.js';
-import { versionUrl, type Version } from '../psd-sync/sync-api.js';
+import { listVersions, versionUrl, type Version } from '../psd-sync/sync-api.js';
 import { PickNote, VersionBadges } from '../psd-sync/VersionBadges.js';
 import { TopBar } from '../psd-viewer/TopBar.js';
 import '../psd-viewer/viewer.css';
 import { CommentCount } from './CommentCount.js';
+import { CommentOverlay } from './CommentOverlay.js';
+import { CommentsPanel } from './CommentsPanel.js';
 import { ReviewPicture } from './ReviewPicture.js';
-import type { PicturePlace, PsdThread } from './reviews-api.js';
-import { useReviews, type Reviews } from './use-reviews.js';
+import { shownThreads } from './shown-threads.js';
+import { useComments } from './use-comments.js';
 import { VersionThumbnail } from './VersionThumbnail.js';
 import './review.css';
 
-/** What people are writing, kept while they look at something else. */
-const drafts = new Map<string, string>();
+type Content = { file: PsdFile; versions: Version[] };
+const NOTHING_KEPT: ReadonlySet<string> = new Set();
 
-/** The versions of one file, and what people say about each of them. */
+/** A file with all its versions, as it is right now. */
+function useVersions(psdId: string) {
+  const [content, setContent] = useState<Content>();
+  const [failure, setFailure] = useState<{ text: string; isGone: boolean }>();
+  const round = useRef(0);
+  const load = () => {
+    const mine = (round.current += 1);
+    Promise.all([openFile(psdId), listVersions(psdId)]).then(
+      ([file, versions]) => {
+        if (mine !== round.current) return;
+        setContent({ file, versions });
+        setFailure(undefined);
+      },
+      (error) => {
+        if (mine !== round.current) return;
+        const isGone = error instanceof ApiError && error.status === 404;
+        if (isGone) setContent(undefined);
+        setFailure({
+          text: isGone ? 'It was deleted, or the link is not complete.' : errorMessage(error),
+          isGone,
+        });
+      },
+    );
+  };
+  useLiveReload(load, psdId, content?.file.projectId);
+  return { content, failure, load };
+}
+
+/** An older version of a file, and what people say about it. The current one opens as the file. */
 export default function ReviewPage({ psdId, versionId }: { psdId: string; versionId?: string }) {
-  const threadId = useSearch().get('thread') ?? undefined;
-  const reviews = useReviews(psdId);
-  const { content, failure, load } = reviews;
-  const mayStart = useMay('startComments');
+  const linkedId = useSearch().get('thread') ?? undefined;
+  const { content, failure, load } = useVersions(psdId);
+  const comments = useComments(psdId, content?.file.projectId);
   const mayPick = useMay('pickVersions');
-  /** A comment that is not sent yet, with its place unless it is about the whole version. */
-  const [draft, setDraft] = useState<{ versionId: string; place?: PicturePlace }>();
-  const [state, setState] = useState<CommentFilter['state']>('all');
-  // Whoever comes from the file wants to know what there is at all.
-  const [showsAll, setShowsAll] = useState(versionId === undefined);
+  const mayStart = useMay('startComments');
+  const [showsAll, setShowsAll] = useState(false);
   usePage(content && `Comments on ${content.file.name}`, 'editor');
-  useEffect(() => {
-    document.body.classList.add('show-comments');
-    return () => document.body.classList.remove('show-comments');
-  }, []);
 
-  const { versions = [], threads = [] } = content ?? {};
-  const thread = threads.find(({ id }) => id === threadId);
-  const wanted = thread?.versionId ?? versionId;
-  const selected = versions.find((version) =>
-    wanted === undefined ? version.isCurrent : version.id === wanted,
-  );
-  const go = (toVersion: string | undefined, toThread?: string) =>
-    navigate(reviewPath(psdId, toVersion, toThread), { replace: true });
-  // Somebody may save another version meanwhile, and the page stays with this one.
-  const settled = selected && selected.id !== versionId ? selected.id : undefined;
+  const { versions = [] } = content ?? {};
+  const threads = comments.content?.threads ?? [];
+  const selected = versions.find(({ id }) => id === versionId);
+  const linked = threads.find(({ id }) => id === linkedId);
+  const go = (path: string) => navigate(path, { replace: true });
+  const isFile = versionId === undefined || selected?.isCurrent === true;
   useEffect(() => {
-    if (settled) go(settled, threadId);
-  }, [settled]);
-
-  /** A version that was just picked and may not be in the list yet. */
-  const [pickedId, setPickedId] = useState<string>();
-  const isListedNow = versions.some(({ id }) => id === pickedId);
-  useEffect(() => {
-    if (!isListedNow) return;
-    setPickedId(undefined);
-    go(pickedId);
-  }, [isListedNow]);
-
-  const notices = useSignal(psdCommentNotices);
-  const isUnread = ({ id }: PsdThread) =>
-    notices.some((notice) => notice.threadId === id && !notice.read);
-  const isNews = thread !== undefined && isUnread(thread);
-  useEffect(() => {
-    if (isNews) void markPsdCommentsRead(threadId).catch(() => undefined);
-  }, [isNews, threadId]);
+    if (!content || (linkedId && !comments.content)) return;
+    if (linked && linked.versionId !== versionId)
+      return go(reviewPath(psdId, linked.versionId, linked.id));
+    if (isFile) return go(linkedId ? viewerPath(psdId, linkedId) : commentsPath(psdId));
+    if (!linkedId) return;
+    comments.open({ threadId: linkedId, bringsIntoView: true });
+    go(reviewPath(psdId, versionId));
+  }, [content !== undefined, comments.content !== undefined, linkedId, versionId, isFile]);
 
   if (failure && !content)
     return (
@@ -110,78 +101,42 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
         </button>
       </div>
     );
-  if (!content) return <div className="notice">Opening comments…</div>;
+  if (!content || isFile) return <div className="notice">Opening comments…</div>;
   const { file } = content;
 
-  const writing = mayStart && draft && draft.versionId === selected?.id ? draft : undefined;
-  const open = (id?: string) => {
-    setDraft(undefined);
-    go(selected?.id, id);
+  const discussed = comments.content?.versions ?? [];
+  const version = discussed.find(({ id }) => id === selected?.id);
+  const ownOf = (number: number) =>
+    shownThreads({ threads, versions: discussed, number, kept: NOTHING_KEPT }).filter(
+      ({ other }) => other === undefined,
+    );
+  const own = selected ? ownOf(selected.number) : [];
+  // In a list of everything each comment says which version it is about.
+  const all = discussed
+    .flatMap(({ number }) => ownOf(number).map((each) => ({ ...each, other: number })))
+    .sort((a, b) => Number(a.thread.resolved) - Number(b.thread.resolved));
+  const openThread = (id: string) => {
+    const { versionId: about } = threads.find((each) => each.id === id)!;
+    if (about === versionId) comments.open({ threadId: id, bringsIntoView: true });
+    else navigate(reviewPath(psdId, about, id));
   };
-  const write = (place?: PicturePlace) => {
-    if (!mayStart) return threadId ? open(undefined) : showToast(NO_NEW_COMMENTS);
-    open(undefined);
-    setDraft({ versionId: selected!.id, place });
-  };
-  const isListed = ({ resolved }: PsdThread) =>
-    state === 'all' || resolved === (state === 'resolved');
-  const ofVersion = threads.filter((each) => each.versionId === selected?.id);
-  const pins = ofVersion.filter(
-    (each) => each.x !== null && (isListed(each) || each.id === threadId),
+  const tab = (isAll: boolean, label: string) => (
+    <button
+      className="tab"
+      role="tab"
+      type="button"
+      aria-selected={showsAll === isAll}
+      onClick={() => setShowsAll(isAll)}
+    >
+      {label}
+    </button>
   );
-
-  let panel: ReactNode;
-  if (thread && selected)
-    panel = (
-      <ThreadPanel
-        key={thread.id}
-        thread={thread}
-        version={selected}
-        reviews={reviews}
-        psdId={psdId}
-        onClose={() => open(undefined)}
-      />
-    );
-  else if (threadId)
-    panel = (
-      <>
-        <PanelHead title="Comment" onBack={() => open(undefined)} />
-        <p className="ps__hint" role="status">
-          This comment is not there any more.
-        </p>
-      </>
-    );
-  else if (writing)
-    panel = (
-      <NewThreadPanel
-        key={writing.versionId}
-        version={selected!}
-        place={writing.place}
-        reviews={reviews}
-        onClose={() => setDraft(undefined)}
-      />
-    );
-  else
-    panel = (
-      <ThreadList
-        threads={openFirst(newestFirst(showsAll ? threads : ofVersion, versions).filter(isListed))}
-        versions={versions}
-        showsAll={showsAll}
-        onShowAll={setShowsAll}
-        state={state}
-        onState={setState}
-        isUnread={isUnread}
-        onOpen={open}
-        onWrite={selected && mayStart ? () => write() : undefined}
-      />
-    );
 
   return (
     <div
       className="app viewer review"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
-        if (threadId || writing) open(undefined);
+        if (event.key === 'Escape' && !event.nativeEvent.isComposing) comments.close();
       }}
     >
       <aside className="lp" aria-label="Versions of the file">
@@ -205,16 +160,17 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
           </div>
         </div>
         <ul className="review-versions" aria-label="Versions">
-          {versions.map((version) => (
-            <li key={version.id}>
+          {versions.map((each) => (
+            <li key={each.id}>
               <VersionRow
                 psdId={psdId}
-                version={version}
-                isSelected={version.id === selected?.id}
+                version={each}
+                isSelected={each.id === selected?.id}
                 onClick={() => {
-                  setDraft(undefined);
+                  comments.close();
                   setShowsAll(false);
-                  go(version.id);
+                  if (each.isCurrent) navigate(commentsPath(psdId));
+                  else go(reviewPath(psdId, each.id));
                 }}
               />
             </li>
@@ -227,9 +183,10 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
               psdId={psdId}
               version={selected}
               versions={versions}
-              onChanged={(id) => {
-                setPickedId(id);
-                load();
+              onChanged={(pickedId) => {
+                // What was picked is the file from now on.
+                if (pickedId) navigate(commentsPath(psdId));
+                else load();
               }}
             />
           </div>
@@ -237,19 +194,27 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
       </aside>
       <main className="stage">
         {selected ? (
-          <ReviewPicture
-            // The picture of the newest version may still be in the making.
-            key={selected.isCurrent ? file.status : 'older'}
-            url={versionUrl(psdId, selected, 'preview')}
-            label={`Version ${selected.number}`}
-            threads={pins}
-            openId={thread?.id}
-            draft={writing?.place}
-            onOpen={open}
-            onPlace={write}
-            canPlace={mayStart}
-            missing={<NoPicture version={selected} file={file} />}
-          />
+          <>
+            <ReviewPicture
+              url={versionUrl(psdId, selected, 'preview')}
+              label={`Version ${selected.number}`}
+              onPlace={(place) => comments.placeAt(version, place)}
+              canPlace={mayStart}
+              missing={<NoPicture version={selected} />}
+            >
+              {(picture) => <CommentOverlay comments={comments} shown={own} picture={picture} />}
+            </ReviewPicture>
+            <div className="viewer-replaced" role="status">
+              This is version {selected.number}, not the newest one.
+              <button
+                className="btn btn--primary"
+                type="button"
+                onClick={() => navigate(viewerPath(psdId))}
+              >
+                Open the file
+              </button>
+            </div>
+          </>
         ) : (
           <div className="notice viewer-stage-note" role="alert">
             <h1>This version is not there any more</h1>
@@ -257,9 +222,9 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
             <button
               className="btn btn--primary btn--md"
               type="button"
-              onClick={() => go(versions.find(({ isCurrent }) => isCurrent)?.id)}
+              onClick={() => navigate(viewerPath(psdId))}
             >
-              Show the newest version
+              Open the file
             </button>
           </div>
         )}
@@ -270,19 +235,24 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
             download(versionUrl(psdId, selected ?? versions.find((v) => v.isCurrent)!, 'original'))
           }
         />
-        {panel}
+        <div className="rp__tabs">
+          <div className="tabs" role="tablist" aria-label="Comments">
+            {tab(false, 'This version')}
+            {tab(true, 'All versions')}
+          </div>
+        </div>
+        <CommentsPanel
+          comments={comments}
+          shown={showsAll ? all : own}
+          emptyText={
+            showsAll ? 'No comments on any version yet.' : 'No comments on this version yet.'
+          }
+          hint="Click the picture to pin a comment. Drag it to move around."
+          onOpen={openThread}
+          onWrite={selected && (() => comments.write(version))}
+        />
       </aside>
     </div>
-  );
-}
-
-/** By version, and in each of them by when they were started. */
-function newestFirst(threads: readonly PsdThread[], versions: readonly Version[]): PsdThread[] {
-  const place = new Map(versions.map(({ id }, index) => [id, index]));
-  return [...threads].sort(
-    (a, b) =>
-      (place.get(a.versionId) ?? 0) - (place.get(b.versionId) ?? 0) ||
-      b.createdAt.localeCompare(a.createdAt),
   );
 }
 
@@ -331,277 +301,11 @@ function VersionRow({
   );
 }
 
-function NoPicture({ version, file }: { version: Version; file: PsdFile }) {
-  const isComing = version.isCurrent && (file.status === 'queued' || file.status === 'processing');
-  if (isComing)
-    return (
-      <div className="notice viewer-stage-note" role="status">
-        <span className="spinner" aria-hidden="true" />
-        <p>The picture of this version is being made…</p>
-      </div>
-    );
+function NoPicture({ version }: { version: Version }) {
   return (
     <div className="notice viewer-stage-note" role="status">
       <h1>No preview</h1>
       <p>There is no picture of version {version.number}. General comments still work.</p>
     </div>
-  );
-}
-
-function PanelHead({
-  title,
-  onBack,
-  children,
-}: {
-  title: string;
-  onBack: () => void;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="popover__head review-head">
-      <button
-        className="icon-btn"
-        type="button"
-        aria-label="Back to all comments"
-        data-tip="Back to all comments"
-        onClick={onBack}
-      >
-        <Icon name="arrow-left" />
-      </button>
-      <span className="title">{title}</span>
-      {children}
-    </div>
-  );
-}
-
-function ThreadList({
-  threads,
-  versions,
-  showsAll,
-  onShowAll,
-  state,
-  onState,
-  isUnread,
-  onOpen,
-  onWrite,
-}: {
-  threads: readonly PsdThread[];
-  versions: readonly Version[];
-  showsAll: boolean;
-  onShowAll: (all: boolean) => void;
-  state: CommentFilter['state'];
-  onState: (state: CommentFilter['state']) => void;
-  isUnread: (thread: PsdThread) => boolean;
-  onOpen: (threadId: string) => void;
-  /** Missing for people who may not start a thread. */
-  onWrite?: () => void;
-}) {
-  const tab = (isAll: boolean, label: string) => (
-    <button
-      className="tab"
-      role="tab"
-      type="button"
-      aria-selected={showsAll === isAll}
-      onClick={() => onShowAll(isAll)}
-    >
-      {label}
-    </button>
-  );
-  const noteOf = ({ versionId, x }: PsdThread) => {
-    const number = versions.find(({ id }) => id === versionId)?.number;
-    const parts = [showsAll && `Version ${number}`, x === null && 'General comment'];
-    return parts.filter(Boolean).join(' · ');
-  };
-  const empty = {
-    all: showsAll ? 'No comments on any version yet.' : 'No comments on this version yet.',
-    open: 'No unresolved comments.',
-    resolved: 'No resolved comments.',
-  }[state];
-  return (
-    <>
-      <div className="rp__tabs">
-        <div className="tabs" role="tablist" aria-label="Comments">
-          {tab(false, 'This version')}
-          {tab(true, 'All versions')}
-        </div>
-        <button
-          className="icon-btn"
-          type="button"
-          aria-label="Filter comments"
-          aria-haspopup="menu"
-          aria-pressed={state !== 'all'}
-          onClick={(event) =>
-            toggleMenu(
-              event.currentTarget,
-              COMMENT_STATES.map(([value, label]) => ({
-                label,
-                checked: state === value,
-                run: () => onState(value),
-              })),
-              { placement: 'bottom-end' },
-            )
-          }
-        >
-          <Icon name="filter" />
-        </button>
-      </div>
-      <div className="rp__body">
-        {threads.length === 0 ? (
-          <p className="ps__hint review-empty">{empty}</p>
-        ) : (
-          <div className="comment-list">
-            {threads.map((thread) => (
-              <CommentItem
-                key={thread.id}
-                thread={thread}
-                note={noteOf(thread)}
-                isUnread={isUnread(thread)}
-                onClick={() => onOpen(thread.id)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-      {onWrite && (
-        <div className="review-foot">
-          <p>Click the picture to pin a comment. Drag it to move around.</p>
-          <button className="btn btn--secondary btn--md" type="button" onClick={onWrite}>
-            <Icon name="message-circle" />
-            Add a general comment
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
-
-type PanelProps = { version: Version; reviews: Reviews; onClose: () => void };
-
-function usePeople({ content }: Reviews) {
-  const userId = useAppStore((state) => state.user?.id);
-  return content!.people.filter(({ id }) => id !== userId);
-}
-
-function NewThreadPanel({
-  version,
-  place,
-  reviews,
-  onClose,
-}: PanelProps & { place?: PicturePlace }) {
-  const people = usePeople(reviews);
-  const key = `new ${version.id}`;
-  return (
-    <>
-      <PanelHead title="New comment" onBack={onClose} />
-      <p className="thread__note">
-        {place ? 'Pinned to the picture of' : 'About all of'} version {version.number}
-      </p>
-      <CommentField
-        // A click at another place goes on with the same text.
-        key={place && `${place.x} ${place.y}`}
-        label="Add a comment"
-        placeholder="Add a comment, @mention someone"
-        initial={drafts.get(key) ?? ''}
-        people={people}
-        onChange={(text) => drafts.set(key, text)}
-        onSend={(text) =>
-          attempt(async () => {
-            await reviews.start(version.id, place, text);
-            drafts.delete(key);
-            onClose();
-          })
-        }
-      />
-    </>
-  );
-}
-
-function ThreadPanel({
-  thread,
-  version,
-  psdId,
-  reviews,
-  onClose,
-}: PanelProps & { thread: PsdThread; psdId: string }) {
-  const people = usePeople(reviews);
-  const mayDelete = useMayDelete();
-  const [removal, setRemoval] = useState<Removal>();
-  const messages = useRef<HTMLDivElement>(null);
-  const { id, resolved, comments } = thread;
-  useEffect(() => {
-    const { current } = messages;
-    if (current) current.scrollTop = current.scrollHeight;
-  }, [comments.length]);
-
-  const setResolved = () =>
-    void attempt(async () => {
-      await reviews.resolve(id, !resolved);
-      if (resolved) return;
-      onClose();
-      showToast('Thread resolved', {
-        label: 'Undo',
-        run: () => void attempt(async () => void (await reviews.resolve(id, false))),
-      });
-    });
-  const items = (): MenuItem[] => [
-    { label: 'Copy link', run: () => copyLink(reviewPath(psdId, version.id, id)) },
-    'separator',
-    {
-      label: 'Delete thread…',
-      danger: true,
-      disabled: !comments.every(mayDelete),
-      run: () => setRemoval(threadRemoval(() => reviews.remove(id).then(onClose))),
-    },
-  ];
-  return (
-    <section className="review-thread" aria-label="Comment thread">
-      <PanelHead title={`Version ${version.number}`} onBack={onClose}>
-        {resolved && <ResolvedMark />}
-        <button className="btn btn--secondary" type="button" onClick={setResolved}>
-          {resolved ? 'Reopen' : 'Resolve'}
-        </button>
-        <button
-          className="icon-btn"
-          type="button"
-          aria-label="More"
-          aria-haspopup="menu"
-          onClick={(event) =>
-            toggleMenu(event.currentTarget, items(), { placement: 'bottom-end', compact: true })
-          }
-        >
-          <Icon name="ellipsis" />
-        </button>
-      </PanelHead>
-      <div ref={messages} className="thread__msgs">
-        {thread.x === null && <p className="thread__note">General comment</p>}
-        {comments.map((comment) => (
-          <CommentMessage
-            key={comment.id}
-            comment={comment}
-            people={people}
-            onEdit={async (text) => void (await reviews.edit(id, comment.id, text))}
-            onRemove={() =>
-              reviews.removeComment(id, comment.id).then(() => {
-                if (comments.length === 1) onClose();
-              })
-            }
-          />
-        ))}
-      </div>
-      <CommentField
-        label="Reply"
-        placeholder="Reply, @mention someone"
-        initial={drafts.get(id) ?? ''}
-        people={people}
-        onChange={(text) => drafts.set(id, text)}
-        onSend={(text) =>
-          attempt(async () => {
-            await reviews.reply(id, text);
-            drafts.delete(id);
-          })
-        }
-      />
-      {removal && <RemovalDialog removal={removal} onClose={() => setRemoval(undefined)} />}
-    </section>
   );
 }

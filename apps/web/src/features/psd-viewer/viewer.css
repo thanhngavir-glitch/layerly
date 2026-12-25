@@ -121,6 +121,11 @@
 }
 
 /* The panel */
+.tab__count {
+  margin-left: var(--sp-2);
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
 .viewer-facts {
   padding: 0 var(--sp-5);
 }

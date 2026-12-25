@@ -13,6 +13,8 @@ import type { PsdViewer } from './viewer.js';
 /** Moving less than this is still a click. */
 const DRAG_DISTANCE = 4;
 
+const CURSORS = { select: 'default', hand: 'grab', comment: 'copy' };
+
 type Drag = {
   start: Point;
   last: Point;
@@ -41,12 +43,15 @@ export function ViewerCanvas({
   previewUrl,
   isPanning,
   menuFor,
+  onComment,
 }: {
   viewer: PsdViewer;
   previewUrl: string;
   /** While Space is held. */
   isPanning: boolean;
   menuFor: (id: number) => Parameters<typeof openMenuAt>[2];
+  /** A click with the comment tool, in the measures of the document. */
+  onComment: (at: Point) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<Drag>(undefined);
@@ -108,6 +113,7 @@ export function ViewerCanvas({
   };
   /** What a drag does is decided by where it starts. */
   const modeOf = ({ origin, isArea }: Drag): Drag['mode'] => {
+    if (tool === 'comment') return 'pan';
     if (isArea) return 'area';
     // Nobody can see yet what is a layer.
     if (!viewer.showsLayers.value) return 'idle';
@@ -123,7 +129,7 @@ export function ViewerCanvas({
         tabIndex={0}
         aria-label="Canvas"
         data-shows={showsLayers ? 'layers' : 'preview'}
-        style={{ cursor: isGrabbing ? 'grabbing' : isHand ? 'grab' : 'default' }}
+        style={{ cursor: isGrabbing ? 'grabbing' : isHand ? 'grab' : CURSORS[tool] }}
         onPointerDown={(event) => {
           const opensMenu = isMac() && event.ctrlKey && !event.metaKey;
           if (event.button === 2 || (opensMenu && event.button === 0)) return;
@@ -146,9 +152,12 @@ export function ViewerCanvas({
           if (!current) return;
           const point = pointOf(event);
           const { start, last, origin } = current;
-          if (current.mode === 'pan') viewer.camera.pan(last.x - point.x, last.y - point.y);
           const isFar = Math.hypot(point.x - start.x, point.y - start.y) >= DRAG_DISTANCE;
-          if (current.mode === 'click' && isFar) current.mode = modeOf(current);
+          if (current.mode === 'click' && isFar) {
+            current.mode = modeOf(current);
+            setGrabbing(current.mode === 'pan');
+          }
+          if (current.mode === 'pan') viewer.camera.pan(last.x - point.x, last.y - point.y);
           const now = viewer.camera.screenToWorld(point);
           if (current.mode === 'move') {
             const by = { x: now.x - origin.x, y: now.y - origin.y };
@@ -169,7 +178,9 @@ export function ViewerCanvas({
           const isClick = drag.current?.mode === 'click';
           endDrag();
           viewer.arrangement.endDrag();
-          if (isClick) void pick(pointOf(event), event.shiftKey || event.metaKey || event.ctrlKey);
+          if (!isClick) return;
+          if (tool === 'comment') onComment(viewer.camera.screenToWorld(pointOf(event)));
+          else void pick(pointOf(event), event.shiftKey || event.metaKey || event.ctrlKey);
         }}
         onPointerCancel={() => {
           endDrag();

@@ -16,6 +16,9 @@ describe('where to go after signing in', () => {
     expect(from('/psd/a1/versions')).toBe('/psd/a1/versions');
     expect(from('/psd/a1/versions/b2?thread=c3')).toBe('/psd/a1/versions/b2?thread=c3');
     expect(from('/psd/a1/other/b2')).toBeUndefined();
+    expect(from('/psd/a1?thread=c3')).toBe('/psd/a1?thread=c3');
+    expect(from('/psd/a1?comments')).toBe('/psd/a1?comments');
+    expect(from('/psd/a1?next=c3')).toBeUndefined();
   });
   it('is the file that an invite was made for', () => {
     expect(invitePath('fresh-mango-42', '/editor/a1-b2')).toBe(

@@ -4,7 +4,7 @@ import { navigate } from '../../app/router.js';
 import { useAppStore } from '../../app/store.js';
 import { timeAgo } from '../../files/relative-time.js';
 import { Workspace } from '../../files/Workspace.js';
-import { reviewPath } from '../psd-library/library.js';
+import { commentsPath, reviewPath } from '../psd-library/library.js';
 import { useLiveReload } from '../psd-library/live-updates.js';
 import { EmptyState, LoadFailure } from '../psd-library/parts.js';
 import { CommentCount } from './CommentCount.js';
@@ -124,7 +124,9 @@ function SavedLately({ onlyOpen }: { onlyOpen: boolean }) {
 
 function SavedRow({ version, isNew }: { version: SavedVersion; isNew: boolean }) {
   const { psd, folder, number, author, createdAt } = version;
-  const path = reviewPath(psd.id, version.id);
+  // The file shows what is still to do from all its versions.
+  const isInFile = version.isCurrent || version.openComments > 0;
+  const path = isInFile ? commentsPath(psd.id) : reviewPath(psd.id, version.id);
   return (
     <a
       className="review-row"

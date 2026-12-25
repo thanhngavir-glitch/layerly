@@ -1,4 +1,4 @@
-import { Camera } from '@design-studio/editor-engine';
+import { Camera, type WheelInput } from '@design-studio/editor-engine';
 import {
   useEffect,
   useLayoutEffect,
@@ -7,11 +7,12 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
-import { CommentPin } from '../../editor/CommentPin.js';
 import { Icon, type IconName } from '../../ui/Icon.js';
 import { listenToWheel } from '../../ui/canvas-wheel.js';
 import { useSignal } from '../../ui/use-signal.js';
-import type { PicturePlace, PsdThread } from './reviews-api.js';
+import type { Picture } from './CommentOverlay.js';
+import type { PicturePlace } from './reviews-api.js';
+import type { Size } from './shown-threads.js';
 
 /** Moving less than this is still a click. */
 const DRAG_DISTANCE = 4;
@@ -20,39 +21,32 @@ const PADDING = 48;
 /** Small pictures are enlarged to be seen, but not until they are only squares. */
 const MAX_FIT_ZOOM = 4;
 
-type Size = { width: number; height: number };
 type Drag = { startX: number; startY: number; x: number; y: number; isMoving: boolean };
 
-/** A version as a large picture with the pins of its threads. */
+/** A version as a large picture that comments can be pinned to. */
 export function ReviewPicture({
   url,
   label,
-  threads,
-  openId,
-  draft,
-  onOpen,
   onPlace,
   canPlace,
   missing,
+  children,
 }: {
   url: string;
   label: string;
-  /** Those that have a place in the picture. */
-  threads: readonly PsdThread[];
-  openId?: string;
-  /** Where a new thread is going to be. */
-  draft?: PicturePlace;
-  /** Without a thread, the one that is open is closed. */
-  onOpen: (threadId?: string) => void;
-  onPlace: (place: PicturePlace) => void;
+  /** A click, without a place when it was next to the picture. */
+  onPlace: (place?: PicturePlace) => void;
   /** Whether a click starts a thread. */
   canPlace: boolean;
   /** What is shown when there is no picture. */
   missing: ReactNode;
+  /** What lies on the picture. It is there without one, too. */
+  children: (picture?: Picture) => ReactNode;
 }) {
   const [camera] = useState(() => new Camera());
   const { x, y, zoom } = useSignal(camera);
   const box = useRef<HTMLDivElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag>(undefined);
   const [size, setSize] = useState<Size>();
   const [shown, setShown] = useState<string>();
@@ -73,16 +67,17 @@ export function ReviewPicture({
   };
   // Versions of one size stay where they are, so that they can be compared.
   useLayoutEffect(fit, [size?.width, size?.height]);
+  const onWheel = (input: WheelInput) => {
+    isFitted.current = false;
+    camera.wheel(input);
+  };
   const latestFit = useRef(fit);
   latestFit.current = fit;
   useEffect(() => {
     const element = box.current!;
     const resize = new ResizeObserver(() => isFitted.current && latestFit.current());
     resize.observe(element);
-    const stopWheel = listenToWheel(element, camera, (input) => {
-      isFitted.current = false;
-      camera.wheel(input);
-    });
+    const stopWheel = listenToWheel(surface.current!, camera, onWheel);
     return () => {
       resize.disconnect();
       stopWheel();
@@ -127,12 +122,7 @@ export function ReviewPicture({
     const at = camera.screenToWorld({ x: event.clientX - left, y: event.clientY - top });
     const place = { x: at.x / size.width, y: at.y / size.height };
     const isInside = [place.x, place.y].every((share) => share >= 0 && share <= 1);
-    if (isInside) onPlace(place);
-    else onOpen(undefined);
-  };
-  const styleOf = (place: PicturePlace) => {
-    const at = camera.worldToScreen({ x: place.x * size!.width, y: place.y * size!.height });
-    return { left: at.x, top: at.y };
+    onPlace(isInside ? place : undefined);
   };
   const button = (icon: IconName, name: string, run: () => void) => (
     <button
@@ -151,6 +141,7 @@ export function ReviewPicture({
     <>
       <div ref={box} className="review-picture">
         <div
+          ref={surface}
           className={`viewport${canPlace ? ' can-place' : ''}${isGrabbing ? ' is-grabbing' : ''}`}
           data-testid="review-picture"
           onPointerDown={onPointerDown}
@@ -183,24 +174,7 @@ export function ReviewPicture({
             />
           )}
         </div>
-        {isReady && (
-          <div className="overlay" role="group" aria-label="Comment pins">
-            {threads.map((thread) => (
-              <CommentPin
-                key={thread.id}
-                thread={thread}
-                style={styleOf({ x: thread.x!, y: thread.y! })}
-                isOpen={thread.id === openId}
-                onClick={() => onOpen(thread.id === openId ? undefined : thread.id)}
-              />
-            ))}
-            {draft && (
-              <span className="pin is-new is-active" style={styleOf(draft)}>
-                <Icon name="message-circle" />
-              </span>
-            )}
-          </div>
-        )}
+        {children(isReady ? { camera, size, onWheel } : undefined)}
       </div>
       {failed === url && missing}
       {failed !== url && !isReady && (

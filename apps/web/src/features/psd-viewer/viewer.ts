@@ -16,7 +16,7 @@ import { PictureStore, type LoadProgress } from './picture-store.js';
 import { StagePainter, type Checker, type StageView } from './stage-painter.js';
 import { treeRows } from './tree-rows.js';
 
-export type Tool = 'select' | 'hand';
+export type Tool = 'select' | 'hand' | 'comment';
 export type { LoadProgress, Selection };
 
 const NOTHING: Selection = { ids: new Set() };
@@ -35,7 +35,6 @@ const picturesOf = (node: PsdNode): PsdPicture[] =>
  */
 export class PsdViewer {
   readonly camera = new Camera();
-  readonly tool = new Signal<Tool>('select');
   readonly selection = new Signal<Selection>(NOTHING);
   readonly area = new Signal<Rect | undefined>(undefined);
   /** The layer the pointer is over in the list. */
@@ -64,6 +63,7 @@ export class PsdViewer {
   constructor(
     readonly manifest: PsdManifest,
     readonly urlOf: (hash: string) => string,
+    readonly tool = new Signal<Tool>('select'),
   ) {
     const all: PsdPicture[] = [];
     for (const { node } of walkNodes(manifest.children)) all.push(...picturesOf(node));

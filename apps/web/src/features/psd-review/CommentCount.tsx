@@ -1,6 +1,6 @@
 import { navigate } from '../../app/router.js';
 import { Icon } from '../../ui/Icon.js';
-import { counted, reviewPath, type PsdFile } from '../psd-library/library.js';
+import { commentsPath, type PsdFile } from '../psd-library/library.js';
 import './count.css';
 
 /** How many threads are waiting. When all are resolved it says so quietly. */
@@ -24,33 +24,11 @@ export function CommentsChip({ psd }: { psd: PsdFile }) {
       data-tip="Show comments"
       onClick={(event) => {
         event.stopPropagation();
-        navigate(reviewPath(psd.id));
+        navigate(commentsPath(psd.id));
       }}
       onDoubleClick={(event) => event.stopPropagation()}
     >
       <CommentCount open={psd.openComments} />
     </button>
-  );
-}
-
-/** Leads from a file to what people say about all its versions. */
-export function CommentsSection({ psd }: { psd: PsdFile }) {
-  return (
-    <section className="ps photoshop-section" aria-label="Comments">
-      <div className="ps__head">
-        <span className="ps__title">Comments</span>
-      </div>
-      <div className="photoshop-section__body">
-        {psd.openComments > 0 && <CommentCount open={psd.openComments} />}
-        <button
-          className="btn btn--secondary btn--md"
-          type="button"
-          aria-label={`Show comments, ${counted(psd.openComments, 'unresolved comment')}`}
-          onClick={() => navigate(reviewPath(psd.id))}
-        >
-          Show comments
-        </button>
-      </div>
-    </section>
   );
 }

@@ -75,25 +75,8 @@
 .review-picture .viewport.is-grabbing {
   cursor: grabbing;
 }
-.review-picture .overlay {
-  overflow: hidden;
-}
 
 /* The panel */
-.review-head {
-  gap: var(--sp-3);
-  padding: 0 var(--sp-4);
-}
-.review-thread {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  user-select: text;
-}
-.review-empty {
-  padding-top: var(--sp-5);
-}
 .review-foot {
   padding: var(--sp-5);
   border-top: 1px solid var(--border);
@@ -103,9 +86,6 @@
 .review-foot p {
   margin: 0;
   color: var(--text-secondary);
-}
-.review .thread__note {
-  padding-bottom: var(--sp-4);
 }
 .review .rp__tabs .tabs {
   flex: 1;

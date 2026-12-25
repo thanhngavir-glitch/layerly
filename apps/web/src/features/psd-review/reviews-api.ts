@@ -2,6 +2,7 @@ import {
   threadsApi,
   type CommentRecord,
   type CommentText,
+  type PersonRef,
   type Thread,
 } from '../../app/comments-api.js';
 import { api, send } from '../../app/api.js';
@@ -18,10 +19,22 @@ export type PsdThread = Thread & {
   comments: CommentRecord[];
 };
 
+/** A version that threads can be about. */
+export type DiscussedVersion = {
+  id: string;
+  number: number;
+  /** It never was the current one. */
+  isConflict: boolean;
+  /** Of its picture, when it is known and comments have a place in it. */
+  size: { width: number; height: number } | null;
+};
+type Discussion = { threads: PsdThread[]; people: PersonRef[]; versions: DiscussedVersion[] };
+
 export function reviewsApi(psdId: string) {
   const base = `/api/psds/${psdId}/comments`;
   return {
     ...threadsApi<PsdThread>(base),
+    load: () => api<Discussion>(base),
     start: (versionId: string, place: PicturePlace | undefined, text: CommentText) =>
       send<PsdThread>('POST', `/api/psds/${psdId}/versions/${versionId}/comments`, {
         ...place,

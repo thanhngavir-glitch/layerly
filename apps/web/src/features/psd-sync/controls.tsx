@@ -6,7 +6,7 @@ import { Icon } from '../../ui/Icon.js';
 import type { MenuItem } from '../../ui/Menu.js';
 import { showToast } from '../../ui/Toast.js';
 import { useSignal } from '../../ui/use-signal.js';
-import { reviewPath, type PsdFile } from '../psd-library/library.js';
+import { commentsPath, type PsdFile } from '../psd-library/library.js';
 import { openSyncDialog } from './dialogs-state.js';
 import { namesOf } from './EditDialog.js';
 import { SyncStatus } from './FilesDialog.js';
@@ -29,7 +29,7 @@ const isMine = (psd: PsdFile) =>
 export function editItems(psd: PsdFile, folder: string): MenuItem[] {
   const looking: MenuItem[] = [
     { label: 'Versions', run: () => openSyncDialog({ kind: 'versions', psdId: psd.id }) },
-    { label: 'Comments', run: () => navigate(reviewPath(psd.id)) },
+    { label: 'Comments', run: () => navigate(commentsPath(psd.id)) },
   ];
   if (psd.role !== 'editor') return looking;
   return [

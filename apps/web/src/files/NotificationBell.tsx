@@ -15,7 +15,7 @@ import {
   psdNotices,
 } from '../app/notifications.js';
 import { navigate } from '../app/router.js';
-import { reviewPath } from '../features/psd-library/library.js';
+import { viewerPath } from '../features/psd-library/library.js';
 import { watchLibrary } from '../features/psd-library/live-updates.js';
 import { openSyncDialog } from '../features/psd-sync/dialogs-state.js';
 import { Icon } from '../ui/Icon.js';
@@ -73,7 +73,7 @@ export function NotificationBell() {
       read: item.read || item.resolved,
       run: () => {
         void markPsdCommentsRead(item.threadId).catch(() => undefined);
-        navigate(reviewPath(item.psd.id, item.version.id, item.threadId));
+        navigate(viewerPath(item.psd.id, item.threadId));
       },
     })),
     ...notices.map((notice) => ({

@@ -5,6 +5,7 @@ import { timeAgo } from '../../files/relative-time.js';
 import { Dialog } from '../../ui/Dialog.js';
 import { showToast } from '../../ui/Toast.js';
 import {
+  commentsPath,
   download,
   formatBytes,
   openFile,
@@ -111,7 +112,7 @@ export function VersionsDialog({ psdId }: { psdId: string }) {
               type="button"
               onClick={() => {
                 closeSyncDialog();
-                navigate(reviewPath(psdId, selected.id));
+                navigate(selected.isCurrent ? commentsPath(psdId) : reviewPath(psdId, selected.id));
               }}
             >
               Comments on version {selected.number}

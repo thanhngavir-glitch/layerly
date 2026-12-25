@@ -7,8 +7,17 @@ const PAN_STEP = 40;
 const MOVE_STEP = 1;
 const LARGE_MOVE_STEP = 10;
 
+/** What the keys do that is not about layers. */
+export type CommentKeys = {
+  /** Takes the comment tool, for those who may. */
+  start: () => void;
+  togglePins: () => void;
+  /** Puts away what is open, or else the tool. Returns false when there was nothing. */
+  stepBack: () => boolean;
+};
+
 /** The same keys as in the editor, for what one can do here. Returns whether it was one. */
-function press(viewer: PsdViewer, event: KeyboardEvent): boolean {
+function press(viewer: PsdViewer, comments: CommentKeys, event: KeyboardEvent): boolean {
   const { key, code, shiftKey: shift, altKey: alt } = event;
   const mod = event.metaKey || event.ctrlKey;
   const run = (action: () => void) => {
@@ -34,9 +43,11 @@ function press(viewer: PsdViewer, event: KeyboardEvent): boolean {
   if (shift && code === 'Digit2') return run(() => viewer.zoomToSelection());
   if (shift && key === 'Enter') return run(() => viewer.selectParent());
   if (key === 'Escape')
-    return run(() =>
-      viewer.arrangement.isDragging ? viewer.arrangement.cancelDrag() : viewer.clear(),
-    );
+    return run(() => {
+      if (viewer.arrangement.isDragging) viewer.arrangement.cancelDrag();
+      else if (!comments.stepBack()) viewer.clear();
+    });
+  if (key === 'c' || key === 'C') return run(shift ? comments.togglePins : comments.start);
   if (key === 'v' || key === 'V') return run(() => viewer.tool.publish('select'));
   if (key === 'h' || key === 'H') return run(() => viewer.tool.publish('hand'));
   const arrows: Record<string, [number, number]> = {
@@ -56,7 +67,11 @@ function press(viewer: PsdViewer, event: KeyboardEvent): boolean {
   return true;
 }
 
-export function listenToKeys(viewer: PsdViewer, holdSpace: (isHeld: boolean) => void): () => void {
+export function listenToKeys(
+  viewer: PsdViewer,
+  holdSpace: (isHeld: boolean) => void,
+  comments: () => CommentKeys,
+): () => void {
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target instanceof Element ? event.target : document.body;
     if (event.defaultPrevented || event.isComposing || target.closest(TYPING)) return;
@@ -67,7 +82,7 @@ export function listenToKeys(viewer: PsdViewer, holdSpace: (isHeld: boolean) => 
       holdSpace(true);
       return;
     }
-    if (press(viewer, event)) event.preventDefault();
+    if (press(viewer, comments(), event)) event.preventDefault();
   };
   const onKeyUp = (event: KeyboardEvent) => {
     if (event.key === ' ') holdSpace(false);

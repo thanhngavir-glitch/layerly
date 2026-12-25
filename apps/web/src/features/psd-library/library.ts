@@ -41,10 +41,14 @@ export type OnConflict = 'replace' | 'keep-both';
 export const PSD_ENDINGS = '.psd,.psb';
 export const LIBRARY_PATH = '/psd';
 export const folderPath = (id: string) => `/psd/folder/${id}`;
-export const viewerPath = (id: string) => `/psd/${id}`;
+/** A file, with one of its comments open if there is one given. */
+export const viewerPath = (id: string, threadId?: string) =>
+  `/psd/${id}${threadId ? `?thread=${threadId}` : ''}`;
+/** A file with the list of its comments. */
+export const commentsPath = (id: string) => `/psd/${id}?comments`;
 /** What was saved lately, for those who look through it. */
 export const REVIEWS_PATH = '/psd/reviews';
-/** The comments on a file. Without a version they start with the newest one. */
+/** A version of a file with its comments. The current one opens as the file itself. */
 export const reviewPath = (id: string, versionId?: string, threadId?: string) =>
   `/psd/${id}/versions${versionId ? `/${versionId}` : ''}${threadId ? `?thread=${threadId}` : ''}`;
 
