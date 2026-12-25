@@ -43,6 +43,8 @@ export class DocumentSyncClient {
   private heartbeatTimer?: ReturnType<typeof setInterval>;
   private backoffMs = FIRST_BACKOFF_MS;
   private welcomed = false;
+  /** Whether the content of the file has arrived. Right after the welcome it is still missing. */
+  private hasContent = false;
   private nextSeq = 1;
   private readonly pending = new Map<number, Uint8Array>();
   private stopped = true;
@@ -141,6 +143,10 @@ export class DocumentSyncClient {
         this.flush();
         break;
       case 'sync':
+        this.store.importRemote(decodeBytes(message.update));
+        this.hasContent = true;
+        this.reportStatus();
+        break;
       case 'update':
         this.store.importRemote(decodeBytes(message.update));
         break;
@@ -205,6 +211,7 @@ export class DocumentSyncClient {
     const socket = this.socket;
     this.socket = undefined;
     this.welcomed = false;
+    this.hasContent = false;
     if (!socket) return;
     socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
     socket.close();
@@ -229,7 +236,7 @@ export class DocumentSyncClient {
   }
 
   private reportStatus(): void {
-    if (!this.welcomed) return;
+    if (!this.hasContent) return;
     this.setStatus(this.pending.size > 0 || this.flushTimer ? 'saving' : 'saved');
   }
 

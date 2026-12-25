@@ -349,7 +349,8 @@ export class DocumentStore {
   }
 
   private emitBatch(batch: LoroEventBatch): void {
-    const origin = batch.origin ?? (batch.by === 'import' ? 'remote' : this.transactionOrigin);
+    // Loro gives an empty origin to changes that came from somewhere else.
+    const origin = batch.origin || (batch.by === 'import' ? 'remote' : this.transactionOrigin);
     for (const event of batch.events) {
       const treeId = event.path.find((part: string | number): part is string => typeof part === 'string' && part.includes('@'));
       if (event.diff.type === 'map') {

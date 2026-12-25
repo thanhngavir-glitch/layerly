@@ -20,10 +20,18 @@ class FakeSocket {
   receive(message: object): void {
     this.onmessage?.({ data: JSON.stringify(message) });
   }
-  accept(): void {
+  welcome(): void {
     this.readyState = 1;
     this.onopen?.();
     this.receive({ type: 'welcome', role: 'editor', peers: [] });
+  }
+  accept(content = new DocumentStore()): void {
+    this.welcome();
+    this.deliver('sync', content);
+  }
+  deliver(type: 'sync' | 'update', content: DocumentStore): void {
+    const update = Buffer.from(content.exportUpdates()).toString('base64');
+    this.receive({ type, update });
   }
   updates(): { clientSeq: number; update: string }[] {
     return this.sent.filter((message) => message.type === 'update');
@@ -35,6 +43,7 @@ class FakeSocket {
 
 describe('sync connection', () => {
   let store: DocumentStore;
+  let content: DocumentStore;
   let sockets: FakeSocket[];
   let statuses: SyncStatus[];
   let fatal: string[];
@@ -64,7 +73,8 @@ describe('sync connection', () => {
       onFatal: (reason) => fatal.push(reason),
     });
     client.start();
-    last().accept();
+    content = new DocumentStore();
+    last().accept(content);
   });
   afterEach(() => {
     client.stop();
@@ -81,15 +91,31 @@ describe('sync connection', () => {
     expect(statuses.at(-1)).toBe('saved');
   });
 
+  it('has nothing to save when somebody else changes the file', () => {
+    content.transact('seed', (current) => {
+      current.createNode('FRAME', undefined, { name: 'remote-frame' });
+    });
+    last().deliver('update', content);
+    vi.advanceTimersByTime(100);
+    expect(statuses).toEqual(['saved']);
+    expect(last().updates()).toHaveLength(0);
+  });
+
+  it('is not ready before the content of the file has arrived', () => {
+    last().onclose?.();
+    vi.advanceTimersByTime(200);
+    last().welcome();
+    expect(statuses.at(-1)).toBe('offline');
+    last().accept();
+    expect(statuses.at(-1)).toBe('saved');
+  });
+
   it('sends each local change once and never echoes remote changes', () => {
-    const remote = new DocumentStore();
+    const remote = content;
     remote.transact('seed', (current) => {
       current.createNode('FRAME', undefined, { name: 'remote-frame' });
     });
-    last().receive({
-      type: 'sync',
-      update: Buffer.from(remote.exportUpdates()).toString('base64'),
-    });
+    last().deliver('update', remote);
     draw('one');
     vi.advanceTimersByTime(100);
     draw('two');
