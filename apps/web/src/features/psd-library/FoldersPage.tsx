@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { errorMessage } from '../../app/api.js';
+import { useMay } from '../../app/roles.js';
 import { navigate } from '../../app/router.js';
 import { Workspace } from '../../files/Workspace.js';
 import { Icon } from '../../ui/Icon.js';
@@ -30,6 +31,7 @@ export function FoldersPage() {
   const [renaming, setRenaming] = useState<string>();
   const [deleting, setDeleting] = useState<PsdFolderSummary>();
   const [isCreating, setCreating] = useState(false);
+  const mayWrite = useMay('writeLibrary');
 
   // Answers can arrive in another order than the questions.
   const round = useRef(0);
@@ -100,7 +102,9 @@ export function FoldersPage() {
         <div>
           {query
             ? `No folders match “${query}”.`
-            : 'No folders yet. Create one to share Photoshop files with the team.'}
+            : mayWrite
+              ? 'No folders yet. Create one to share Photoshop files with the team.'
+              : 'No folders yet.'}
         </div>
       </EmptyState>
     );
@@ -156,18 +160,20 @@ export function FoldersPage() {
       page="psd"
       search={{ value: query, onChange: setQuery }}
       actions={
-        <button
-          className="btn btn--primary btn--md"
-          type="button"
-          onClick={() => setCreating(true)}
-        >
-          <Icon name="folder-plus" />
-          New folder
-        </button>
+        mayWrite && (
+          <button
+            className="btn btn--primary btn--md"
+            type="button"
+            onClick={() => setCreating(true)}
+          >
+            <Icon name="folder-plus" />
+            New folder
+          </button>
+        )
       }
     >
       {content}
-      {isCreating && (
+      {isCreating && mayWrite && (
         <NewFolderDialog
           onClose={() => setCreating(false)}
           onCreate={async (name) => {

@@ -1,0 +1,17 @@
+/* How many threads are waiting, on cards and in lists */
+.comment-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--accent-text);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+.comment-count.is-resolved {
+  color: var(--text-secondary);
+  font-weight: var(--fw-regular);
+}
+.comment-count.is-resolved .i {
+  opacity: 0.7;
+}

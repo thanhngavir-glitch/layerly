@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ApiError, errorMessage } from '../../app/api.js';
+import { NO_LIBRARY_CHANGES } from '../../app/roles.js';
 import { navigate } from '../../app/router.js';
 import { timeAgo } from '../../files/relative-time.js';
 import { Workspace } from '../../files/Workspace.js';
@@ -31,6 +32,7 @@ import {
   LinkChip,
   pickUploads,
 } from '../psd-sync/index.js';
+import { CommentsChip } from '../psd-review/CommentCount.js';
 import { uploads } from './UploadHost.js';
 
 type Layout = 'grid' | 'list';
@@ -144,8 +146,8 @@ export function FolderPage({ folderId }: { folderId: string }) {
     onDragOver: (event: DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
-      event.dataTransfer.dropEffect = canEdit ? 'copy' : 'none';
-      setDropping(canEdit);
+      event.dataTransfer.dropEffect = 'copy';
+      setDropping(content !== undefined);
     },
     onDragLeave: (event: DragEvent) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
@@ -156,6 +158,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
       event.preventDefault();
       setDropping(false);
       if (canEdit) void droppedFiles(event.dataTransfer).then(add);
+      else if (content) showToast(NO_LIBRARY_CHANGES);
     },
   };
 
@@ -212,6 +215,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
                   <span className="fcard__work">
                     <EditingNote psd={file} />
                     <LinkChip psdId={file.id} />
+                    <CommentsChip psd={file} />
                   </span>
                 </div>
                 <MoreButton name={file.name} items={actions.menu} />
@@ -262,6 +266,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
                     <Status file={file} />
                     <EditingNote psd={file} />
                     <LinkChip psdId={file.id} />
+                    <CommentsChip psd={file} />
                   </span>
                 </td>
                 <td>{formatBytes(file.size)}</td>
@@ -293,7 +298,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
     </button>
   );
   return (
-    <div className={`drop-area${isDropping ? ' is-dropping' : ''}`} {...dropProps}>
+    <div className={`drop-area${isDropping && canEdit ? ' is-dropping' : ''}`} {...dropProps}>
       <Workspace
         crumb={content?.project.name ?? 'Folder'}
         parent={{ label: 'PSD Library', path: LIBRARY_PATH }}
@@ -370,7 +375,11 @@ export function FolderPage({ folderId }: { folderId: string }) {
         )}
         {list}
       </Workspace>
-      {isDropping && <div className="drop-hint">Drop to upload to “{content?.project.name}”</div>}
+      {isDropping && (
+        <div className={`drop-hint${canEdit ? '' : ' is-refused'}`}>
+          {canEdit ? `Drop to upload to “${content?.project.name}”` : NO_LIBRARY_CHANGES}
+        </div>
+      )}
       {deleting && (
         <DeleteDialog
           kind="file"

@@ -13,6 +13,9 @@ describe('where to go after signing in', () => {
     expect(from('/psd/a1-b2')).toBe('/psd/a1-b2');
     expect(from('/login?next=%2Fpsd%2Ffolder%2Fa1-b2')).toBe('/psd/folder/a1-b2');
     expect(from('/psd')).toBeUndefined();
+    expect(from('/psd/a1/versions')).toBe('/psd/a1/versions');
+    expect(from('/psd/a1/versions/b2?thread=c3')).toBe('/psd/a1/versions/b2?thread=c3');
+    expect(from('/psd/a1/other/b2')).toBeUndefined();
   });
   it('is the file that an invite was made for', () => {
     expect(invitePath('fresh-mango-42', '/editor/a1-b2')).toBe(

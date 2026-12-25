@@ -17,7 +17,7 @@ export function invitePath(code: string, next?: string): string {
   return query.size > 0 ? `/signup?${query}` : '/signup';
 }
 
-const FILE = /^\/(editor\/[\w-]+(\?thread=[\w-]+)?|psd\/(folder\/)?[\w-]+)$/;
+const FILE = /^\/(editor\/[\w-]+(\?thread=[\w-]+)?|psd\/(folder\/)?[\w-]+|psd\/[\w-]+\/versions(\/[\w-]+)?(\?thread=[\w-]+)?)$/;
 
 /**
  * Where to go after signing in, if that is a file or a folder. Anything else could lead to another

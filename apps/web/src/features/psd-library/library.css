@@ -63,6 +63,10 @@
   font-weight: var(--fw-medium);
   pointer-events: none;
 }
+.drop-hint.is-refused {
+  background: var(--bg-menu);
+  color: var(--text-on-menu);
+}
 
 /* What is being uploaded, on every page */
 .psd-uploads {

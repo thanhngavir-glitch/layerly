@@ -2,15 +2,20 @@ import { useEffect } from 'react';
 import { filePath } from '../app/links.js';
 import {
   describeNotification,
+  describePsdComment,
   describePsdNotice,
   loadNotifications,
+  loadPsdCommentNotices,
   loadPsdNotices,
+  markPsdCommentsRead,
   markPsdNoticesRead,
   markRead,
   notifications,
+  psdCommentNotices,
   psdNotices,
 } from '../app/notifications.js';
 import { navigate } from '../app/router.js';
+import { reviewPath } from '../features/psd-library/library.js';
 import { watchLibrary } from '../features/psd-library/live-updates.js';
 import { openSyncDialog } from '../features/psd-sync/dialogs-state.js';
 import { Icon } from '../ui/Icon.js';
@@ -22,21 +27,28 @@ const REFRESH_MS = 30_000;
 const MAX_SHOWN = 12;
 
 /**
- * Mentions, replies and new versions of Photoshop files. The server tells when files change. It
- * does not for comments, so the page asks for them now and then.
+ * Mentions, replies, and what happens to Photoshop files. The server tells when something about
+ * those changes. It does not for design files, so the page asks for them now and then.
  */
 export function NotificationBell() {
   const comments = useSignal(notifications);
   const notices = useSignal(psdNotices);
+  const psdComments = useSignal(psdCommentNotices);
   useEffect(() => {
-    const loadNotices = () => void loadPsdNotices().catch(() => undefined);
+    const loadComments = () => void loadPsdCommentNotices().catch(() => undefined);
+    const loadNotices = () => {
+      void loadPsdNotices().catch(() => undefined);
+      loadComments();
+    };
     const load = () => {
       if (document.visibilityState !== 'visible') return;
       void loadNotifications().catch(() => undefined);
       loadNotices();
     };
     load();
-    const unwatch = watchLibrary(loadNotices);
+    const unwatch = watchLibrary(({ isAboutComments }) =>
+      isAboutComments ? loadComments() : loadNotices(),
+    );
     const timer = setInterval(load, REFRESH_MS);
     window.addEventListener('focus', load);
     return () => {
@@ -51,8 +63,18 @@ export function NotificationBell() {
       label: describeNotification(item),
       icon: item.kind === 'mention' ? ('at-sign' as const) : ('message-circle' as const),
       createdAt: item.createdAt,
-      read: item.read,
+      read: item.read || item.resolved,
       run: () => navigate(filePath(item.fileId, item.threadId)),
+    })),
+    ...psdComments.map((item) => ({
+      label: describePsdComment(item),
+      icon: item.kind === 'mention' ? ('at-sign' as const) : ('message-circle' as const),
+      createdAt: item.createdAt,
+      read: item.read || item.resolved,
+      run: () => {
+        void markPsdCommentsRead(item.threadId).catch(() => undefined);
+        navigate(reviewPath(item.psd.id, item.version.id, item.threadId));
+      },
     })),
     ...notices.map((notice) => ({
       label: describePsdNotice(notice),
@@ -83,6 +105,7 @@ export function NotificationBell() {
       run: () => {
         void markRead().catch(() => undefined);
         void markPsdNoticesRead().catch(() => undefined);
+        void markPsdCommentsRead().catch(() => undefined);
       },
     },
   ];

@@ -31,6 +31,8 @@ export type PsdFile = {
   uploader: Person | null;
   /** Who works on it in Photoshop, the first one first. */
   editors: Person[];
+  /** Threads about any of its versions that are not resolved. */
+  openComments: number;
   role: Role;
 };
 export type FolderContent = { project: PsdFolder; maxBytes: number; psds: PsdFile[] };
@@ -40,6 +42,11 @@ export const PSD_ENDINGS = '.psd,.psb';
 export const LIBRARY_PATH = '/psd';
 export const folderPath = (id: string) => `/psd/folder/${id}`;
 export const viewerPath = (id: string) => `/psd/${id}`;
+/** What was saved lately, for those who look through it. */
+export const REVIEWS_PATH = '/psd/reviews';
+/** The comments on a file. Without a version they start with the newest one. */
+export const reviewPath = (id: string, versionId?: string, threadId?: string) =>
+  `/psd/${id}/versions${versionId ? `/${versionId}` : ''}${threadId ? `?thread=${threadId}` : ''}`;
 
 const encoded = encodeURIComponent;
 export const listFolders = () => api<PsdFolderSummary[]>('/api/projects');

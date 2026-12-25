@@ -1,0 +1,44 @@
+import {
+  threadsApi,
+  type CommentRecord,
+  type CommentText,
+  type Thread,
+} from '../../app/comments-api.js';
+import { api, send } from '../../app/api.js';
+import type { PsdStatus } from '../psd-library/library.js';
+import type { Version } from '../psd-sync/sync-api.js';
+
+/** A place in the picture, as a share of its width and height. */
+export type PicturePlace = { x: number; y: number };
+export type PsdThread = Thread & {
+  versionId: string;
+  /** Both are empty when it is about the whole picture. */
+  x: number | null;
+  y: number | null;
+  comments: CommentRecord[];
+};
+
+export function reviewsApi(psdId: string) {
+  const base = `/api/psds/${psdId}/comments`;
+  return {
+    ...threadsApi<PsdThread>(base),
+    start: (versionId: string, place: PicturePlace | undefined, text: CommentText) =>
+      send<PsdThread>('POST', `/api/psds/${psdId}/versions/${versionId}/comments`, {
+        ...place,
+        ...text,
+      }),
+    resolve: (threadId: string, resolved: boolean) =>
+      send<PsdThread>('PATCH', `${base}/${threadId}`, { resolved }),
+  };
+}
+
+/** A version that somebody saved, with the file it belongs to. */
+export type SavedVersion = Version & {
+  psd: { id: string; projectId: string; name: string; status: PsdStatus };
+  folder: string;
+};
+export type Feed = { versions: SavedVersion[]; hasMore: boolean; seenAt: string | null };
+
+export const loadFeed = (limit: number, onlyOpen: boolean) =>
+  api<Feed>(`/api/psds/reviews?limit=${limit}${onlyOpen ? '&open=1' : ''}`);
+export const markFeedSeen = (until: string) => send('POST', '/api/psds/reviews/seen', { until });

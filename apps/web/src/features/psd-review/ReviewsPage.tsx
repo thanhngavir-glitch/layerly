@@ -1,0 +1,155 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { errorMessage } from '../../app/api.js';
+import { navigate } from '../../app/router.js';
+import { useAppStore } from '../../app/store.js';
+import { timeAgo } from '../../files/relative-time.js';
+import { Workspace } from '../../files/Workspace.js';
+import { reviewPath } from '../psd-library/library.js';
+import { useLiveReload } from '../psd-library/live-updates.js';
+import { EmptyState, LoadFailure } from '../psd-library/parts.js';
+import { CommentCount } from './CommentCount.js';
+import { loadFeed, markFeedSeen, type Feed, type SavedVersion } from './reviews-api.js';
+import { VersionThumbnail } from './VersionThumbnail.js';
+import './review.css';
+
+const PAGE = 50;
+/** What the server gives at most. Older ones are in the versions of their files. */
+const MOST = 500;
+
+/** What was saved lately in the whole library, for those who look through it. */
+export default function ReviewsPage() {
+  const userId = useAppStore((state) => state.user?.id);
+  const [feed, setFeed] = useState<Feed>();
+  const [failure, setFailure] = useState<string>();
+  const [onlyOpen, setOnlyOpen] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
+  /** When the person was here before. What came after that stays marked during this visit. */
+  const [before, setBefore] = useState<string | null>();
+
+  const round = useRef(0);
+  const load = () => {
+    const mine = (round.current += 1);
+    loadFeed(limit, onlyOpen).then(
+      (next) => {
+        if (mine !== round.current) return;
+        setFeed(next);
+        setBefore((known) => (known === undefined ? next.seenAt : known));
+        setFailure(undefined);
+      },
+      (error) => mine === round.current && setFailure(errorMessage(error)),
+    );
+  };
+  useLiveReload(load, `${limit} ${onlyOpen}`);
+
+  // Only what was really on the screen counts as seen.
+  const newest = onlyOpen ? undefined : feed?.versions[0]?.createdAt;
+  useEffect(() => {
+    if (!newest) return;
+    let isMarked = false;
+    const mark = () => {
+      if (isMarked || document.visibilityState !== 'visible') return;
+      isMarked = true;
+      void markFeedSeen(newest).catch(() => undefined);
+    };
+    mark();
+    document.addEventListener('visibilitychange', mark);
+    return () => document.removeEventListener('visibilitychange', mark);
+  }, [newest]);
+
+  const isNew = ({ createdAt, author }: SavedVersion) =>
+    typeof before === 'string' && createdAt > before && author?.id !== userId;
+  const tab = (isOpen: boolean, label: string) => (
+    <button
+      className="tab"
+      role="tab"
+      type="button"
+      aria-selected={onlyOpen === isOpen}
+      onClick={() => {
+        if (onlyOpen === isOpen) return;
+        setFeed(undefined);
+        setLimit(PAGE);
+        setOnlyOpen(isOpen);
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  let list: ReactNode;
+  if (failure && !feed) list = <LoadFailure text={failure} onRetry={load} />;
+  else if (!feed) list = <div className="fb-empty">Loading versions…</div>;
+  else if (feed.versions.length === 0)
+    list = (
+      <EmptyState icon="message-circle">
+        <div>
+          {onlyOpen
+            ? 'All comments are resolved.'
+            : 'Nothing was saved yet. New versions of Photoshop files show up here.'}
+        </div>
+      </EmptyState>
+    );
+  else
+    list = (
+      <>
+        <ul className="review-feed" aria-label="Saved versions">
+          {feed.versions.map((version) => (
+            <li key={version.id}>
+              <SavedRow version={version} isNew={isNew(version)} />
+            </li>
+          ))}
+        </ul>
+        {feed.hasMore && limit < MOST && (
+          <button
+            className="btn btn--secondary btn--md review-more"
+            type="button"
+            onClick={() => setLimit(Math.min(MOST, limit + PAGE))}
+          >
+            Show more
+          </button>
+        )}
+      </>
+    );
+  return (
+    <Workspace crumb="Reviews" page="reviews">
+      <div className="fb-tabbar">
+        <div className="tabs" role="tablist" aria-label="Which versions">
+          {tab(false, 'All versions')}
+          {tab(true, 'With unresolved comments')}
+        </div>
+      </div>
+      {list}
+    </Workspace>
+  );
+}
+
+function SavedRow({ version, isNew }: { version: SavedVersion; isNew: boolean }) {
+  const { psd, folder, number, author, createdAt } = version;
+  const path = reviewPath(psd.id, version.id);
+  return (
+    <a
+      className="review-row"
+      href={path}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+        event.preventDefault();
+        navigate(path);
+      }}
+    >
+      <VersionThumbnail psdId={psd.id} version={version} />
+      <span className="review-row__text">
+        <span className="review-row__name">
+          <b>{psd.name}</b>
+          {isNew && <span className="badge badge--accent">New</span>}
+          {version.isConflict && <span className="badge">Kept from a conflict</span>}
+        </span>
+        <span>
+          Version {number} · {folder}
+        </span>
+        <span>
+          {author?.name ?? 'Somebody'} · {timeAgo(createdAt)}
+        </span>
+      </span>
+      <CommentCount open={version.openComments} resolved={version.resolvedComments} />
+    </a>
+  );
+}

@@ -4,9 +4,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, errorMessage } from '../../app/api.js';
 import { holdPage } from '../../app/page-hold.js';
 import { navigate } from '../../app/router.js';
-import { useAppStore } from '../../app/store.js';
-import { accountItems } from '../../auth/account-menu.js';
-import { Avatar, personColor } from '../../ui/Avatar.js';
 import { Dialog } from '../../ui/Dialog.js';
 import { Icon } from '../../ui/Icon.js';
 import { toggleMenu, type MenuItem } from '../../ui/Menu.js';
@@ -28,6 +25,7 @@ import {
 } from '../psd-library/library.js';
 import { useLiveReload } from '../psd-library/live-updates.js';
 import { copyLink } from '../psd-library/parts.js';
+import { CommentsSection } from '../psd-review/CommentCount.js';
 import { PhotoshopSection } from '../psd-sync/index.js';
 import { ExportPanel } from './ExportPanel.js';
 import { AreaSection, FileSection, PositionSection, WarningsSection } from './InfoSections.js';
@@ -35,6 +33,7 @@ import { LayerTree } from './LayerTree.js';
 import type { PictureLink } from './drag-out.js';
 import { linkOf, saveAsArranged } from './node-picture.js';
 import { listenToKeys } from './viewer-keys.js';
+import { TopBar } from './TopBar.js';
 import { ViewerCanvas } from './ViewerCanvas.js';
 import { PsdViewer } from './viewer.js';
 import './viewer.css';
@@ -348,6 +347,7 @@ function OpenFile({
         </div>
         <div className="rp__body">
           <PhotoshopSection psd={file} />
+          <CommentsSection psd={file} />
           {viewer && (
             <button
               className="btn btn--secondary btn--md panel-btn"
@@ -445,37 +445,6 @@ function LoadState({ viewer }: { viewer: PsdViewer }) {
   if (isLoading && total > 0)
     return <span role="status">{`Loading layers ${loaded} of ${total}`}</span>;
   return <span>Changes here are not saved</span>;
-}
-
-function TopBar({ onDownload }: { onDownload: () => void }) {
-  const user = useAppStore((state) => state.user)!;
-  return (
-    <div className="rp__top">
-      <span className="people-stack" />
-      <button
-        className="rp__me"
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded="false"
-        aria-label="Your account"
-        onClick={(event) =>
-          toggleMenu(event.currentTarget, accountItems(), { placement: 'bottom-end' })
-        }
-      >
-        <Avatar name={user.name} color={personColor(user.id)} />
-        <Icon name="chevron-down" className="i--sm" />
-      </button>
-      <button
-        className="btn btn--primary rp__share"
-        type="button"
-        data-tip="Download the original file"
-        onClick={onDownload}
-      >
-        <Icon name="download" />
-        Original
-      </button>
-    </div>
-  );
 }
 
 function ZoomButton({ viewer }: { viewer: PsdViewer }) {
