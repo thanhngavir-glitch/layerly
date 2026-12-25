@@ -1,18 +1,28 @@
 import { useEffect, useRef } from 'react';
+import { refreshAccount } from '../../app/account.js';
+import { useMay } from '../../app/roles.js';
 
 const FIRST_DELAY_MS = 1000;
 const LONGEST_DELAY_MS = 30_000;
 
-type Listener = (folderId: string | undefined) => void;
+/** Without a folder, anything could have changed. */
+export type LibraryNews = {
+  projectId?: string;
+  /** Only what people wrote about the files, not the files themselves. */
+  isAboutComments?: boolean;
+};
+type Listener = (news: LibraryNews) => void;
 const listeners = new Set<Listener>();
 let socket: WebSocket | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let failures = 0;
 let wasConnected = false;
 
-function tell(folderId: string | undefined): void {
-  for (const listener of [...listeners]) listener(folderId);
+function tell(news: LibraryNews): void {
+  for (const listener of [...listeners]) listener(news);
 }
+/** What the person may do is known before the pages ask for everything again. */
+const tellAll = () => void refreshAccount().then(() => tell({}));
 
 function connect(): void {
   const { protocol, host } = window.location;
@@ -21,18 +31,26 @@ function connect(): void {
   );
   socket = current;
   current.onmessage = ({ data }) => {
-    const news = JSON.parse(String(data)) as { ready?: true; projectId?: string };
-    if (!news.ready) return tell(news.projectId);
+    const { ready, account, projectId, comments } = JSON.parse(String(data)) as {
+      ready?: true;
+      /** The role of the person has changed. */
+      account?: true;
+      projectId?: string;
+      comments?: true;
+    };
+    if (account) return tellAll();
+    if (!ready) return tell({ projectId, isAboutComments: comments });
     failures = 0;
     // Things may have happened while nobody was listening.
-    if (wasConnected) tell(undefined);
+    if (wasConnected) tellAll();
     wasConnected = true;
   };
   current.onclose = ({ code }) => {
     if (socket !== current) return;
     socket = undefined;
     // The server refuses people who are not signed in. The next page asks again.
-    if (code === 1008 || listeners.size === 0) return;
+    if (code === 1008) return void refreshAccount();
+    if (listeners.size === 0) return;
     timer = setTimeout(connect, Math.min(LONGEST_DELAY_MS, FIRST_DELAY_MS * 2 ** failures));
     failures += 1;
   };
@@ -47,7 +65,7 @@ function disconnect(): void {
   open?.close();
 }
 
-/** Calls `listener` with the folder that changed, or with nothing when any could have. */
+/** Calls `listener` whenever something in the library changed. */
 export function watchLibrary(listener: Listener): () => void {
   listeners.add(listener);
   if (listeners.size === 1) {
@@ -61,15 +79,19 @@ export function watchLibrary(listener: Listener): () => void {
   };
 }
 
-/** Runs `reload` now, whenever `key` changes, and whenever the folder changed on the server. */
+/**
+ * Runs `reload` now, whenever `key` or what the person may do changes, and whenever the folder
+ * changed on the server.
+ */
 export function useLiveReload(reload: () => void, key: string, folderId?: string): void {
   const latest = useRef({ reload, folderId });
   latest.current = { reload, folderId };
+  const mayWrite = useMay('writeLibrary');
   useEffect(() => {
     latest.current.reload();
-    return watchLibrary((changed) => {
+    return watchLibrary(({ projectId: changed }) => {
       const { reload: run, folderId: mine } = latest.current;
       if (!changed || !mine || changed === mine) run();
     });
-  }, [key]);
+  }, [key, mayWrite]);
 }

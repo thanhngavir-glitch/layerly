@@ -1,10 +1,18 @@
 import { useRef, useState } from 'react';
 import { errorMessage } from '../../app/api.js';
+import { navigate } from '../../app/router.js';
 import { timeAgo } from '../../files/relative-time.js';
 import { Dialog } from '../../ui/Dialog.js';
 import { showToast } from '../../ui/Toast.js';
-import { download, formatBytes, openFile, type PsdFile } from '../psd-library/library.js';
+import {
+  download,
+  formatBytes,
+  openFile,
+  reviewPath,
+  type PsdFile,
+} from '../psd-library/library.js';
 import { useLiveReload } from '../psd-library/live-updates.js';
+import { CommentCount } from '../psd-review/CommentCount.js';
 import { closeSyncDialog } from './dialogs-state.js';
 import { listVersions, restoreVersion, versionUrl, type Version } from './sync-api.js';
 
@@ -98,6 +106,16 @@ export function VersionsDialog({ psdId }: { psdId: string }) {
             <button
               className="btn btn--secondary btn--md"
               type="button"
+              onClick={() => {
+                closeSyncDialog();
+                navigate(reviewPath(psdId, selected.id));
+              }}
+            >
+              Comments on version {selected.number}
+            </button>
+            <button
+              className="btn btn--secondary btn--md"
+              type="button"
               onClick={() => download(versionUrl(psdId, selected, 'original'))}
             >
               Download version {selected.number}
@@ -140,6 +158,7 @@ export function VersionsDialog({ psdId }: { psdId: string }) {
                   <small>
                     {sourceOf(version)} · {formatBytes(version.size)}
                   </small>
+                  <CommentCount open={version.openComments} resolved={version.resolvedComments} />
                 </button>
               </li>
             ))}

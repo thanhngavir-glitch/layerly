@@ -6,6 +6,8 @@ import { newPsd, TestClock, TestFile, TestFolder, TestLibrary, TestStore } from 
 
 let clock: TestClock;
 let library: TestLibrary;
+/** What the page knows about the role of the person. */
+let isAllowed: boolean;
 let store: TestStore;
 let engine: SyncEngine;
 let first: Uint8Array<ArrayBuffer>;
@@ -19,7 +21,7 @@ function openTabs(count: number): SyncEngine[] {
   for (let tab = 0; tab < count; tab += 1)
     tabs.push(
       new SyncEngine({
-        ...{ store, server: library, timing: clock },
+        ...{ store, server: library, timing: clock, isAllowed: () => isAllowed },
         lock: (name, work) => {
           const next = (running.get(name) ?? Promise.resolve()).then(work);
           running.set(
@@ -43,6 +45,7 @@ const connect = (file: TestFile, more: Partial<Link> = {}) =>
 const stateOf = (psdId = 'psd') => engine.states.value.get(engine.linkOf(psdId)!.id);
 
 beforeEach(async () => {
+  isAllowed = true;
   [clock, library, store, events] = [new TestClock(), new TestLibrary(), new TestStore(), []];
   first = newPsd();
   ({ hash } = await library.put(first));
@@ -324,5 +327,53 @@ describe('finding files again', () => {
     const same = match('3', 'Three', true, 'b.psd');
     expect(best([one, two, same], 'a.psd', 'One')).toBe(same);
     expect(best([], 'a.psd')).toBeUndefined();
+  });
+});
+
+describe('a role that may not change the library', () => {
+  it('stops for all files and folders without asking the server, and goes on later', async () => {
+    const file = new TestFile('a.psd', clock, first);
+    await connect(file);
+    await engine.check();
+    const other = new TestFile('new.psd', clock, newPsd());
+    await engine.connectFolder('project', 'Folder', new TestFolder('art', clock, [other]));
+    isAllowed = false;
+    library.isWritable = false;
+    library.asked.length = 0;
+    const mine = newPsd();
+    file.put(mine);
+    await library.put(newPsd());
+    await engine.check();
+    expect(stateOf()).toEqual({ kind: 'paused' });
+    await engine.lookAround();
+    await engine.check('project');
+    await engine.scanFolders();
+    await engine.update(engine.linkOf('psd')!.id, true);
+    expect(library.asked).toEqual([]);
+    expect(library.added).toEqual([]);
+    expect([file.bytes, file.writes]).toEqual([mine, 0]);
+
+    isAllowed = true;
+    library.isWritable = true;
+    await engine.check();
+    await engine.scanFolders();
+    expect(stateOf()).toEqual({ kind: 'conflict' });
+    expect(file.bytes).toBe(mine);
+    expect(library.added).toHaveLength(1);
+  });
+
+  it('asks now and then when only the server says so', async () => {
+    const file = new TestFile('a.psd', clock, first);
+    await connect(file);
+    library.isWritable = false;
+    await engine.check();
+    expect(stateOf()).toEqual({ kind: 'paused' });
+    library.asked.length = 0;
+    await engine.lookAround();
+    expect(library.asked).toEqual([]);
+    library.isWritable = true;
+    clock.time += 5000;
+    await engine.lookAround();
+    expect(stateOf()).toEqual({ kind: 'synced' });
   });
 });

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useMay } from '../../app/roles.js';
 import { useAppStore } from '../../app/store.js';
 import { Dialog } from '../../ui/Dialog.js';
 import { showToast } from '../../ui/Toast.js';
@@ -6,13 +7,21 @@ import { useSignal } from '../../ui/use-signal.js';
 import { counted, download, fileUrl, type PsdFile } from '../psd-library/library.js';
 import { ConflictDialog } from './ConflictDialog.js';
 import { REOPEN } from './describe-link.js';
-import { closeSyncDialog, openSyncDialog, syncDialog } from './dialogs-state.js';
+import {
+  closeSyncDialog,
+  openSyncDialog,
+  syncDialog,
+  type SyncDialog,
+} from './dialogs-state.js';
 import { EditDialog } from './EditDialog.js';
 import { FilesDialog, ReconnectDialog } from './FilesDialog.js';
 import { startSync, sync, type Sync } from './sync.js';
 import type { SyncEngineOptions } from './sync-engine.js';
 import { VersionsDialog } from './VersionsDialog.js';
 import './sync.css';
+
+/** These change files of the library, or look at them without doing so. */
+const READING = new Set<SyncDialog['kind']>(['files', 'versions', 'unavailable']);
 
 type SyncEventInfo = Parameters<SyncEngineOptions['onEvent']>[0];
 
@@ -64,7 +73,22 @@ export function SyncHost() {
       closeSyncDialog();
     };
   }, [userId]);
-  if (!userId || !dialog) return null;
+  const mayWrite = useMay('writeLibrary');
+  const mightWrite = useRef(mayWrite);
+  useEffect(() => {
+    const isDemoted = userId !== undefined && mightWrite.current && !mayWrite;
+    mightWrite.current = mayWrite;
+    if (isDemoted && sync.value && sync.value.engine.links.value.length > 0)
+      showToast(
+        'Your role changed. The files on this computer are not synced any more and stay as they are.',
+        { label: 'Show', run: () => openSyncDialog({ kind: 'files' }) },
+      );
+  }, [userId, mayWrite]);
+  const isRefused = dialog !== undefined && !mayWrite && !READING.has(dialog.kind);
+  useEffect(() => {
+    if (isRefused) closeSyncDialog();
+  }, [isRefused]);
+  if (!userId || !dialog || isRefused) return null;
   if (dialog.kind === 'versions') return <VersionsDialog key={dialog.psdId} psdId={dialog.psdId} />;
   if (dialog.kind === 'unavailable' || !current)
     return <UnavailableDialog psd={'psd' in dialog ? dialog.psd : undefined} />;

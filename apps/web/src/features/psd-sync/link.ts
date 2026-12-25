@@ -54,6 +54,8 @@ export type LinkState =
   | { kind: 'changed'; reason: 'busy' | 'damaged' }
   | { kind: 'newer'; needsPermission: boolean }
   | { kind: 'disconnected'; reason: 'permission' | 'missing' | 'gone' | 'offline' }
+  /** The person may not change the library any more, so nothing happens on either side. */
+  | { kind: 'paused' }
   | { kind: 'failed'; message: string };
 
 /** What the library says about a link. */

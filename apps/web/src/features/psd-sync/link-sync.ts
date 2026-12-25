@@ -20,17 +20,23 @@ export type LinkSyncOptions = {
   timing: Timing;
   /** Runs work on one link at a time, also when several tabs are open. */
   lock<T>(id: string, work: () => Promise<T>): Promise<T>;
+  /** Whether what is saved here can go to the library. Without that nothing comes from it either. */
+  isAllowed(): boolean;
   onState(id: string, state: LinkState): void;
   onEvent(event: SyncEvent): void;
 };
 
 /** Something the person should read as it is. */
 class SyncProblem extends Error {}
+/** The role of the person changed in the middle of something. */
+class Paused extends Error {}
 
 /** Every round ends with a change of the link, and people do not save this often. */
 const MAX_ROUNDS = 8;
 /** More are only there when somebody never saves what the app updates again and again. */
 const MAX_OLDER = 20;
+/** How the server refuses people whose role does not change the library. */
+const NOT_ALLOWED = 'cannot_write_library';
 
 /**
  * Keeps one file on this computer and its file in the library the same. What a version is gets
@@ -63,10 +69,11 @@ export class LinkSync {
 
   /** The person decided a conflict. Both versions stay in the library whatever they choose. */
   async resolve(id: string, choice: 'mine' | 'library', seenHead: string): Promise<void> {
-    const { store, server, lock } = this.options;
+    const { store, server, lock, isAllowed, onState } = this.options;
     await lock(id, async () => {
       const link = await store.link(id);
       if (!link?.conflict) return;
+      if (!isAllowed()) return onState(id, { kind: 'paused' });
       const { hash, versionId } = link.conflict;
       if (choice === 'mine') {
         await server.restore(link.psdId, versionId, seenHead);
@@ -79,7 +86,8 @@ export class LinkSync {
 
   /** Returns the state when there is nothing more to do. */
   private async step(link: Link, force: boolean): Promise<LinkState | undefined> {
-    const { store, server, onState, onEvent, timing } = this.options;
+    const { store, server, onState, onEvent, timing, isAllowed } = this.options;
+    if (!isAllowed()) return { kind: 'paused' };
     if ((await link.handle.queryPermission({ mode: 'read' })) !== 'granted')
       return { kind: 'disconnected', reason: 'permission' };
 
@@ -157,7 +165,7 @@ export class LinkSync {
    * the old one as it was.
    */
   private async receive(link: Link, library: LibraryState): Promise<LinkState | undefined> {
-    const { store, server, onState, onEvent, timing } = this.options;
+    const { store, server, onState, onEvent, timing, isAllowed } = this.options;
     const { psd, versionId } = library;
     onState(link.id, { kind: 'updating' });
     const content = await server.fetchVersion(psd.id, versionId);
@@ -166,6 +174,7 @@ export class LinkSync {
 
     const before = await readContent(link.handle, timing, isNew(link));
     if (before.hash !== link.synced) return undefined;
+    if (!isAllowed()) return { kind: 'paused' };
     const writing = { from: before.hash, to: psd.hash };
     const marked = { ...link, writing };
     await store.putLink(marked);
@@ -176,6 +185,7 @@ export class LinkSync {
         await target.abort();
         return void (await store.putLink({ ...link, seen: undefined }));
       }
+      if (!isAllowed()) throw new Paused();
       await target.close();
     } catch (error) {
       await target.abort().catch(() => undefined);
@@ -214,6 +224,8 @@ function stateOf(error: unknown): LinkState {
     return error.trouble === 'missing'
       ? { kind: 'disconnected', reason: 'missing' }
       : { kind: 'changed', reason: error.trouble };
+  if (error instanceof Paused || (error instanceof ApiError && error.code === NOT_ALLOWED))
+    return { kind: 'paused' };
   if (error instanceof SyncProblem) return { kind: 'failed', message: error.message };
   const { name } = (error ?? {}) as { name?: string };
   // Access was taken back between asking and using it.

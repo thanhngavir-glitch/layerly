@@ -15,6 +15,9 @@ export type Version = {
   isCurrent: boolean;
   createdAt: string;
   author: Person | null;
+  /** How many threads about it are not resolved, and how many are. */
+  openComments: number;
+  resolvedComments: number;
 };
 
 const versionPath = (psdId: string, versionId: string) =>

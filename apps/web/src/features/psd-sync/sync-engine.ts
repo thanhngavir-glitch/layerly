@@ -36,6 +36,8 @@ export type SyncEngineOptions = {
   server: SyncServer;
   timing: Timing;
   lock<T>(name: string, work: () => Promise<T>): Promise<T>;
+  /** Whether the person may change the library right now. */
+  isAllowed(): boolean;
   /** Tells the other tabs. What they say comes in through `hear`. */
   tell(message: SyncMessage): void;
   onEvent(event: { kind: SyncEvent['kind']; linkId: string; psd: PsdFile }): void;
@@ -48,6 +50,7 @@ const LONGEST_RETRY_MS = 30_000;
 const canRetry = (state: LinkState) =>
   state.kind === 'failed' ||
   state.kind === 'changed' ||
+  state.kind === 'paused' ||
   (state.kind === 'disconnected' && state.reason === 'offline');
 
 /** All files on this computer that follow the library. One tab watches them, any tab may act. */
@@ -67,9 +70,9 @@ export class SyncEngine {
   private readonly skipped = new Map<string, File>();
 
   constructor(private readonly options: SyncEngineOptions) {
-    const { store, server, timing, lock } = options;
+    const { store, server, timing, lock, isAllowed } = options;
     this.sync = new LinkSync({
-      ...{ store, server, timing },
+      ...{ store, server, timing, isAllowed },
       lock: (id, work) => lock(`link ${id}`, work),
       onState: (id, state) => this.settle(id, state),
       onEvent: ({ kind, link, psd }) => {
@@ -137,6 +140,8 @@ export class SyncEngine {
     const links =
       projectId === undefined ? all : all.filter((link) => link.projectId === projectId);
     if (links.length === 0) return;
+    if (!this.options.isAllowed())
+      return links.forEach(({ id }) => this.settle(id, { kind: 'paused' }));
     const asked = links.map(({ id, psdId, synced: hash }) => ({ id, psdId, hash }));
     // Without the library each of them finds out by itself that it is not connected.
     const answer = await server.follow(asked).catch(() => []);
@@ -180,6 +185,7 @@ export class SyncEngine {
   private async hasNews({ id, handle, seen }: Link): Promise<boolean> {
     const state = this.states.value.get(id);
     if (!state || this.running.has(id)) return !state;
+    if (!this.options.isAllowed()) return state.kind !== 'paused';
     const retry = this.retries.get(id);
     if (retry) return this.options.timing.now() >= retry.at;
     const reason = state.kind === 'disconnected' ? state.reason : undefined;
@@ -322,6 +328,7 @@ export class SyncEngine {
 
   /** Links files that are new in linked folders, and adds those the library does not have. */
   async scanFolders(): Promise<void> {
+    if (!this.options.isAllowed()) return;
     for (const { id } of await this.options.store.folders())
       await this.options.lock(`folder ${id}`, () => this.scan(id));
   }

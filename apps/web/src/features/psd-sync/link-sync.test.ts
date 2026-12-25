@@ -6,6 +6,8 @@ import { newPsd, TestClock, TestFile, TestLibrary, TestStore } from './test-disk
 
 let clock: TestClock;
 let library: TestLibrary;
+/** What the page knows about the role of the person. */
+let isAllowed: boolean;
 let store: TestStore;
 let file: TestFile;
 let sync: LinkSync;
@@ -16,7 +18,7 @@ let first: Uint8Array<ArrayBuffer>;
 function openSync(): LinkSync {
   const running = new Map<string, Promise<unknown>>();
   return new LinkSync({
-    ...{ store, server: library, timing: clock },
+    ...{ store, server: library, timing: clock, isAllowed: () => isAllowed },
     lock: (id, work) => {
       const next = (running.get(id) ?? Promise.resolve()).then(work);
       running.set(
@@ -37,6 +39,7 @@ const isInStep = async (bytes: Uint8Array) => {
 };
 
 beforeEach(async () => {
+  isAllowed = true;
   [clock, library, store, states, events] = [
     new TestClock(),
     new TestLibrary(),
@@ -414,5 +417,118 @@ describe('a file that is linked for the first time', () => {
     await sync.run('link');
     expect(library.head).toBe(await sha256(first));
     expect(library.saves).toEqual([]);
+  });
+});
+
+describe('a role that may not change the library', () => {
+  const demote = () => {
+    isAllowed = false;
+    library.isWritable = false;
+  };
+  const promote = () => {
+    isAllowed = true;
+    library.isWritable = true;
+  };
+
+  it('neither sends what is saved here nor writes what is new there', async () => {
+    await sync.run('link');
+    demote();
+    library.asked.length = 0;
+    const [mine, theirs] = [newPsd(), newPsd()];
+    await library.put(theirs);
+    expect(await sync.run('link', { force: true })).toEqual({ kind: 'paused' });
+    expect(file.bytes).toBe(first);
+    file.put(mine);
+    expect(await sync.run('link', { force: true })).toEqual({ kind: 'paused' });
+    expect(file.bytes).toBe(mine);
+    expect([file.writes, library.saves, library.asked]).toEqual([0, [], []]);
+    expect(events).toEqual([]);
+
+    // Now both have something new, and as always the person chooses.
+    promote();
+    expect(await sync.run('link')).toEqual({ kind: 'conflict' });
+    expect(file.bytes).toBe(mine);
+    expect(library.head).toBe(await sha256(theirs));
+    expect(library.versions.at(-1)).toMatchObject({ hash: await sha256(mine), isConflict: true });
+  });
+
+  it('goes on where it was when nothing else happened', async () => {
+    await sync.run('link');
+    demote();
+    const mine = newPsd();
+    file.put(mine);
+    await sync.run('link');
+    promote();
+    expect(await sync.run('link')).toEqual({ kind: 'synced' });
+    await isInStep(mine);
+    demote();
+    const theirs = newPsd();
+    await library.put(theirs);
+    await sync.run('link');
+    promote();
+    expect(await sync.run('link')).toEqual({ kind: 'synced' });
+    await isInStep(theirs);
+  });
+
+  it('believes the server when the page does not know yet', async () => {
+    library.isWritable = false;
+    await library.put(newPsd());
+    expect(await sync.run('link')).toEqual({ kind: 'paused' });
+    file.put(newPsd());
+    expect(await sync.run('link')).toEqual({ kind: 'paused' });
+    expect([file.writes, library.saves]).toEqual([0, []]);
+  });
+
+  it('leaves the file as it is when the role changes while a new version is on its way', async () => {
+    await sync.run('link');
+    await library.put(newPsd());
+    const fetchVersion = library.fetchVersion.bind(library);
+    library.fetchVersion = async (...asked) => {
+      demote();
+      return fetchVersion(...asked);
+    };
+    expect(await sync.run('link')).toEqual({ kind: 'paused' });
+    library.fetchVersion = fetchVersion;
+    promote();
+    file.beforeClose = demote;
+    expect(await sync.run('link')).toEqual({ kind: 'paused' });
+    expect(file.bytes).toBe(first);
+    expect(file.writes).toBe(0);
+    file.beforeClose = undefined;
+    promote();
+    expect(await sync.run('link')).toEqual({ kind: 'synced' });
+    expect(file.writes).toBe(1);
+  });
+
+  it('keeps what is saved here when the role changes while it is sent', async () => {
+    await sync.run('link');
+    const mine = newPsd();
+    file.put(mine);
+    const save = library.save.bind(library);
+    library.save = async (...asked) => {
+      demote();
+      return save(...asked);
+    };
+    expect(await sync.run('link')).toEqual({ kind: 'paused' });
+    expect(library.head).toBe(await sha256(first));
+    expect(file.bytes).toBe(mine);
+  });
+
+  it('does not solve a conflict, and offers it again later', async () => {
+    await sync.run('link');
+    const [mine, theirs] = [newPsd(), newPsd()];
+    file.put(mine);
+    await library.put(theirs);
+    expect(await sync.run('link')).toEqual({ kind: 'conflict' });
+    demote();
+    for (const choice of ['library', 'mine'] as const)
+      await sync.resolve('link', choice, library.head);
+    expect(states.at(-1)).toEqual({ kind: 'paused' });
+    expect(file.bytes).toBe(mine);
+    expect(library.head).toBe(await sha256(theirs));
+    promote();
+    expect(await sync.run('link')).toEqual({ kind: 'conflict' });
+    await sync.resolve('link', 'library', library.head);
+    await isInStep(theirs);
   });
 });

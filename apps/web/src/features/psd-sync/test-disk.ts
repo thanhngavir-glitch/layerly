@@ -184,6 +184,10 @@ export class TestLibrary implements SyncServer {
   readonly versions: TestVersion[] = [];
   readonly saves: { hash: string; base: string; older: string[] }[] = [];
   isOnline = true;
+  /** Whether the role of the person lets them change it. */
+  isWritable = true;
+  /** What people asked for. */
+  readonly asked: string[] = [];
   isDeleted = false;
   comesFromOlder = false;
   loseNextAnswer = false;
@@ -201,8 +205,10 @@ export class TestLibrary implements SyncServer {
     return version;
   }
 
-  private connect(): void {
+  private connect(request: string, isWrite = true): void {
+    this.asked.push(request);
     if (!this.isOnline) throw new ApiError(0, 'network', 'offline');
+    if (isWrite && !this.isWritable) throw new ApiError(403, 'cannot_write_library', 'refused');
   }
   private newest(hash: string): TestVersion {
     return this.versions.filter((version) => version.hash === hash).at(-1)!;
@@ -213,12 +219,12 @@ export class TestLibrary implements SyncServer {
       ...{ id: 'psd', projectId: 'project', name: 'a.psd', hash: this.head, version },
       ...{ size: this.blobs.get(this.head)!.length, status: this.status, error: null },
       ...{ width: 8, height: 8, layerCount: 1, groupCount: 0, createdAt: '', role: 'editor' },
-      ...{ uploader: null, editors: [] },
+      ...{ uploader: null, editors: [], openComments: 0 },
     };
   }
 
   async follow(links: { id: string; hash: string | null }[]): Promise<LibraryState[]> {
-    this.connect();
+    this.connect('follow');
     if (this.isDeleted) return [];
     const psd = this.psd();
     return links.map(({ id, hash }) => ({
@@ -229,7 +235,7 @@ export class TestLibrary implements SyncServer {
   }
   async unfollow() {}
   async match(files: { name: string; hash: string }[]): Promise<Match[][]> {
-    this.connect();
+    this.connect('match', false);
     const place = { psdId: 'psd', projectId: 'project', folder: 'Folder', name: 'a.psd' };
     return files.map(({ name, hash }) => {
       const isKnown = this.versions.some((version) => version.hash === hash);
@@ -238,23 +244,23 @@ export class TestLibrary implements SyncServer {
   }
   readonly added: { projectId: string; name: string; hash: string }[] = [];
   async add(projectId: string, file: { name: string; hash: string }): Promise<PsdFile> {
-    this.connect();
+    this.connect('add');
     this.added.push({ projectId, ...file });
     return { ...this.psd(), id: `added-${file.name}`, projectId, ...file };
   }
   async fetchVersion(_: string, versionId: string): Promise<Blob> {
-    this.connect();
+    this.connect('fetchVersion', false);
     const { hash } = this.versions.find(({ id }) => id === versionId)!;
     return new Blob([this.blobs.get(hash)!]);
   }
   async store(content: Blob): Promise<void> {
-    this.connect();
+    this.connect('store');
     const bytes = new Uint8Array(await content.arrayBuffer());
     if (!this.forgetNextContent) this.blobs.set(await sha256(bytes), bytes);
     this.forgetNextContent = false;
   }
   async save(_: string, file: { hash: string; base: string; older: string[] }) {
-    this.connect();
+    this.connect('save');
     this.saves.push(file);
     const bytes = this.blobs.get(file.hash);
     if (!bytes) throw new ApiError(400, 'no_content', 'Upload the file first.');
@@ -268,7 +274,7 @@ export class TestLibrary implements SyncServer {
     return { version, psd: this.psd() };
   }
   async restore(_: string, versionId: string, base: string): Promise<PsdFile> {
-    this.connect();
+    this.connect('restore');
     if (base !== this.head) throw new ApiError(409, 'changed', 'changed');
     await this.put(this.blobs.get(this.versions.find(({ id }) => id === versionId)!.hash)!);
     return this.psd();

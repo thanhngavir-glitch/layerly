@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../../app/api.js';
+import { useMay } from '../../app/roles.js';
 import { navigate } from '../../app/router.js';
 import { timeAgo } from '../../files/relative-time.js';
 import { Dialog } from '../../ui/Dialog.js';
@@ -26,6 +27,7 @@ export function FilesDialog({ sync }: { sync: Sync }) {
   const { engine } = sync;
   const views = useLinks();
   const folders = useLinkedFolders();
+  const mayWrite = useMay('writeLibrary');
   const waiting = views.filter(({ description }) => description.action === 'allow');
   const [before, setBefore] = useState<LinkedBefore[]>([]);
   useEffect(() => {
@@ -38,16 +40,18 @@ export function FilesDialog({ sync }: { sync: Sync }) {
       onClose={closeSyncDialog}
       isWide
       footer={
-        <button
-          className="btn btn--secondary btn--md"
-          type="button"
-          onClick={() => openSyncDialog({ kind: 'reconnect' })}
-        >
-          Reconnect files…
-        </button>
+        mayWrite && (
+          <button
+            className="btn btn--secondary btn--md"
+            type="button"
+            onClick={() => openSyncDialog({ kind: 'reconnect' })}
+          >
+            Reconnect files…
+          </button>
+        )
       }
     >
-      {lost.length > 0 && (
+      {mayWrite && lost.length > 0 && (
         <div className="sync-note" role="status">
           <span>
             {counted(lost.length, 'file')} you linked before {lost.length > 1 ? 'are' : 'is'} not
@@ -76,8 +80,9 @@ export function FilesDialog({ sync }: { sync: Sync }) {
       )}
       {views.length === 0 && (
         <p className="dlg-text">
-          No files are linked yet. Press “Edit in Photoshop” on a file of the library, or upload a
-          file from this computer. Then both stay the same.
+          {mayWrite
+            ? 'No files are linked yet. Press “Edit in Photoshop” on a file of the library, or upload a file from this computer. Then both stay the same.'
+            : 'No files are linked.'}
         </p>
       )}
       <ul className="sync-list" aria-label="Linked files">
@@ -94,7 +99,11 @@ export function FilesDialog({ sync }: { sync: Sync }) {
                 <Icon name="folder" />
                 <div className="sync-row__text">
                   <b>{handle.name}</b>
-                  <small>New Photoshop files in it are added to “{folder}”.</small>
+                  <small>
+                    {mayWrite
+                      ? `New Photoshop files in it are added to “${folder}”.`
+                      : 'Paused. Your role cannot add files to the library.'}
+                  </small>
                 </div>
                 <button
                   className="btn btn--secondary"
@@ -127,6 +136,7 @@ function FileRow({
   view: LinkView;
   sync: Sync;
 }) {
+  const mayWrite = useMay('writeLibrary');
   const { icon, label, tone, action } = description;
   const act = () => {
     if (action === 'compare') openSyncDialog({ kind: 'conflict', linkId: link.id });
@@ -165,11 +175,15 @@ function FileRow({
               run: () => openSyncDialog({ kind: 'versions', psdId: link.psdId }),
             },
             'separator',
-            {
-              label: 'Also update the file on this computer',
-              checked: link.receives,
-              run: () => void engine.setReceives(link.id, !link.receives),
-            },
+            ...(mayWrite
+              ? [
+                  {
+                    label: 'Also update the file on this computer',
+                    checked: link.receives,
+                    run: () => void engine.setReceives(link.id, !link.receives),
+                  },
+                ]
+              : []),
             { label: 'Unlink', run: () => void engine.disconnect(link.id) },
           ]);
         }}

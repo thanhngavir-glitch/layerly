@@ -1,17 +1,19 @@
 import { errorMessage } from '../../app/api.js';
+import { NO_LIBRARY_CHANGES, useMay } from '../../app/roles.js';
+import { navigate } from '../../app/router.js';
 import { useAppStore } from '../../app/store.js';
 import { Icon } from '../../ui/Icon.js';
 import type { MenuItem } from '../../ui/Menu.js';
 import { showToast } from '../../ui/Toast.js';
 import { useSignal } from '../../ui/use-signal.js';
-import type { PsdFile } from '../psd-library/library.js';
+import { reviewPath, type PsdFile } from '../psd-library/library.js';
 import { openSyncDialog } from './dialogs-state.js';
 import { namesOf } from './EditDialog.js';
 import { SyncStatus } from './FilesDialog.js';
 import { linkFile } from './link-actions.js';
 import { stopEditing } from './sync-api.js';
 import { sync } from './sync.js';
-import { useLink, useLinks } from './use-sync.js';
+import { useLink, useLinkedFolders, useLinks } from './use-sync.js';
 
 const edit = (psd: PsdFile) =>
   openSyncDialog(sync.value ? { kind: 'edit', psd } : { kind: 'unavailable', psd });
@@ -25,18 +27,18 @@ const isMine = (psd: PsdFile) =>
 
 /** What the menu of a file offers for working on it in Photoshop. */
 export function editItems(psd: PsdFile, folder: string): MenuItem[] {
-  const versions: MenuItem = {
-    label: 'Versions',
-    run: () => openSyncDialog({ kind: 'versions', psdId: psd.id }),
-  };
-  if (psd.role !== 'editor') return [versions];
+  const looking: MenuItem[] = [
+    { label: 'Versions', run: () => openSyncDialog({ kind: 'versions', psdId: psd.id }) },
+    { label: 'Comments', run: () => navigate(reviewPath(psd.id)) },
+  ];
+  if (psd.role !== 'editor') return looking;
   return [
     { label: 'Edit in Photoshop', run: () => edit(psd) },
     ...(isMine(psd) ? [{ label: 'Done editing', run: () => finish(psd) }] : []),
     ...(sync.value
       ? [{ label: 'Link to a file on this computer…', run: () => void linkFile(psd, folder) }]
       : []),
-    versions,
+    ...looking,
   ];
 }
 
@@ -83,8 +85,11 @@ export function LinkChip({ psdId }: { psdId: string }) {
 /** Opens the list of linked files, and shows when one of them needs the person. */
 export function FilesButton() {
   const isAvailable = useSignal(sync) !== undefined;
-  const count = useLinks().filter(({ description }) => description.tone === 'attention').length;
-  if (!isAvailable) return null;
+  const links = useLinks();
+  const folders = useLinkedFolders();
+  const mayWrite = useMay('writeLibrary');
+  const count = links.filter(({ description }) => description.tone === 'attention').length;
+  if (!isAvailable || (!mayWrite && links.length + folders.length === 0)) return null;
   return (
     <button
       className={`icon-btn icon-btn--lg bell${count > 0 ? ' has-unread' : ''}`}
@@ -116,6 +121,7 @@ export function PhotoshopSection({ psd }: { psd: PsdFile }) {
             Edit in Photoshop
           </button>
         )}
+        {psd.role !== 'editor' && <p className="sync-hint">{NO_LIBRARY_CHANGES}</p>}
         {mine && (
           <button className="btn btn--secondary btn--md" type="button" onClick={() => finish(psd)}>
             Done editing

@@ -1,5 +1,7 @@
 import { Signal } from '@design-studio/editor-engine';
 import { ApiError } from '../../app/api.js';
+import { may } from '../../app/roles.js';
+import { useAppStore } from '../../app/store.js';
 import type { PsdFile } from '../psd-library/library.js';
 import { watchLibrary } from '../psd-library/live-updates.js';
 import { openLinkDatabase } from './link-database.js';
@@ -30,6 +32,7 @@ export function startSync(userId: string, onEvent: (event: SyncEventInfo) => voi
   const store = openLinkDatabase(userId);
   const engine = new SyncEngine({
     ...{ store, server: syncServer, onEvent },
+    isAllowed: () => may('writeLibrary'),
     timing: { now: Date.now, wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) },
     lock: (key, work) => navigator.locks.request(`${name} ${key}`, work),
     tell: (message) => !stopping.signal.aborted && channel.postMessage(message),
@@ -92,9 +95,12 @@ function watch(engine: SyncEngine, signal: AbortSignal): Promise<void> {
       stopLibrary?.();
       stopLibrary = undefined;
     } else
-      stopLibrary ??= watchLibrary((projectId) =>
-        projectId ? void engine.check(projectId).catch(() => undefined) : checkEverything(),
-      );
+      stopLibrary ??= watchLibrary(({ projectId, isAboutComments }) => {
+        // What people write about a file never changes it.
+        if (isAboutComments) return;
+        if (projectId) void engine.check(projectId).catch(() => undefined);
+        else checkEverything();
+      });
     const key = [...links, ...folders].map(({ id }) => id).join();
     if (key === observed || !Observing) return;
     observed = key;
@@ -112,6 +118,10 @@ function watch(engine: SyncEngine, signal: AbortSignal): Promise<void> {
     setInterval(() => void look(), LOOK_EVERY_MS),
     setInterval(() => void scan(), SCAN_EVERY_MS),
   ];
+  // Everything stops, or goes on, as soon as the role of the person changes.
+  const stopRole = useAppStore.subscribe(({ user }, { user: before }) => {
+    if (user && user.capabilities.writeLibrary !== before?.capabilities.writeLibrary) checkEverything();
+  });
   window.addEventListener('online', checkEverything);
   document.addEventListener('visibilitychange', onVisible);
   follow();
@@ -121,6 +131,7 @@ function watch(engine: SyncEngine, signal: AbortSignal): Promise<void> {
       timers.forEach(clearInterval);
       stopFollowing.forEach((stop) => stop());
       stopLibrary?.();
+      stopRole();
       observer?.disconnect();
       window.removeEventListener('online', checkEverything);
       document.removeEventListener('visibilitychange', onVisible);

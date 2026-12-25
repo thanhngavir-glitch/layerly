@@ -51,6 +51,11 @@ export function describeLink(link: Link, state: LinkState | undefined): Descript
         tone: 'attention',
         ...REASONS[state.reason],
       };
+    case 'paused':
+      return {
+        ...{ label: 'Paused', icon: 'circle-alert', tone: 'attention' },
+        detail: 'Your role cannot save to the library, so this file is not synced. It stays as it is.',
+      };
     case 'failed':
       return {
         ...{ label: 'Not synced', icon: 'triangle-alert', tone: 'attention', action: 'update' },
