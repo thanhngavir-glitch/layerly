@@ -36,6 +36,13 @@
       "when": 1798170000000,
       "tag": "0004_psd_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798189000000,
+      "tag": "0005_roles_and_reviews",
+      "breakpoints": true
     }
   ]
 }

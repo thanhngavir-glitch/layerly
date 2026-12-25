@@ -16,6 +16,8 @@ import { commentNoticesTable, commentsTable } from './comment-tables.js';
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 
+/** What somebody is in the team. Who runs the app is an admin on top of that. */
+export type TeamRole = 'boss' | 'lead' | 'dev' | 'art';
 export const users = pgTable(
   'users',
   {
@@ -24,6 +26,9 @@ export const users = pgTable(
     name: text('name').notNull(),
     disabled: boolean('disabled').notNull().default(false),
     isAdmin: boolean('is_admin').notNull().default(false),
+    role: text('role').$type<TeamRole>().notNull().default('art'),
+    /** Up to when this person has seen what was saved in the library. */
+    reviewsSeenAt: timestamp('reviews_seen_at', { withTimezone: true }),
     passwordHash: text('password_hash'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

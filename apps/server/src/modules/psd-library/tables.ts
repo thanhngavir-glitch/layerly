@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
+  doublePrecision,
   index,
   integer,
   pgTable,
@@ -11,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { commentNoticesTable, commentsTable } from '../../db/comment-tables.js';
 import { users } from '../../db/schema.js';
 import { projects } from '../projects/tables.js';
 
@@ -154,6 +156,39 @@ export const psdNotices = pgTable(
     readAt: timestamp('read_at', { withTimezone: true }),
   },
   (table) => ({ key: primaryKey({ columns: [table.userId, table.assetId, table.kind] }) }),
+);
+
+/**
+ * What people want to have changed in a version. It lives next to the version and never in the
+ * file. It goes away with the version, and one that is not resolved keeps the version.
+ */
+export const psdCommentThreads = pgTable(
+  'psd_comment_threads',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => psdVersions.id, { onDelete: 'cascade' }),
+    /** The place in the picture, as a share of its width and height. Empty for the whole picture. */
+    x: doublePrecision('x'),
+    y: doublePrecision('y'),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    resolvedBy: uuid('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => ({
+    byVersion: index('psd_comment_threads_version_idx').on(table.versionId, table.createdAt),
+  }),
+);
+export const psdComments = commentsTable(
+  'psd_comments',
+  () => psdCommentThreads.id,
+  () => users.id,
+);
+export const psdCommentNotices = commentNoticesTable(
+  'psd_comment_notices',
+  () => psdComments.id,
+  () => users.id,
 );
 
 export type PsdVersion = typeof psdVersions.$inferSelect;
