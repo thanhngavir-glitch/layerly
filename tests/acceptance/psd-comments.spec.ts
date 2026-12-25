@@ -82,6 +82,11 @@ test('a lead pins a comment on the file, and the artist answers with a new versi
     // Whoever was reading it goes on with that.
     await expect(messages(person)).toHaveCount(2);
   }
+  // What is left to do from an earlier version is also what somebody who comes now sees first.
+  await open(dev, id);
+  await expect(tab(dev, 'Comments')).toHaveAttribute('aria-selected', 'true');
+  await expect(tab(dev, 'Comments')).toContainText('1');
+  await expect(pins(dev)).toContainText('Version 1');
   await button(artist, 'Resolve thread').click();
   await expect(artist.page.getByText('Thread resolved')).toBeVisible();
   for (const person of [lead, artist]) {
