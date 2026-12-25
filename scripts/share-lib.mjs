@@ -235,6 +235,7 @@ export function backUp(paths, ports, tools) {
       DATABASE_URL: databaseUrl(paths, ports),
       DATA_DIR: paths.data,
       BACKUP_DIR: paths.backups,
+      KEEP: process.env.BACKUPS_KEEP || '3',
     },
   });
   if (status !== 0) throw new Error(`The backup did not work. ${stderr}`);

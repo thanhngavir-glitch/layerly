@@ -5,6 +5,7 @@ BACKUP_DIR="${BACKUP_DIR:-./backups}"
 DATA_DIR="${DATA_DIR:-./data}"
 DATABASE_URL="${DATABASE_URL:?DATABASE_URL is required}"
 export KEEP="${KEEP:-14}"
+case "$KEEP" in '' | 0* | *[!0-9]*) echo "KEEP is not a number of backups" >&2; exit 1 ;; esac
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 TARGET="$BACKUP_DIR/$STAMP"
 
@@ -14,6 +15,8 @@ storage() {
 }
 
 mkdir -p "$TARGET"
+# Half a backup would count as one, and push out one that works.
+trap 'rm -rf "$TARGET"' ERR
 # Documents can change their snapshot while the database is being saved. One of the two times
 # finds every snapshot that the saved database names.
 if [ "${STORAGE_DRIVER:-local}" = s3 ]; then storage backup-snapshots "$STAMP" </dev/null; fi

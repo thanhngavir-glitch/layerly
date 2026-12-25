@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import {
+  backUp,
   ensureCertificate,
   lanAddresses,
   newCode,
@@ -90,4 +91,32 @@ test('invite codes are long, easy to read and never the same', () => {
   const codes = Array.from({ length: 200 }, newCode);
   assert.equal(new Set(codes).size, 200);
   for (const code of codes) assert.match(code, /^[a-hjkmnp-z2-9]{4}(-[a-hjkmnp-z2-9]{4}){2}$/);
+});
+
+test('keeps the newest backups, and nothing of one that failed', () => {
+  const home = mkdtempSync(join(tmpdir(), 'share-backups-'));
+  try {
+    const paths = sharePaths({ SHARE_DIR: home });
+    const tools = join(home, 'tools');
+    const saves = (command) => {
+      mkdirSync(tools, { recursive: true });
+      writeFileSync(join(tools, 'pg_dump'), `#!/bin/sh\n${command}\n`, { mode: 0o755 });
+    };
+    mkdirSync(paths.data, { recursive: true });
+    writeFileSync(paths.postgresPassword, 'only-for-this-test');
+    const old = ['20200101T000000Z', '20200102T000000Z', '20200103T000000Z', '20200104T000000Z'];
+    for (const name of old) mkdirSync(join(paths.backups, name), { recursive: true });
+    const ports = { app: 1, postgres: 1 };
+
+    saves('exit 1');
+    assert.throws(() => backUp(paths, ports, tools), /did not work/);
+    assert.deepEqual(readdirSync(paths.backups).sort(), old);
+
+    saves('for last; do :; done; echo saved > "${last#--file=}"');
+    const made = backUp(paths, ports, tools);
+    assert.deepEqual(readdirSync(made).sort(), ['database.dump', 'files.tar']);
+    assert.deepEqual(readdirSync(paths.backups).sort(), [...old.slice(2), basename(made)]);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
