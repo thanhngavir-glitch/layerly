@@ -379,6 +379,8 @@ test.describe('files on a computer and what people may do', () => {
     visit,
   }) => {
     const artist = await visit({ signInAs: 5 });
+    // What was on its way when the role changed is refused.
+    artist.expectedProblems.push(/403 \(Forbidden\) \(\S*\/api\/psds\/links\)/);
     const disk = await Disk.of(artist);
     const { request } = first.page.context();
     const people = (await (await request.get('/api/admin/users')).json()) as {
