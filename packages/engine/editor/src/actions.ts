@@ -31,6 +31,8 @@ export type EditorAction = {
   keys: string[];
   run(controller: EditorController): void;
   isEnabled?(controller: EditorController): boolean;
+  /** For what can be switched on and off. */
+  isOn?(controller: EditorController): boolean;
   /** Keeps going while the keys are held down. */
   repeats?: boolean;
 };
@@ -118,6 +120,14 @@ export const ACTIONS: EditorAction[] = [
       run: (c) => c.setTool(tool.id),
     }),
   ),
+  {
+    id: 'keep-tool',
+    label: 'Keep tool selected after use',
+    group: 'Tools',
+    keys: [],
+    run: (c) => c.changeSettings({ keepTool: !c.settings.value.keepTool }),
+    isOn: (c) => c.settings.value.keepTool,
+  },
   app('place-image', 'Place image…', 'Tools', ['⇧⌘K']),
   app('actions', 'Actions', 'Tools', ['⌘K', '⌘/']),
 
@@ -129,6 +139,7 @@ export const ACTIONS: EditorAction[] = [
     group: 'View',
     keys: ['⌥⌘\\'],
     run: (c) => c.changeSettings({ showCursors: !c.settings.value.showCursors }),
+    isOn: (c) => c.settings.value.showCursors,
   },
   {
     id: 'toggle-comments',
@@ -136,6 +147,7 @@ export const ACTIONS: EditorAction[] = [
     group: 'View',
     keys: ['⇧C'],
     run: (c) => c.changeSettings({ showComments: !c.settings.value.showComments }),
+    isOn: (c) => c.settings.value.showComments,
   },
   app('memory-usage', 'Memory usage', 'View'),
   app('color-profile', 'Color profile…', 'View'),

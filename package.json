@@ -18,7 +18,9 @@
     "share:code": "node scripts/share-code.mjs",
     "share:backup": "node scripts/share-backup.mjs",
     "test:e2e": "playwright test",
-    "admin:create": "tsx apps/server/src/admin-create.ts"
+    "admin:create": "tsx apps/server/src/admin-create.ts",
+    "psd:rebuild": "tsx apps/server/src/psd-admin.ts rebuild",
+    "psd:purge": "tsx apps/server/src/psd-admin.ts purge"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

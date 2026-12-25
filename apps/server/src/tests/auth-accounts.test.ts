@@ -11,6 +11,7 @@ import {
 import { users, sessions } from '../db/schema.js';
 import { AuthService } from '../modules/auth/service.js';
 import { loadConfig } from '../config.js';
+import { SERVER_URL } from './test-database.js';
 let db: Database;
 let sql: SqlClient;
 let auth: AuthService;
@@ -21,14 +22,14 @@ const config = loadConfig({
   LOGIN_IP_MAX: '100',
 });
 beforeAll(async () => {
-  const admin = postgres('postgres://design_studio@localhost:5433/postgres');
+  const admin = postgres(`${SERVER_URL}/postgres`);
   try {
     await admin`CREATE DATABASE design_studio_auth_test`;
   } catch (error) {
     if ((error as { code?: string }).code !== '42P04') throw error;
   }
   await admin.end();
-  ({ db, sql } = createDatabase('postgres://design_studio@localhost:5433/design_studio_auth_test'));
+  ({ db, sql } = createDatabase(`${SERVER_URL}/design_studio_auth_test`));
   await migrateDatabase(db);
   await db.delete(sessions);
   await db.delete(users);

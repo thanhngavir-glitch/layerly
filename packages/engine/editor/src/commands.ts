@@ -1,4 +1,4 @@
-import type { DocumentStore, NodeProperties, NodeType, TextRunStyle } from '@design-studio/document';
+import type { DocumentStore, NodeProperties, NodeTree, NodeType, TextRunStyle } from '@design-studio/document';
 import {
   applyMatrix,
   DEGREES,
@@ -57,6 +57,7 @@ export interface ClipboardPort {
 export type PlacedPicture = { name: string; hash: string; width: number; height: number };
 const PASTE_OFFSET = 10;
 const PICTURE_GAP = 20;
+const NO_BOX: Rect = { x: 0, y: 0, width: 0, height: 0 };
 
 class MemoryClipboard implements ClipboardPort {
   private content?: ClipboardContent;
@@ -540,21 +541,14 @@ export class CommandBus {
   placePictures(pictures: readonly PlacedPicture[], center: Point): string[] {
     const ids: string[] = [];
     this.run('place-pictures', () => {
-      const parentId =
-        this.scene.containerAt(center, ({ type }) => type === 'FRAME' || type === 'SECTION') ??
-        this.scene.pageId;
-      const toParent = invertMatrix(parentTransform(this.scene, parentId));
+      const { parentId, toParent } = this.landingAt(center);
       const total = pictures.reduce((sum, { width }) => sum + width, PICTURE_GAP * (pictures.length - 1));
       let left = center.x - total / 2;
       for (const { name, hash, width, height } of pictures) {
         const world = translateMatrix(Math.round(left), Math.round(center.y - height / 2));
-        const start: Placement = {
-          bounds: { x: 0, y: 0, width, height },
-          transform: { matrix: [1, 0, 0, 1, 0, 0], rotation: 0, x: 0, y: 0 },
-        };
         ids.push(
           this.store.createNode('RECTANGLE', parentId ?? undefined, {
-            ...placementFor(multiplyMatrix(toParent, world), start),
+            ...placementFor(multiplyMatrix(toParent, world), upright({ x: 0, y: 0, width, height })),
             name: this.freeName(name, ids),
             fills: [picturePaint(hash)],
           }),
@@ -563,6 +557,31 @@ export class CommandBus {
       }
     });
     if (ids.length > 0) this.setSelection({ nodeIds: ids, anchor: ids[0] });
+    return ids;
+  }
+
+  /**
+   * Adds layers that were made somewhere else, with their middle at `center` and inside the frame
+   * that is there. They keep their places relative to each other, and their names.
+   */
+  placeTrees(trees: readonly NodeTree[], center: Point): string[] {
+    const boxes = trees.map(({ properties }) => ({ ...NO_BOX, ...properties.bounds }));
+    const area = unionRects(boxes);
+    if (!area) return [];
+    const ids: string[] = [];
+    this.run('place-trees', () => {
+      const { parentId, toParent } = this.landingAt(center);
+      const middle = rectCenter(area);
+      const [left, top] = [Math.round(center.x - middle.x), Math.round(center.y - middle.y)];
+      trees.forEach((tree, at) => {
+        const box = boxes[at]!;
+        const world = translateMatrix(left + box.x, top + box.y);
+        const place = placementFor(multiplyMatrix(toParent, world), upright(box));
+        const properties = { ...tree.properties, ...place };
+        ids.push(this.store.createTree({ ...tree, properties }, parentId ?? undefined));
+      });
+    });
+    this.setSelection({ nodeIds: ids, anchor: ids[0] });
     return ids;
   }
 
@@ -693,6 +712,13 @@ export class CommandBus {
     for (const [key, value] of Object.entries(patch) as [keyof NodeProperties, never][])
       if (!current || JSON.stringify(current[key]) !== JSON.stringify(value))
         this.store.setProperty(id, key, value);
+  }
+
+  /** Where something goes that is dropped at this point of the world. */
+  private landingAt(point: Point): { parentId: string | null; toParent: Matrix } {
+    const isOpen = ({ type }: SceneNode) => type === 'FRAME' || type === 'SECTION';
+    const parentId = this.scene.containerAt(point, isOpen) ?? this.scene.pageId;
+    return { parentId, toParent: invertMatrix(parentTransform(this.scene, parentId)) };
   }
 
   /** Gives a node its place in the world, expressed in the coordinates of `parentId`. */
@@ -827,6 +853,11 @@ export class CommandBus {
       parent = this.scene.getNode(parent)?.parentId ?? null;
     return parent ?? this.scene.pageId;
   }
+}
+
+/** A layer that is neither turned nor mirrored. */
+function upright(bounds: Rect): Placement {
+  return { bounds, transform: { matrix: [1, 0, 0, 1, 0, 0], rotation: 0, x: 0, y: 0 } };
 }
 
 function defaultName(type: NodeType): string {

@@ -59,9 +59,13 @@ class SharedClipboard implements ClipboardPort {
   }
 }
 
-function storedSettings(): Partial<EditorSettings> {
+/** Everybody who uses this browser has settings of their own. Before, there were only shared ones. */
+const settingsKey = (userId: string) => `${SETTINGS_KEY}:${userId}`;
+
+function storedSettings(userId: string): Partial<EditorSettings> {
+  const stored = localStorage.getItem(settingsKey(userId)) ?? localStorage.getItem(SETTINGS_KEY);
   try {
-    return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<EditorSettings>;
+    return JSON.parse(stored ?? '{}') as Partial<EditorSettings>;
   } catch {
     return {};
   }
@@ -69,10 +73,7 @@ function storedSettings(): Partial<EditorSettings> {
 
 /** Everything that lives as long as one file is open, independent of React. */
 export class EditorSession {
-  readonly controller = new EditorController(DocumentStore.replica(), {
-    clipboard: new SharedClipboard(),
-    settings: storedSettings(),
-  });
+  readonly controller: EditorController;
   readonly status = new Signal<SyncStatus>('connecting');
   readonly failure = new Signal<SyncFailure | undefined>(undefined);
   readonly isLoaded = new Signal(false);
@@ -100,6 +101,10 @@ export class EditorSession {
     readonly fileId: string,
     user: User,
   ) {
+    this.controller = new EditorController(DocumentStore.replica(), {
+      clipboard: new SharedClipboard(),
+      settings: storedSettings(user.id),
+    });
     const { controller } = this;
     const { presence, store } = controller;
     this.comments = new Comments(
@@ -134,7 +139,7 @@ export class EditorSession {
     });
     presence.connect({ id: user.id, name: user.name }, (data) => this.client.sendPresence(data));
     controller.host = hostActions(this);
-    this.listen();
+    this.listen(user.id);
     this.client.start();
   }
 
@@ -219,7 +224,7 @@ export class EditorSession {
     renderer.render();
   }
 
-  private listen(): void {
+  private listen(userId: string): void {
     const { controller, client } = this;
     const on = (target: EventTarget, type: string, listener: (event: never) => void) => {
       target.addEventListener(type, listener as EventListener);
@@ -238,7 +243,7 @@ export class EditorSession {
       listenToKeyboard(this),
       controller.onInvalidate(this.schedule),
       controller.settings.subscribe(() =>
-        localStorage.setItem(SETTINGS_KEY, JSON.stringify(controller.settings.value)),
+        localStorage.setItem(settingsKey(userId), JSON.stringify(controller.settings.value)),
       ),
       theme.subscribe(() => this.applyTheme()),
     );

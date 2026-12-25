@@ -505,7 +505,7 @@ export class DrawGesture implements Gesture {
   }
 
   drop(): void {
-    this.controller.setTool('move');
+    this.controller.finishTool();
     // The empty box and the first words in it are one step.
     if (this.tool === 'text' && this.id) this.controller.editText(this.id, { isNew: true });
     else this.controller.commands.endGesture();

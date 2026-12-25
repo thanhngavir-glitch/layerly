@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
+import { nodeTreeSchema } from '@design-studio/document';
 import type { ServerConfig } from './config.js';
 import { tlsOptions } from './config.js';
 import type { Database, SqlClient } from './db/index.js';
@@ -17,6 +18,8 @@ import { BlobStore, imageKinds, registerBlobRoutes } from './modules/blobs/index
 import { CommentService, registerCommentRoutes } from './modules/comments/index.js';
 import { FileService } from './modules/files/service.js';
 import { ThumbnailStore } from './modules/files/thumbnails.js';
+import { roleFor } from './modules/permissions/index.js';
+import { psdKind, registerPsdLibrary } from './modules/psd-library/index.js';
 import { isAllowedOrigin, registerSecurity } from './security.js';
 import { RoomManager } from './sync/room-manager.js';
 import { decodeBytes, syncMessageSchema } from './sync/protocol.js';
@@ -29,6 +32,8 @@ export type AppOptions = {
   appVersion?: string;
   /** Where the log goes instead of the terminal. */
   logStream?: { write(line: string): void };
+  /** Who may do what in the PSD library. Tests use it to be someone who may only look. */
+  roleFor?: typeof roleFor;
 };
 export type DesignStudioApp = FastifyInstance & {
   auth: AuthService;
@@ -40,6 +45,8 @@ export type DesignStudioApp = FastifyInstance & {
 const LIVENESS_INTERVAL_MS = 5000;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
+/** What a new file may start with. Its pictures are stored before and only named here. */
+const MAX_CONTENT_BYTES = 16 * 1024 * 1024;
 
 /** Addresses can carry invite codes and tokens, which do not belong in a log. */
 const loggedRequest = ({ method, url, ip }: FastifyRequest) => ({
@@ -76,9 +83,10 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
   const fileService = new FileService(options.db);
   const thumbnails = new ThumbnailStore(options.config.DATA_DIR);
   const maxImageBytes = options.config.MAX_IMAGE_MB * 1024 * 1024;
+  const maxPsdBytes = options.config.MAX_PSD_MB * 1024 * 1024;
   const blobs = new BlobStore({
     dataDir: options.config.DATA_DIR,
-    kinds: imageKinds(maxImageBytes),
+    kinds: [...imageKinds(maxImageBytes), psdKind(maxPsdBytes)],
   });
   const rooms = new RoomManager(
     options.db,
@@ -241,6 +249,11 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     }
     return user;
   };
+  /** The code lets anyone in who has it, so only admins get it and nothing on the way keeps it. */
+  fastify.get('/api/admin/invite', async (request, reply) => {
+    if (!(await requireAdmin(request, reply))) return undefined;
+    return reply.header('cache-control', 'no-store').send({ code: options.config.SIGNUP_CODE });
+  });
   fastify.get('/api/admin/users', async (request, reply) => {
     if (!(await requireAdmin(request, reply))) return undefined;
     return reply.send(await auth.listUsers());
@@ -285,12 +298,15 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     const file = await fileService.get(request.params.fileId);
     return file ? reply.send(file) : reply.code(404).send({ error: 'not_found' });
   });
-  fastify.post('/api/files', async (request, reply) => {
+  fastify.post('/api/files', { bodyLimit: MAX_CONTENT_BYTES }, async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return undefined;
-    const body = request.body as { name?: unknown };
+    const body = request.body as { name?: unknown; content?: unknown };
+    const content = nodeTreeSchema.array().optional().safeParse(body?.content);
+    if (!content.success) return reply.code(400).send({ error: 'invalid_content' });
     const file = await fileService.create(user.id, typeof body?.name === 'string' ? body.name : 'Untitled');
-    await rooms.seedFile(file.id, options.config.DEMO_AUTO_LOGIN === '1');
+    if (content.data) await rooms.fillFile(file.id, content.data);
+    else await rooms.seedFile(file.id, options.config.DEMO_AUTO_LOGIN === '1');
     return reply.code(201).send(file);
   });
   fastify.patch<{ Params: { fileId: string } }>('/api/files/:fileId', async (request, reply) => {
@@ -344,6 +360,11 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     return reply.send({ ok: true });
   });
 
+  /** Unlike other requests, a websocket needs an origin as soon as the addresses are configured. */
+  const mayConnect = ({ origin, host }: FastifyRequest['headers']) => {
+    const { origins } = options.config;
+    return origin ? isAllowedOrigin(origin, origins, host) : origins.length === 0;
+  };
   await registerBlobRoutes(fastify, { store: blobs, requireUser });
   await registerCommentRoutes(fastify, {
     service: new CommentService(options.db),
@@ -351,6 +372,17 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     requireFile,
     announce: (fileId, event, payload) => rooms.announce(fileId, event, payload),
     tell: (userId, event, payload) => rooms.tell(userId, event, payload),
+  });
+  await registerPsdLibrary(fastify, {
+    db: options.db,
+    dataDir: options.config.DATA_DIR,
+    memory: options.config.PSD_MEMORY_MB * 1024 * 1024,
+    maxBytes: maxPsdBytes,
+    blobs,
+    roleFor: options.roleFor ?? roleFor,
+    currentUser,
+    requireUser,
+    hasAllowedOrigin: ({ headers }) => mayConnect(headers),
   });
 
   fastify.get('/sync', { websocket: true }, (socket, request) => {
@@ -398,10 +430,7 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
         );
       }
     };
-    const { origin, host } = request.headers;
-    const { origins } = options.config;
-    // Unlike other requests, this one needs an origin as soon as the addresses are configured.
-    if (origin ? !isAllowedOrigin(origin, origins, host) : origins.length > 0) {
+    if (!mayConnect(request.headers)) {
       socket.close(1008, 'origin not allowed');
       return;
     }

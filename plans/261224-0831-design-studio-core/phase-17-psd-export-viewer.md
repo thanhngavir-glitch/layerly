@@ -29,19 +29,19 @@ Ngoài phạm vi (để sau): kéo PSD vào file thiết kế, xuất ngược r
 
 ## Requirements
 
-- [ ] Mở từ kho: hiện ngay ảnh ghép Photoshop, rồi nạp dần PNG layer theo viewport. Có pan và zoom.
-- [ ] Cây layer bật/tắt từng layer. Khác trạng thái gốc thì hiện nhãn "Đã đổi ẩn/hiện". Không lưu thay đổi vào kho.
-- [ ] Chọn layer/group:
+- [x] Mở từ kho: hiện ngay ảnh ghép Photoshop, rồi nạp dần PNG layer theo viewport. Có pan và zoom.
+- [x] Cây layer bật/tắt từng layer. Khác trạng thái gốc thì hiện nhãn "Đã đổi ẩn/hiện". Không lưu thay đổi vào kho.
+- [x] Chọn layer/group:
   - click trên canvas (theo alpha của layer);
   - chọn trong cây, nhiều lựa chọn bằng Shift/⌘;
   - kéo một vùng chữ nhật.
-- [ ] Panel Export: nhiều cấu hình mỗi lần. Mỗi cấu hình có scale @1x/@2x/@3x, định dạng PNG hoặc JPG (màu nền, chất lượng), và hậu tố.
-- [ ] WebP chỉ hiện khi trình duyệt mã hóa được.
-- [ ] Tùy chọn "Cắt vùng trong suốt" (trim), mặc định bật, cắt theo pixel gồm cả effect. Tắt thì giữ khung layer, nới thêm phần effect.
-- [ ] Xuất hàng loạt thành một file zip.
+- [x] Panel Export: nhiều cấu hình mỗi lần. Mỗi cấu hình có scale @1x/@2x/@3x, định dạng PNG hoặc JPG (màu nền, chất lượng), và hậu tố.
+- [x] WebP chỉ hiện khi trình duyệt mã hóa được.
+- [x] Tùy chọn "Cắt vùng trong suốt" (trim), mặc định bật, cắt theo pixel gồm cả effect. Tắt thì giữ khung layer, nới thêm phần effect.
+- [x] Xuất hàng loạt thành một file zip.
   - Tên file theo tên layer: bỏ ký tự không hợp lệ, giữ tiếng Việt, thêm hậu tố scale, trùng tên thì đánh số.
   - Tùy chọn giữ cây thư mục theo group.
-- [ ] Panel ghi rõ ảnh @2x/@3x là phóng to từ pixel 1x.
+- [x] Panel ghi rõ ảnh @2x/@3x là phóng to từ pixel 1x.
 
 ## Files / modules sở hữu
 

@@ -4,11 +4,29 @@ import { Signal } from './signal.js';
 /** `x` and `y` are the world position of the top left corner of the canvas. */
 export type CameraState = { x: number; y: number; zoom: number };
 
+export type WheelInput = {
+  x: number;
+  y: number;
+  deltaX: number;
+  deltaY: number;
+  /** Browsers report pinching on a trackpad as a wheel event with Ctrl held. */
+  isPinch?: boolean;
+  /** ⌘ or Ctrl is held, or two fingers are pinching. */
+  mod?: boolean;
+  shift?: boolean;
+};
+
 export const MIN_ZOOM = 0.02;
 export const MAX_ZOOM = 256;
 const LEVELS = [
   0.02, 0.03, 0.06, 0.13, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 8, 16, 32, 64, 128, 256,
 ];
+
+/** No single wheel event zooms further than this, so one notch of a mouse wheel is about 1.16 times. */
+const MAX_ZOOM_STEP = 0.15;
+/** Pinching sends small steps that should follow the fingers; scrolling sends large ones, and many of them. */
+const PINCH_ZOOM_SPEED = 0.008;
+const SCROLL_ZOOM_SPEED = 0.0015;
 
 function limit(zoom: number): number {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
@@ -39,6 +57,17 @@ export class Camera extends Signal<CameraState> {
 
   zoomAt(factor: number, screen: Point): void {
     this.zoomTo(this.value.zoom * factor, screen);
+  }
+
+  /** Moves the view, or zooms with ⌘ or Ctrl held and while pinching. */
+  wheel(input: WheelInput, { wheelZooms = false, invertZoom = false } = {}): void {
+    const { deltaX, deltaY, mod, shift, isPinch } = input;
+    if (mod || (wheelZooms && !shift)) {
+      const amount = deltaY * (isPinch ? PINCH_ZOOM_SPEED : SCROLL_ZOOM_SPEED);
+      const step = Math.max(-MAX_ZOOM_STEP, Math.min(MAX_ZOOM_STEP, amount));
+      this.zoomAt(Math.exp(invertZoom ? step : -step), input);
+    } else if (shift && deltaX === 0) this.pan(deltaY, 0);
+    else this.pan(deltaX, deltaY);
   }
 
   /** Goes to the next round zoom level. */

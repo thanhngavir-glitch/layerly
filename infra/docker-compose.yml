@@ -18,6 +18,8 @@ services:
       context: ..
       dockerfile: infra/Dockerfile
     restart: unless-stopped
+    # The server and one process that reads a PSD, which may take PSD_MEMORY_MB (2048).
+    mem_limit: ${APP_MEMORY_LIMIT:-4g}
     depends_on:
       postgres:
         condition: service_healthy

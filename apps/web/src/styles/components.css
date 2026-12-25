@@ -232,6 +232,7 @@ body.is-scrubbing, body.is-scrubbing * { cursor: ew-resize !important; user-sele
   box-shadow: var(--shadow-1);
 }
 .tooltip .kbd-hint { color: #B0B3BA; }
+.tooltip__note { color: #B0B3BA; }
 
 /* ---------- Toast ---------- */
 .toast-host { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: var(--z-toast); display: grid; gap: var(--sp-4); }

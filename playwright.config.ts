@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const port = Number(process.env.DEMO_PORT ?? 4322);
+
 /** Runs against `pnpm demo`, which has to be started first. */
 export default defineConfig({
   testDir: 'tests/acceptance',
@@ -7,7 +9,7 @@ export default defineConfig({
   // The tests share the sample accounts, and one of them changes a password.
   workers: 1,
   use: {
-    baseURL: 'http://localhost:4322',
+    baseURL: `http://localhost:${port}`,
     ignoreHTTPSErrors: true,
     trace: 'retain-on-failure',
   },
@@ -17,7 +19,7 @@ export default defineConfig({
     // Safari only keeps the session with HTTPS, so the demo has a second address for it.
     {
       name: 'webkit',
-      use: { ...devices['Desktop Safari'], baseURL: 'https://localhost:4323' },
+      use: { ...devices['Desktop Safari'], baseURL: `https://localhost:${port + 1}` },
     },
   ],
 });

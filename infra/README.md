@@ -22,6 +22,25 @@ Trên máy chủ có Docker Engine và Compose plugin, sao chép `.env.example` 
 
 Người đăng ký đầu tiên là admin. Khi không còn admin nào vào được, chạy `docker compose -f infra/docker-compose.yml exec app node apps/server/dist/admin-create.js <email>`, hoặc `pnpm admin:create <email>` trên máy dev. Lệnh này cấp quyền admin cho email đó, tạo tài khoản nếu chưa có, rồi in một link đặt mật khẩu dùng một lần. Lệnh trên máy dev có test; lệnh trong container chưa chạy thử vì chưa build được image.
 
+## Kho PSD
+
+- `MAX_PSD_MB` (mặc định 1024) là dung lượng tối đa của một file PSD hoặc PSB.
+- `PSD_MEMORY_MB` (mặc định 2048) là RAM tối đa cho tiến trình đọc PSD. Server xử lý mỗi lần một file trong tiến trình riêng và dừng tiến trình đó khi nó vượt mức này; chỉ file đang đọc bị lỗi.
+- `APP_MEMORY_LIMIT` (mặc định `4g`) là giới hạn RAM của container `app`. Giá trị này phải lớn hơn `PSD_MEMORY_MB` cộng phần của server, nên tăng cả hai cùng lúc.
+
+File gốc nằm trong `DATA_DIR/blobs`. Ảnh xem trước và PNG của layer nằm trong `DATA_DIR/derived/psd`, tạo lại được từ file gốc nên không có trong backup. Hai lệnh dưới đọc `DATABASE_URL` và `DATA_DIR` từ môi trường. Dừng app trước khi chạy, vì app cũng xử lý hàng đợi:
+
+```sh
+# Tạo lại toàn bộ ảnh, chạy sau khi restore hoặc sau khi nâng cấp phần vẽ PSD
+pnpm psd:rebuild
+# Xóa hẳn những file PSD đã bị xóa từ 30 ngày trước trở lên
+pnpm psd:purge 30
+```
+
+File gốc chỉ bị xóa khỏi ổ đĩa khi không còn mục nào dùng nó, kể cả mục đã xóa. App không tự chạy `psd:purge`; nếu muốn dọn định kỳ thì đặt lịch cho lệnh này.
+
+Nếu không chạy `psd:rebuild` sau khi restore hoặc nâng cấp, ảnh của một file được tạo lại khi có người mở file đó. Chưa chạy hai lệnh này trong container vì chưa build được image.
+
 ## Backup và restore
 
 `backup.sh` chạy `pg_dump -Fc` trước rồi tar thư mục `DATA_DIR`. Mỗi thư mục backup giữ 14 bản gần nhất. Ảnh người dùng tải lên nằm trong `DATA_DIR/blobs/` và có trong backup. Thư mục `derived/` (phần upload dở dang và file sinh lại được) không được đưa vào.

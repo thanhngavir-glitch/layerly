@@ -15,6 +15,7 @@ import { DEGREES } from '@design-studio/geometry';
 import { pathForNode, type SceneNode } from '@design-studio/scene';
 import type { EditorController } from './controller.js';
 import { lineEndsInWorld, selectionFrame } from './selection-frame.js';
+import { toolById } from './tools.js';
 
 /** The colours of everything drawn above the document. They come from the app's theme. */
 export type OverlayPalette = {
@@ -199,9 +200,11 @@ function selectionItems(controller: EditorController, screen: Matrix): OverlayIt
     angle: round ? 0 : Math.atan2(transform[1], transform[0]) / DEGREES,
     color,
   });
-  if (frame.line)
+  // With a tool that draws, dragging a handle would draw as well.
+  const isDrawing = toolById(controller.activeTool).canRepeat;
+  if (!isDrawing && frame.line)
     items.push(...lineEndsInWorld(frame.line).map((end) => handle(applyMatrix(screen, end), true)));
-  else items.push(...corners.map((corner) => handle(corner)));
+  else if (!isDrawing) items.push(...corners.map((corner) => handle(corner)));
 
   const around = transformRect(transform, frame.box);
   const length = (value: number) => String(Math.round(value * 100) / 100);

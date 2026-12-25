@@ -1,0 +1,88 @@
+import { MANIFEST_VERSION } from '@design-studio/psd-io';
+import { api, send } from '../../app/api.js';
+
+export type Role = 'viewer' | 'editor';
+export type PsdFolder = { id: string; name: string; createdAt: string; role: Role };
+export type PsdFolderSummary = PsdFolder & {
+  count: number;
+  /** The newest files that have a picture. */
+  covers: { id: string; hash: string }[];
+};
+export type PsdStatus = 'queued' | 'processing' | 'ready' | 'failed';
+export type PsdFile = {
+  id: string;
+  projectId: string;
+  name: string;
+  /** Changes when the file is replaced. */
+  hash: string;
+  size: number;
+  status: PsdStatus;
+  /** Why it could not be processed. */
+  error: string | null;
+  width: number | null;
+  height: number | null;
+  layerCount: number | null;
+  groupCount: number | null;
+  createdAt: string;
+  role: Role;
+};
+export type FolderContent = { project: PsdFolder; maxBytes: number; psds: PsdFile[] };
+export type OnConflict = 'replace' | 'keep-both';
+
+export const PSD_ENDINGS = '.psd,.psb';
+export const LIBRARY_PATH = '/psd';
+export const folderPath = (id: string) => `/psd/folder/${id}`;
+export const viewerPath = (id: string) => `/psd/${id}`;
+
+const encoded = encodeURIComponent;
+export const listFolders = () => api<PsdFolderSummary[]>('/api/projects');
+export const createFolder = (name: string) => send<PsdFolder>('POST', '/api/projects', { name });
+export const renameFolder = (id: string, name: string) =>
+  send<PsdFolder>('PATCH', `/api/projects/${id}`, { name });
+export const deleteFolder = (id: string) => send('DELETE', `/api/projects/${id}`);
+export const restoreFolder = (id: string) => send('POST', `/api/projects/${id}/restore`);
+export const openFolder = (id: string) => api<FolderContent>(`/api/projects/${encoded(id)}/psds`);
+
+export const openFile = (id: string) => api<PsdFile>(`/api/psds/${encoded(id)}`);
+export const deleteFile = (id: string) => send('DELETE', `/api/psds/${id}`);
+export const restoreFile = (id: string) => send('POST', `/api/psds/${id}/restore`);
+export const retryFile = (id: string) => send('POST', `/api/psds/${id}/retry`);
+export const addFile = (
+  folderId: string,
+  file: { name: string; hash: string; onConflict?: OnConflict },
+) => send<PsdFile>('POST', `/api/projects/${folderId}/psds`, file);
+
+/** The hash in the address lets the browser keep the answer for good. */
+export function fileUrl(
+  { id, hash }: Pick<PsdFile, 'id' | 'hash'>,
+  part: 'original' | 'manifest' | 'preview' | 'thumbnail',
+): string {
+  // Browsers keep what is behind an address for good, and an upgrade may change the manifest.
+  const version = part === 'manifest' ? `${hash}-${MANIFEST_VERSION}` : hash;
+  return `/api/psds/${id}/${part}?v=${version}`;
+}
+
+/** Saves what is behind an address of this server, under the name the server gives it. */
+export function download(url: string, name = ''): void {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+export function formatBytes(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  return `${unit === 0 || value >= 100 ? Math.round(value) : Number(value.toFixed(1))} ${units[unit]}`;
+}
+
+export function counted(count: number, word: string): string {
+  return `${count.toLocaleString('en')} ${word}${count === 1 ? '' : 's'}`;
+}

@@ -80,6 +80,29 @@ describe('invite code', () => {
     await start({ SIGNUP_CODE: CODE, LOGIN_IP_MAX: '4' });
     for (let count = 0; count < 8; count += 1) expect((await signUp(CODE)).statusCode).toBe(200);
   });
+  it('is given to admins only', async () => {
+    await start({ SIGNUP_CODE: CODE });
+    const cookieOf = async () => {
+      const [cookie] = [(await signUp(CODE)).headers['set-cookie']].flat();
+      return cookie!.split(';')[0]!;
+    };
+    const [admin, member] = [await cookieOf(), await cookieOf()];
+    const ask = (cookie = '') => app!.inject({ url: '/api/admin/invite', headers: { cookie } });
+    const given = await ask(admin);
+    expect(given.json()).toEqual({ code: CODE });
+    expect(given.headers['cache-control']).toBe('no-store');
+    for (const [cookie, status] of [
+      [member, 403],
+      [undefined, 401],
+    ] as const) {
+      const refused = await ask(cookie);
+      expect(refused.statusCode).toBe(status);
+      expect(refused.body).not.toContain(CODE);
+    }
+    expect((await app!.inject('/api/config')).body).not.toContain(CODE);
+    expect(log).toContain('/api/admin/invite');
+    expect(log).not.toContain(CODE);
+  });
   it('never gets into the log', async () => {
     await start({ SIGNUP_CODE: CODE });
     await signUp(CODE);

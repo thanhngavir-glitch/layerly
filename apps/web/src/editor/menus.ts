@@ -5,7 +5,7 @@ import { copyLink, filePath } from '../app/links.js';
 import type { MenuItem } from '../ui/Menu.js';
 import type { EditorSession } from './session.js';
 
-type Change = { label?: string; checked?: boolean; run?: () => void };
+type Change = { label?: string; run?: () => void };
 
 export function runAction(session: EditorSession, action: EditorAction): void {
   session.focusCanvas();
@@ -19,7 +19,7 @@ function item(session: EditorSession, id: string, change: Change = {}): MenuItem
   return {
     label: change.label ?? action.label,
     keys: action.keys[0] && formatKeys(action.keys[0], mac),
-    checked: change.checked,
+    checked: action.isOn?.(controller),
     disabled: action.isEnabled ? !action.isEnabled(controller) : false,
     run: () => {
       if (!change.run) return runAction(session, action);
@@ -34,16 +34,6 @@ function items(session: EditorSession, ...ids: (string | MenuItem)[]): MenuItem[
     if (typeof id !== 'string' || id === 'separator') return id as MenuItem;
     return item(session, id);
   });
-}
-
-function cursorsItem(session: EditorSession): MenuItem {
-  const { showCursors } = session.controller.settings.value;
-  return item(session, 'multiplayer-cursors', { checked: showCursors });
-}
-
-function commentsItem(session: EditorSession): MenuItem {
-  const { showComments } = session.controller.settings.value;
-  return item(session, 'toggle-comments', { checked: showComments });
 }
 
 export function copyLinkItem({ fileId }: EditorSession): MenuItem {
@@ -91,8 +81,7 @@ export function canvasItems(session: EditorSession, at: Point): MenuItem[] {
     item(session, 'select-all'),
     'separator',
     ...items(session, 'zoom-fit', 'zoom-100', 'separator', 'toggle-ui'),
-    commentsItem(session),
-    cursorsItem(session),
+    ...items(session, 'toggle-comments', 'multiplayer-cursors'),
   ];
 }
 
@@ -108,8 +97,7 @@ export function zoomItems(session: EditorSession): MenuItem[] {
     zoomTo(200),
     zoomTo(800),
     'separator',
-    commentsItem(session),
-    cursorsItem(session),
+    ...items(session, 'toggle-comments', 'multiplayer-cursors'),
   ];
 }
 
@@ -154,6 +142,7 @@ function preferenceItems(session: EditorSession): MenuItem[] {
       ],
     },
     'separator',
+    item(session, 'keep-tool'),
     {
       label: 'Zoom with scroll wheel',
       checked: wheelZooms,
@@ -197,9 +186,15 @@ export function mainMenuItems(session: EditorSession): MenuItem[] {
         ...items(session, 'zoom-previous-frame', 'zoom-next-frame'),
         ...items(session, 'find-previous-frame', 'find-next-frame'),
         ...items(session, 'previous-page', 'next-page', 'separator'),
-        commentsItem(session),
-        cursorsItem(session),
-        ...items(session, 'toggle-ui', 'minimize-ui', 'separator', 'memory-usage'),
+        ...items(
+          session,
+          'toggle-comments',
+          'multiplayer-cursors',
+          'toggle-ui',
+          'minimize-ui',
+          'separator',
+          'memory-usage',
+        ),
       ],
     },
     {

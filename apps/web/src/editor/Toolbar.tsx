@@ -44,6 +44,8 @@ const GROUPS: [ToolGroup, string, ToolId][] = [
 export function Toolbar({ session }: { session: EditorSession }) {
   const { controller, mac } = session;
   const active = useSignal(controller.tool);
+  const locked = useSignal(controller.lockedTool);
+  const { keepTool } = useSignal(controller.settings);
   // Each group keeps showing the tool that was used last.
   const lastUsed = useRef(new Map<ToolGroup, ToolId>());
   lastUsed.current.set(toolById(active).group, active);
@@ -84,19 +86,27 @@ export function Toolbar({ session }: { session: EditorSession }) {
     <div className="toolbar" role="toolbar" aria-label="Tools">
       {GROUPS.map(([group, label, first]) => {
         const shown = toolById(lastUsed.current.get(group) ?? first);
+        const isLocked = active === shown.id && locked === shown.id;
+        const note = isLocked
+          ? 'Stays selected until you press V or Esc'
+          : shown.canRepeat && !keepTool && 'Double-click to keep it selected';
         return (
           <div key={group} className="tool-group">
             <button
-              className={`tool${group === 'comment' && hasNews ? ' has-unread' : ''}`}
+              className={`tool${group === 'comment' && hasNews ? ' has-unread' : ''}${isLocked ? ' is-locked' : ''}`}
               type="button"
               aria-pressed={active === shown.id}
               aria-label={shown.label}
+              aria-description={isLocked ? note || undefined : undefined}
               data-tip={shown.label}
+              data-tip-note={note || undefined}
               data-keys={shown.shortcut || undefined}
               data-tip-place="top-center"
               onClick={() => choose(shown.id)}
+              onDoubleClick={() => controller.lockTool(shown.id)}
             >
               <Icon name={TOOL_ICONS[shown.id]} />
+              {isLocked && <Icon name="lock" className="tool__lock" />}
             </button>
             {menuOf(group).length > 1 && (
               <button

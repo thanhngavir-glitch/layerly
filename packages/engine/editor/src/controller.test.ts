@@ -421,6 +421,107 @@ describe('handles', () => {
   });
 });
 
+describe('keeping a tool after use', () => {
+  const REPEATING = TOOL_REGISTRY.filter(({ canRepeat }) => canRepeat).map(({ id }) => id);
+  const drawThree = (e: ReturnType<typeof editor>) => {
+    // Each one starts on top of the one before.
+    const places: At[] = [
+      [100, 100],
+      [150, 150],
+      [200, 200],
+    ];
+    return places.map(([x, y]) => {
+      e.drag([x, y], [x + 100, y + 100]);
+      return e.ids()[0]!;
+    });
+  };
+
+  it('is meant for the tools that draw one layer after another', () => {
+    expect(REPEATING).toEqual([
+      ...['frame', 'section', 'rectangle', 'line', 'arrow', 'ellipse', 'polygon', 'star'],
+      'pencil',
+    ]);
+  });
+
+  it.each(REPEATING)('draws three with %s when the setting is on, one undo step each', (tool) => {
+    const e = editor();
+    e.c.changeSettings({ keepTool: true });
+    e.c.setTool(tool);
+    const ids = drawThree(e);
+    expect(new Set(ids).size).toBe(3);
+    expect(e.c.activeTool).toBe(tool);
+    expect(e.ids()).toEqual([ids[2]]);
+    // Nothing that was there has moved.
+    expect(e.box(ids[0]!).slice(0, 2)).toEqual([100, 100]);
+    for (const left of [2, 1, 0]) {
+      e.c.commands.undo();
+      expect(e.nodes()).toBe(left);
+    }
+    expect(e.c.activeTool).toBe(tool);
+  });
+
+  it.each(REPEATING)('draws three with %s after locking it, whatever the setting', (tool) => {
+    const e = editor();
+    e.c.lockTool(tool);
+    drawThree(e);
+    expect(e.nodes()).toBe(3);
+    expect([e.c.activeTool, e.c.lockedTool.value]).toEqual([tool, tool]);
+  });
+
+  it('ends with another tool, V or Esc', () => {
+    const e = editor();
+    e.c.lockTool('rectangle');
+    e.c.setTool('rectangle');
+    expect(e.c.lockedTool.value).toBe('rectangle');
+    e.c.setTool('ellipse');
+    expect(e.c.lockedTool.value).toBeUndefined();
+    e.drag([100, 100], [200, 200]);
+    expect(e.c.activeTool).toBe('move');
+    for (const key of ['v', 'Escape']) {
+      e.c.lockTool('rectangle');
+      e.drag([300, 100], [400, 200]);
+      const [drawn] = e.ids();
+      e.c.keyDown({ key });
+      expect([e.c.activeTool, e.c.lockedTool.value]).toEqual(['move', undefined]);
+      expect(e.ids()).toEqual([drawn]);
+    }
+    // What was locked before is not locked when it is chosen again.
+    e.draw('rectangle', [500, 100], [600, 200]);
+    expect(e.c.activeTool).toBe('move');
+  });
+
+  it('gives up a running drag before the tool', () => {
+    const e = editor();
+    e.c.lockTool('rectangle');
+    e.drag([100, 100], [200, 200], {}, false);
+    e.c.keyDown({ key: 'Escape' });
+    expect([e.nodes(), e.c.activeTool]).toEqual([0, 'rectangle']);
+    e.c.keyDown({ key: 'Escape' });
+    expect(e.c.activeTool).toBe('move');
+  });
+
+  it('leaves text, comments and the pen as they are', () => {
+    const e = editor();
+    e.c.changeSettings({ keepTool: true });
+    e.draw('text', [100, 100], [200, 200]);
+    expect(e.c.activeTool).toBe('move');
+    for (const tool of ['text', 'comment', 'pen', 'hand'] as const) {
+      e.c.lockTool(tool);
+      expect([e.c.activeTool, e.c.lockedTool.value]).toEqual([tool, undefined]);
+    }
+  });
+
+  it('shows no handles that would draw instead of resizing', () => {
+    const e = editor();
+    const handles = () => e.c.overlay().filter(({ kind }) => kind === 'handle').length;
+    e.c.lockTool('rectangle');
+    e.drag([100, 100], [200, 200]);
+    expect(handles()).toBe(0);
+    e.c.setTool('move');
+    expect(handles()).toBe(4);
+  });
+});
+
 describe('view', () => {
   it('zooms around the pointer and moves with the wheel', () => {
     const e = editor();
@@ -431,6 +532,20 @@ describe('view', () => {
     const { x } = e.c.camera.value;
     e.c.wheel({ x: 0, y: 0, deltaX: 30, deltaY: 0 });
     expect(e.c.camera.value.x).toBeGreaterThan(x);
+  });
+
+  it('zooms gently for a notch of a mouse wheel and follows the fingers when pinching', () => {
+    const zoomAfter = (deltaY: number, isPinch: boolean) => {
+      const e = editor();
+      e.c.wheel({ x: 300, y: 200, deltaX: 0, deltaY, mod: true, isPinch });
+      return e.c.camera.value.zoom;
+    };
+    expect(zoomAfter(-120, false)).toBeCloseTo(1.16, 2);
+    expect(zoomAfter(-1000, false)).toBeCloseTo(1.16, 2);
+    expect(zoomAfter(-1000, true)).toBeCloseTo(1.16, 2);
+    expect(zoomAfter(-10, true)).toBeCloseTo(1.08, 2);
+    expect(zoomAfter(-10, false)).toBeCloseTo(1.015, 3);
+    expect(zoomAfter(120, false) * zoomAfter(-120, false)).toBeCloseTo(1, 5);
   });
 
   it('pans with the hand tool, the space bar and the middle button without touching layers', () => {

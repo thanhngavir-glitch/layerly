@@ -24,6 +24,10 @@ const envSchema = z.object({
   STATIC_DIR: z.string().optional(),
   /** The largest picture that can be placed on the canvas. */
   MAX_IMAGE_MB: z.coerce.number().positive().default(100),
+  /** The largest PSD or PSB that can be uploaded. */
+  MAX_PSD_MB: z.coerce.number().positive().default(1024),
+  /** What reading one PSD may take. The container needs this on top of the server itself. */
+  PSD_MEMORY_MB: z.coerce.number().positive().default(2048),
   SNAPSHOT_RETENTION_HOURS: z.coerce.number().positive().default(24),
   /** Where people open the app. The first address is the one in links. */
   APP_ORIGIN: z.string().optional(),

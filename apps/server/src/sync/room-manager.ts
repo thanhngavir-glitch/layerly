@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { join as pathJoin } from 'node:path';
 import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
-import { CURRENT_SCHEMA_VERSION, DocumentStore } from '@design-studio/document';
+import { CURRENT_SCHEMA_VERSION, DocumentStore, type NodeTree } from '@design-studio/document';
 import type { Database } from '../db/index.js';
 import { docSnapshots, docUpdates, files, type User } from '../db/schema.js';
 import { roleFor, type Role } from '../modules/permissions/index.js';
@@ -76,6 +76,17 @@ export class RoomManager {
         bounds: { x: 290, y: 70, width: 150, height: 150 },
         fills: [{ type: 'SOLID', color: { r: 0.63, g: 0.42, b: 0.9, a: 1 } }],
       });
+    });
+    room.updateCount += 1;
+    await this.persistSnapshot(room);
+  }
+
+  /** Fills the first page of a file nobody has opened yet. */
+  async fillFile(fileId: string, content: readonly NodeTree[]): Promise<void> {
+    const room = await this.open(fileId);
+    const page = room.doc.getChildren()[0];
+    room.doc.transact('fill', (doc) => {
+      for (const tree of content) doc.createTree(tree, page);
     });
     room.updateCount += 1;
     await this.persistSnapshot(room);

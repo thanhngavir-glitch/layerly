@@ -1,4 +1,5 @@
 import { showDialog } from '../app/dialogs.js';
+import { leavePage } from '../app/page-hold.js';
 import { navigate } from '../app/router.js';
 import { logOut, switchDemoPerson } from '../app/session.js';
 import { useAppStore } from '../app/store.js';
@@ -23,7 +24,7 @@ export function accountItems(): MenuItem[] {
   if (!user) return [];
   const people: MenuItem[] = [1, 2, 3].map((person) => ({
     label: `Sample person ${person}`,
-    run: () => void switchDemoPerson(person),
+    run: () => leavePage(() => void switchDemoPerson(person)),
   }));
   return [
     { heading: `${user.name} · ${user.email}` },
@@ -32,6 +33,6 @@ export function accountItems(): MenuItem[] {
     ...(user.isAdmin ? [{ label: 'Manage accounts', run: () => navigate('/admin') }] : []),
     ...(config.demoAutoLogin ? [{ label: 'Switch person', items: people }] : []),
     'separator',
-    { label: 'Log out', run: () => void logOut() },
+    { label: 'Log out', run: () => leavePage(() => void logOut()) },
   ];
 }

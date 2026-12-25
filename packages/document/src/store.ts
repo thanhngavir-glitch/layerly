@@ -1,7 +1,7 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./external-shims.d.ts" />
 import { LoroDoc, LoroMap, LoroText, UndoManager, VersionVector, type LoroEventBatch, type TreeID, type Value } from 'loro-crdt/nodejs/index.js';
-import { CURRENT_SCHEMA_VERSION, defaultNodeProperties, migrateDocument, nodePropertiesSchema, paintSchema, strokeSchema, textRunStyleSchema, type DocumentJSON, type NodeInput, type NodeProperties, type NodeType, type Paint, type StyledRange, type TextRunStyle } from './schema.js';
+import { CURRENT_SCHEMA_VERSION, defaultNodeProperties, migrateDocument, nodePropertiesSchema, paintSchema, strokeSchema, textRunStyleSchema, type DocumentJSON, type NodeInput, type NodeProperties, type NodeTree, type NodeType, type Paint, type StyledRange, type TextRunStyle } from './schema.js';
 
 /** For the `__tree` key, `parents` lists every parent whose children changed; null is the root. */
 export type ChangeEvent = {
@@ -147,6 +147,13 @@ export class DocumentStore {
       }
     }
     return node.id;
+  }
+
+  /** Creates a layer with everything inside it. */
+  createTree({ type, properties, children = [] }: NodeTree, parentId?: string): string {
+    const id = this.createNode(type, parentId, properties);
+    for (const child of children) this.createTree(child, id);
+    return id;
   }
 
   deleteNode(nodeId: string): void {

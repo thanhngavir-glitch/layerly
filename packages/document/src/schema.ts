@@ -62,6 +62,9 @@ export const nodePropertiesSchema = z.object({
 export type NodeProperties = z.infer<typeof nodePropertiesSchema>;
 /** What may be written: everything that has a default can be left out. */
 export type NodeInput = z.input<typeof nodePropertiesSchema>;
+/** A layer with everything inside it, back to front, before it is part of a document. */
+export type NodeTree = { type: NodeType; properties: NodeInput; children?: NodeTree[] };
+export const nodeTreeSchema: z.ZodType<NodeTree, NodeTree> = z.object({ type: z.enum(nodeTypes).exclude(['PAGE']), properties: nodePropertiesSchema, get children() { return z.array(nodeTreeSchema).optional(); } });
 export type Paint = z.infer<typeof paintSchema>;
 export type Stroke = z.infer<typeof strokeSchema>;
 export const documentSchema = z.object({ schemaVersion: z.number().int().positive(), colorProfile: z.enum(['srgb', 'display-p3']).default('srgb'), meta: scalarRecordSchema, styles: z.record(z.string(), styleDefinitionSchema).default({}), variables: z.record(z.string(), variableCollectionSchema).default({}), libraryImports: z.record(z.string(), libraryImportSchema).default({}), nodes: z.array(z.object({ id: z.string(), type: z.enum(nodeTypes), parentId: z.string().nullable(), properties: nodePropertiesSchema })).default([]) });

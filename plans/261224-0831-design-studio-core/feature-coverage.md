@@ -125,3 +125,5 @@ Thiết kế vẫn làm bằng Photoshop. App lưu PSD và mở PSD chỉ để 
 | Tag, tìm theo tên layer, lịch sử phiên bản PSD, kéo PSD vào file thiết kế | Để sau, ngoài các phase của plan này |
 | Xuất ngược ra PSD | Để sau, ngoài các phase của plan này |
 | @2x/@3x nét từ nguồn smart object | Để sau (tùy chọn, 1,5–2 người-tuần) |
+
+> Cập nhật 2026-12-25: theo quyết định 13 trong `plan.md`, kéo layer PSD vào file thiết kế, di chuyển layer trên trang PSD, kéo layer ra Desktop và "Open as design file" đã làm. Chỗ nào trong tài liệu này hoặc phase 16, 17 còn ghi các mục đó là ngoài phạm vi thì quyết định 13 thay thế.

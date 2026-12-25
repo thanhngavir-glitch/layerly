@@ -174,3 +174,6 @@ export const notifications = pgTable(
 
 export type User = typeof users.$inferSelect;
 export type FileRecord = typeof files.$inferSelect;
+
+export * from '../modules/projects/tables.js';
+export * from '../modules/psd-library/tables.js';

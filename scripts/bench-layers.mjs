@@ -2,6 +2,7 @@
 // Usage: pnpm bench:layers [chromium|firefox|webkit ...]
 import { chromium, firefox, webkit } from '@playwright/test';
 
+const port = Number(process.env.DEMO_PORT ?? 4322);
 const LAYERS = 10_000;
 const FRAMES = 300;
 const engines = { chromium, firefox, webkit };
@@ -60,7 +61,7 @@ for (const name of names.length ? names : Object.keys(engines)) {
     viewport: { width: 1440, height: 900 },
   });
   // Safari only keeps the session with HTTPS.
-  const address = name === 'webkit' ? 'https://localhost:4323' : 'http://localhost:4322';
+  const address = name === 'webkit' ? `https://localhost:${port + 1}` : `http://localhost:${port}`;
   await page.goto(`${address}/?as=1`);
   await page.getByRole('button', { name: 'Create' }).click();
   await page.locator('.sync-state.is-saved').waitFor();

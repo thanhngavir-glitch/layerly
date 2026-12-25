@@ -36,14 +36,14 @@ Ngoài phạm vi (để sau, không nằm trong các phase của plan này):
 
 ## Requirements
 
-- [ ] Tải lên một hoặc nhiều PSD/PSB vào một folder. Trùng tên trong cùng folder thì hỏi "Thay thế" hoặc "Giữ cả hai". Không giữ lịch sử.
-- [ ] Folder: tạo, đổi tên, xóa. Danh sách PSD theo folder, xem dạng lưới (thumbnail) hoặc danh sách.
-- [ ] Thumbnail và ảnh xem trước lấy từ ảnh ghép Photoshop lưu kèm file.
-- [ ] Trang chi tiết: ảnh xem trước, kích thước, cây layer chỉ đọc, trạng thái xử lý (`queued/processing/ready/failed` kèm lý do).
-- [ ] Tải bản gốc, byte giống hệt file đã tải lên.
-- [ ] Xuất PNG @1x của một layer (tải thẳng PNG đã render) hoặc một group (server ghép theo manifest, có cache).
-- [ ] Xóa PSD: xóa mềm. Blob chỉ bị xóa hẳn khi không còn bản ghi nào tham chiếu. Trash có giao diện ở P13.
-- [ ] Quyền qua `roleFor`: người xem được xem, tải về, xuất. Người sửa được tải lên, thay thế, xóa.
+- [x] Tải lên một hoặc nhiều PSD/PSB vào một folder. Trùng tên trong cùng folder thì hỏi "Thay thế" hoặc "Giữ cả hai". Không giữ lịch sử.
+- [x] Folder: tạo, đổi tên, xóa. Danh sách PSD theo folder, xem dạng lưới (thumbnail) hoặc danh sách.
+- [x] Thumbnail và ảnh xem trước lấy từ ảnh ghép Photoshop lưu kèm file.
+- [x] Trang chi tiết: ảnh xem trước, kích thước, cây layer chỉ đọc, trạng thái xử lý (`queued/processing/ready/failed` kèm lý do).
+- [x] Tải bản gốc, byte giống hệt file đã tải lên.
+- [x] Xuất PNG @1x của một layer (tải thẳng PNG đã render) hoặc một group (server ghép theo manifest, có cache).
+- [x] Xóa PSD: xóa mềm. Blob chỉ bị xóa hẳn khi không còn bản ghi nào tham chiếu. Trash có giao diện ở P13.
+- [x] Quyền qua `roleFor`: người xem được xem, tải về, xuất. Người sửa được tải lên, thay thế, xóa.
 
 ## Files / modules sở hữu
 

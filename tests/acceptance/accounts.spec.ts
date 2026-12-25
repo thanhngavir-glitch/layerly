@@ -1,11 +1,11 @@
-import { expect, test } from './app.js';
+import { expect, goTo, test } from './app.js';
 
 test('the demo does not sign anyone in on the account pages', async ({ visit }) => {
   const { page } = await visit({ path: '/login' });
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
-  await page.goto('/signup');
+  await goTo({ page }, '/signup');
   await expect(page.getByRole('heading', { name: 'Sign up' })).toBeVisible();
-  await page.goto('/reset-password?token=unknown');
+  await goTo({ page }, '/reset-password?token=unknown');
   await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible();
 });
 
@@ -16,9 +16,9 @@ test('logging out ends at the login page and stays there', async ({ visit }) => 
   await expect(page).toHaveURL(/\/login$/);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
-  await page.goto('/files');
+  await goTo({ page }, '/files');
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible();
-  await page.goto('/');
+  await goTo({ page }, '/');
   await expect(page.getByRole('button', { name: 'Create' })).toBeVisible();
 });
 
@@ -48,7 +48,7 @@ test('refuses a short password before sending it', async ({ visit }) => {
 test('an admin hands out a reset link that works once', async ({ visit }) => {
   await visit({ signInAs: 3 });
   const admin = await visit({ signInAs: 1 });
-  await admin.page.goto('/admin');
+  await goTo(admin, '/admin');
   await expect(admin.page.getByRole('heading', { name: 'Accounts' })).toBeVisible();
   const row = admin.page.getByRole('row').filter({ hasText: 'demo3@example.com' });
   await row.getByRole('button', { name: 'Reset password' }).click();
@@ -67,7 +67,7 @@ test('an admin hands out a reset link that works once', async ({ visit }) => {
   };
   await setPassword();
   await expect(page.getByRole('heading', { name: 'Password changed' })).toBeVisible();
-  await page.goto('/login');
+  await goTo({ page }, '/login');
   await page.getByLabel('Email').fill('demo3@example.com');
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();

@@ -3,6 +3,7 @@ import { ApiError, errorMessage, send } from '../app/api.js';
 import { nextPath } from '../app/links.js';
 import { navigate } from '../app/router.js';
 import { useAppStore, type User } from '../app/store.js';
+import { Icon } from '../ui/Icon.js';
 import { AuthCard, FormAlert, FormField, MIN_PASSWORD_LENGTH, SubmitButton } from './AuthCard.js';
 
 type Errors = { name?: string; email?: string; password?: string; code?: string; form?: string };
@@ -83,10 +84,16 @@ export function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
         footer={switchTo('/login', 'Back to log in')}
       />
     );
+  const subtitle = isSignup
+    ? `Create your Design Studio account${next ? ' to open the file you were sent' : ''}.`
+    : `Use your email and password${next ? ' to open the file you were sent' : ''}.`;
+  // The link of a file does not let anybody new in, which they cannot know.
+  const lacksInvite =
+    !isSignup && next && config.allowSignup && config.needsSignupCode && !query.get('code');
   return (
     <AuthCard
       title={isSignup ? 'Sign up' : 'Log in'}
-      subtitle={isSignup ? 'Create your Design Studio account.' : 'Use your email and password.'}
+      subtitle={subtitle}
       footer={
         isSignup ? (
           <>Already have an account? {switchTo('/login', 'Log in')}</>
@@ -97,6 +104,15 @@ export function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
         )
       }
     >
+      {lacksInvite && (
+        <div className="alert alert--info" role="note">
+          <Icon name="info" />
+          <div>
+            <strong>No account yet?</strong> You need an invite link to sign up. Ask the person who
+            sent you this file for one.
+          </div>
+        </div>
+      )}
       <form onSubmit={(event) => void submit(event)} noValidate>
         {errors.form && <FormAlert>{errors.form}</FormAlert>}
         {isSignup && (

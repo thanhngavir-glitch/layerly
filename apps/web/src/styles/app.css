@@ -15,7 +15,13 @@ body.login > #root { display: grid; place-items: center; width: 100%; height: au
 .account-name small { display: block; color: var(--text-secondary); font-size: var(--fs-12); }
 .account-actions .btn + .btn { margin-left: var(--sp-2); }
 .copy-row { display: flex; gap: var(--sp-3); }
-.copy-row .input { flex: 1; }
+.copy-row .input { flex: 1; min-width: 0; }
+.copy-row .btn { flex: none; }
+.copy-field + .copy-field { margin-top: var(--sp-7); }
+.alert--info { background: var(--accent-soft); color: var(--text); }
+.alert--info .i { color: var(--accent-text); }
+
+.toast__action { color: var(--blue-400); font-weight: var(--fw-semibold); }
 
 /* Editor */
 .canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }

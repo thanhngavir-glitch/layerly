@@ -1,0 +1,125 @@
+/* The PSD Library in the left panel of the editor */
+.library__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sec-head > .library__title {
+  display: block;
+}
+.library__search {
+  flex: none;
+  margin: 0 var(--sp-5) var(--sp-3);
+}
+.library__list {
+  flex: 1;
+  margin: 0;
+  padding: 0 var(--sp-4) var(--sp-8);
+  overflow: auto;
+  list-style: none;
+}
+.library__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  height: 48px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-sm);
+  text-align: left;
+}
+.library__item:hover {
+  background: var(--bg-hover);
+}
+.library__item:disabled {
+  opacity: 0.45;
+}
+.library__whole {
+  flex: none;
+  width: auto;
+  margin: 0 var(--sp-4) var(--sp-2);
+  cursor: default;
+}
+.library__text {
+  flex: 1;
+  min-width: 0;
+}
+.library__text > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library small {
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+/* Light and dark parts of a picture can both be seen on it. */
+.library__thumb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: repeating-conic-gradient(var(--bg-field) 0 25%, var(--bg-pressed) 0 50%) 0 0 / 8px 8px;
+  color: var(--text-secondary);
+}
+.library__thumb:has(> .i) {
+  background: var(--bg-field);
+}
+.library__thumb img {
+  display: block;
+  max-width: 32px;
+  max-height: 32px;
+  object-fit: contain;
+}
+.library .layer {
+  height: 40px;
+}
+.library .layer.is-hidden .library__thumb {
+  opacity: 0.45;
+}
+
+/* What happened to layers that were brought in */
+.import-card {
+  position: absolute;
+  left: var(--sp-5);
+  /* Above the toolbar, which can be this far to the left in a small window. */
+  bottom: 72px;
+  z-index: var(--z-toast);
+  width: 320px;
+  border-radius: var(--r-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-3);
+  font-size: var(--fs-12);
+  line-height: 1.45;
+}
+.import-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 40px;
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-5);
+}
+.import-card__head .title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--fw-semibold);
+}
+.import-card__body {
+  max-height: 200px;
+  padding: 0 var(--sp-5) var(--sp-4);
+  overflow: auto;
+}
+.import-card__body p {
+  margin: 0 0 var(--sp-1);
+  color: var(--text-secondary);
+}
+.import-card__body ul {
+  margin: 0 0 var(--sp-3);
+  padding-left: var(--sp-5);
+  overflow-wrap: anywhere;
+}

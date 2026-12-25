@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { errorMessage, send, type FileRecord } from '../app/api.js';
 import { navigate } from '../app/router.js';
 import { useAppStore } from '../app/store.js';
+import { AssetsPanel } from '../features/psd-design/index.js';
 import { Icon } from '../ui/Icon.js';
 import { toggleMenu, type MenuItem } from '../ui/Menu.js';
 import { RenameInput } from '../ui/RenameInput.js';
@@ -30,9 +31,7 @@ export function LeftPanel({ session, file, onRename }: LeftPanelProps) {
           <LayersSection session={session} />
         </>
       )}
-      {leftView === 'assets' && (
-        <EmptyView title="Assets" text="Components and libraries are not available yet." />
-      )}
+      {leftView === 'assets' && <AssetsPanel session={session} />}
       {leftView === 'variables' && (
         <EmptyView title="Variables" text="Variables are not available yet." />
       )}

@@ -19,16 +19,59 @@ Muốn thử trang đăng nhập, dùng một trong ba email trên với mật k
 - **File:** tạo, mở, đổi tên, xóa (xóa là vĩnh viễn, chưa có thùng rác), ảnh thu nhỏ thật, nội dung mẫu trong file mới.
 - **Làm việc cùng nhau:** thay đổi, cursor và vùng chọn của người khác hiện ngay; trạng thái Saved/Saving/Offline.
 - **Vẽ và sắp xếp:** Move/Hand/Scale, Frame/Section, Rectangle/Line/Arrow/Ellipse/Polygon/Star, resize, xoay, lật, căn lề, fill/stroke, khung cắt nội dung, group, Layers dạng cây có kéo thả, nhiều page, undo/redo, copy/paste.
+- **Vẽ nhiều hình liên tiếp:** bấm đúp một công cụ vẽ trên thanh công cụ để khóa nó (nút hiện hình ổ khóa); `V`, `Esc` hoặc chọn công cụ khác thì mở khóa. Muốn luôn như vậy, bật **Preferences > Keep tool selected after use** (mặc định tắt, nhớ theo từng người trên máy đó). Text, Pen và Comment không theo cài đặt này.
+- **Phóng to, thu nhỏ:** `⌘` + lăn chuột hoặc chụm hai ngón trên trackpad, cùng độ nhạy ở editor và trang PSD. Trong editor, bật **Preferences > Zoom with scroll wheel** thì lăn chuột không cần `⌘`.
 - **Ảnh:** `⇧⌘K`, kéo thả hoặc dán PNG, JPG, WebP, GIF; chế độ Fill, Fit, Crop, Tile trong color picker.
 - **Chữ:** phím `T`, gõ tiếng Việt, định dạng từng đoạn; font Inter, Be Vietnam Pro, Noto Sans và Noto Color Emoji được phục vụ từ chính app.
 - **Pen và Pencil:** phím `P` và `⇧P`; `Enter` hoặc double-click vào hình để sửa từng điểm.
 - **Comment:** phím `C` để ghim, trả lời, nhắc tên bằng `@`, resolve; `⇧C` để ẩn hoặc hiện.
 - **Export:** PNG, JPG, SVG, PDF trong panel Export hoặc `⇧⌘E`; `⇧⌘C` để copy thành PNG.
 - **Giao diện:** bảng lệnh `⌘K`, bảng phím tắt, menu chuột phải, giao diện sáng và tối.
+- **Kho PSD:** tải PSD lên, xem layer, xuất ảnh, đưa layer vào file thiết kế; xem phần dưới.
 
 Chưa có: auto layout, boolean, prototype và Present, components, variables, import SVG/PDF, video, lịch sử phiên bản và phân quyền theo file. Ai có tài khoản và có link đều mở và sửa được file.
 
 Demo chỉ mở được trên chính máy này. Muốn đồng nghiệp cùng dùng, xem [share.md](share.md).
+
+## Kho PSD
+
+Kho PSD nằm ở mục **PSD Library** của trang file. Tạo folder rồi kéo thả file PSD hoặc PSB vào để tải lên. Mở một file để xem, bật/tắt layer, rồi xuất layer, group, một vùng hoặc cả canvas ra PNG, JPG hoặc WebP ở 1x, 2x, 3x. Xuất nhiều ảnh thì nhận một file zip.
+
+Trên trang xem PSD có thể sắp xếp lại layer để xuất ảnh theo ý mình. Đây là sắp xếp tạm: file trong kho không đổi, người khác không thấy, và rời trang thì mất (app hỏi lại trước khi rời).
+
+| Muốn                                   | Cách làm                                                                                              |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Di chuyển layer hoặc group             | Kéo trên canvas. Muốn kéo cả group thì chọn group trong danh sách trước. Giữ ⇧ để đi thẳng một chiều. |
+| Nhích từng pixel                       | Phím mũi tên, thêm ⇧ để đi 10 pixel. Hoặc nhập X, Y ở panel phải.                                     |
+| Đổi thứ tự, đưa vào hoặc ra khỏi group | Kéo trong danh sách layer.                                                                            |
+| Chọn một vùng để xuất                  | Kéo từ chỗ trống hoặc từ layer bị khóa. Giữ ⌘ (Ctrl trên Windows) thì bắt đầu ở đâu cũng được.        |
+| Hoàn tác, làm lại                      | ⌘Z, ⇧⌘Z. Nút **Reset** đưa mọi layer về chỗ cũ.                                                       |
+| Lấy một layer ra Desktop               | Kéo dòng của layer, hoặc thẻ ảnh dưới nút Export, ra ngoài cửa sổ.                                    |
+
+Layer có biểu tượng khóa là layer bị khóa trong Photoshop. Kéo trên canvas và phím mũi tên không làm nó di chuyển, nhưng X, Y thì có.
+
+Kéo ra Desktop chỉ có trên Chrome, Edge và các trình duyệt cùng nhân, mỗi lần một layer hoặc group. Trình duyệt khác dùng nút tải trên thẻ ảnh. Group đã bị sắp xếp hoặc ẩn/hiện bên trong cũng chỉ tải bằng nút, vì ảnh phải ghép lại trước.
+
+### Đưa PSD vào file thiết kế
+
+**Cả file:** bấm **Open as design file** trên trang xem PSD, hoặc trong menu của file ở folder. App tạo một file thiết kế mới mang tên PSD rồi mở luôn. Trong đó có một frame đúng kích thước, mỗi layer là một ảnh, group giữ nguyên, layer ẩn vẫn ẩn và layer khóa vẫn khóa. Nếu đang sắp xếp tạm trên trang xem PSD thì file mới theo cách sắp xếp đó.
+
+**Từng layer:** trong editor, mở **Assets** ở thanh trái, chọn folder rồi chọn PSD.
+
+| Muốn                       | Cách làm                                                               |
+| -------------------------- | ---------------------------------------------------------------------- |
+| Đặt layer hoặc group       | Kéo vào canvas. Thả lên frame thì thành con của frame.                 |
+| Đặt vào giữa màn hình      | Bấm đúp.                                                               |
+| Lấy nhiều layer một lần    | Giữ ⌘ hoặc ⇧ để chọn rồi kéo. Các layer giữ đúng khoảng cách với nhau. |
+| Lấy cả PSD thành một frame | Kéo hoặc bấm đúp dòng **Whole file**.                                  |
+| Tìm layer                  | Gõ tên vào ô tìm, không cần dấu.                                       |
+
+Cần biết:
+
+- File thiết kế giữ ảnh riêng. Sửa, thay hoặc xóa PSD trong kho không làm nó thay đổi.
+- Chữ cũng thành ảnh, không sửa nội dung được. Layer trống bị bỏ qua.
+- Editor chưa vẽ được blend mode, mask của group và clipping. Phần dùng tới chúng được gộp thành một ảnh để hình vẫn đúng, và một thẻ trên canvas nêu tên các layer đã gộp. Layer có blend mode được gộp cùng các layer bên dưới mà nó trộn vào, nên một layer như vậy ở trên cùng có thể gộp gần hết file.
+- Kéo riêng một layer có blend mode thì nó về Normal, vì không có nền để trộn. Thẻ trên canvas cũng báo việc này.
 
 Kiểm thử tự động: khi demo đang chạy, `pnpm test:e2e` chạy trên Chromium, Firefox và WebKit.
 

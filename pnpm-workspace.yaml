@@ -3,5 +3,7 @@ packages:
   - packages/*
   - packages/engine/*
   - packages/renderer/*
+  - packages/engine/io/*
+  - packages/renderer/canvaskit/psd
 allowBuilds:
   esbuild: true

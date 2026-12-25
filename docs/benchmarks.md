@@ -30,27 +30,27 @@ Lần chạy này đo trên máy dev và cổng Loro **đạt**. Các mẫu `Doc
 
 ## Cổng 2 Render
 
-Lệnh chạy là `pnpm bench:render`. Lệnh tự mở Vite ở cổng 4318 và dùng trang `/dev/bench`, trang này chỉ có trong bản dev. Trang benchmark tạo 10.000 node qua `DocumentStore → SceneGraph → CanvasKitRenderer`. Mỗi trình duyệt chạy hai ca, mỗi ca 300 callback `requestAnimationFrame`. Chu kỳ màn hình là trung vị khoảng rAF. Frame drop là khoảng rAF lớn hơn `1,5 × chu kỳ`, tối đa 5%. `cpuP95` là p95 thời gian CPU của `render()`, ngưỡng 8 ms. `drawnNodes` là số node renderer nhận được sau culling. Mục tiêu 60 Hz được ghi là `16,67 ms` để quy chiếu, không dùng khoảng rAF thô làm cổng.
+Lệnh chạy là `pnpm bench:render`. Lệnh tự mở Vite ở cổng 4318 (đổi bằng `WEB_PORT`) và dùng trang `/dev/bench`, trang này chỉ có trong bản dev. Trang benchmark tạo 10.000 node qua `DocumentStore → SceneGraph → CanvasKitRenderer`. Mỗi trình duyệt chạy hai ca, mỗi ca 300 callback `requestAnimationFrame`. Chu kỳ màn hình là trung vị khoảng rAF. Frame drop là khoảng rAF lớn hơn `1,5 × chu kỳ`, tối đa 5%. `cpuP95` là p95 thời gian CPU của `render()`, ngưỡng 8 ms. `drawnNodes` là số node renderer nhận được sau culling. Mục tiêu 60 Hz được ghi là `16,67 ms` để quy chiếu, không dùng khoảng rAF thô làm cổng.
 
 ### Zoom-out, toàn bộ 10.000 node
 
 | Engine | WebGL renderer | Chu kỳ trung vị | Ngưỡng drop | Drop rate | CPU p95 | Node p50/p95 | Kết quả |
 |---|---|---:|---:|---:|---:|---:|---|
-| Chromium | ANGLE Metal, Apple M5 | 16,70 ms | 25,05 ms | 0,33% | 4,4 ms | 10.000 / 10.000 | Đạt |
+| Chromium | ANGLE Metal, Apple M5 | 16,70 ms | 25,05 ms | 0,33% | 5 ms | 10.000 / 10.000 | Đạt |
 | Firefox | ANGLE Metal, Apple M1 | 8,34 ms | 12,51 ms | 0,33% | 5 ms | 10.000 / 10.000 | Đạt |
-| WebKit | Apple GPU | 17 ms | 25,5 ms | 1,34% | 5 ms | 10.000 / 10.000 | Đạt |
+| WebKit | Apple GPU | 17 ms | 25,5 ms | 0,33% | 5 ms | 10.000 / 10.000 | Đạt |
 
 ### Pan/zoom thường
 
 | Engine | WebGL renderer | Chu kỳ trung vị | Ngưỡng drop | Drop rate | CPU p95 | Node p50/p95 | Kết quả |
 |---|---|---:|---:|---:|---:|---:|---|
-| Chromium | ANGLE Metal, Apple M5 | 16,70 ms | 25,05 ms | 0% | 4,7 ms | 1.290 / 1.546 | Đạt |
+| Chromium | ANGLE Metal, Apple M5 | 16,70 ms | 25,05 ms | 0% | 5,5 ms | 1.290 / 1.546 | Đạt |
 | Firefox | ANGLE Metal, Apple M1 | 8,34 ms | 12,51 ms | 0,33% | 3 ms | 1.290 / 1.546 | Đạt |
 | WebKit | Apple GPU | 17 ms | 25,5 ms | 0,33% | 5 ms | 1.290 / 1.546 | Đạt |
 
 Cả ba Playwright project đều chạy smoke thành công. Chromium đã dùng GPU thật qua ANGLE Metal, không dùng SwiftShader. Hai cổng đều đạt tiêu chí phase mới trong lần đo này. Kết quả vẫn là số đo sơ bộ trên máy dev, chưa phải nghiệm thu trên laptop tham chiếu.
 
-Số đo trên là của ngày 2026-12-24, sau khi renderer vẽ thêm viền trong/ngoài, đầu mũi tên và clip theo hình. Ảnh golden cũng được tạo lại hôm đó, vì ảnh trước đó chỉ chứa một mảng chéo do lỗi render.
+Số đo trên là của ngày 2026-12-25, sau khi gộp kho PSD vào editor. Ảnh golden được tạo lại ngày 2026-12-24, vì ảnh trước đó chỉ chứa một mảng chéo do lỗi render.
 
 ## Cuộn panel Layers với 10.000 dòng
 
@@ -63,3 +63,93 @@ Lệnh chạy là `pnpm bench:layers`, cần `pnpm demo` đang chạy. Script t�
 | WebKit | 17 ms | 18 ms | 18 ms | 0% |
 
 Đo ngày 2026-12-24 bằng Playwright, chế độ không cửa sổ, trên máy dev Apple M5.
+
+## Kho PSD và trang xem PSD
+
+Đo ngày 2026-12-24 trên máy dev Apple M5 với 8 file PSD thật của team (mã F01–F48), app và trình duyệt chạy trên cùng máy. File không nằm trong repo. Test tự động đọc chúng qua biến môi trường `PSD_SAMPLES_DIR` và `PSD_SAMPLES_MAP`, và bỏ qua phần này khi thiếu.
+
+### Xử lý và độ khớp
+
+"Lệch" là tỷ lệ điểm ảnh khác ảnh ghép của Photoshop quá 25/255 khi ghép lại cả màn hình từ PNG của từng layer. Ngưỡng là 0,5%.
+
+| File | PSD | Layer | Thời gian xử lý | RAM đỉnh | PNG layer | PNG / PSD | Lệch |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| F01 | 3,3 MB | 4 | 0,14 s | 119 MB | 0,05 MB | 1,6% | 0% |
+| F03 | 5,9 MB | 17 | 0,37 s | 157 MB | 0,85 MB | 14,4% | 0% |
+| F23 | 23,7 MB | 158 | 0,73 s | 250 MB | 5,24 MB | 22,1% | 0% |
+| F33 | 38,1 MB | 100 | 1,07 s | 251 MB | 9,57 MB | 25,1% | 0% |
+| F36 | 44,1 MB | 237 | 1,02 s | 273 MB | 5,72 MB | 13,0% | 0% |
+| F42 | 57,7 MB | 408 | 1,46 s | 292 MB | 17,61 MB | 30,5% | 0% |
+| F43 | 64,9 MB | 198 | 1,10 s | 301 MB | 16,54 MB | 25,5% | 0,0002% |
+| F48 | 156,4 MB | 25 | 2,42 s | 361 MB | 84,03 MB | 53,7% | 0% |
+
+- RAM đỉnh là số hệ điều hành ghi cho tiến trình đọc PSD. Ngưỡng là 1 GB.
+- F42 và F48 nằm trong khoảng 26–54% dự kiến. F23 thấp hơn (22,1%), vì 158 layer của file này chỉ có 104 ảnh khác nhau và ảnh giống nhau được lưu một lần. Nếu lưu riêng cho từng layer thì tỷ lệ là 25,7%.
+- Cả 8 file tải về có SHA-256 trùng file gốc.
+
+### Đồng bộ editor trong lúc xử lý PSD
+
+Năm client cùng sửa một file thiết kế, đo từ lúc gửi đến lúc bốn client còn lại nhận được. Trong lúc đó tải cả 8 file lên cùng lúc; cả 8 sẵn sàng sau khoảng 9 giây. Ngưỡng p95 là 150 ms.
+
+| Lần đo | Trạng thái | Số mẫu | p50 | p95 | Lớn nhất |
+|---|---|---:|---:|---:|---:|
+| 1 | Không xử lý PSD | 776 | 2,43 ms | 8,31 ms | 10,48 ms |
+| 1 | Đang xử lý 8 PSD | 1.364 | 3,75 ms | 5,99 ms | 11,40 ms |
+| 2 | Không xử lý PSD | 812 | 2,23 ms | 3,66 ms | 7,57 ms |
+| 2 | Đang xử lý 8 PSD | 1.384 | 3,98 ms | 6,49 ms | 12,88 ms |
+
+### Trang xem PSD với F42 (408 layer, 15 group)
+
+| Engine | Hiện ảnh xem trước | Hiện các layer | Bật/tắt layer, trung vị / lớn nhất | Xuất 20 layer ở 1x và 2x |
+|---|---:|---:|---:|---:|
+| Chromium | 325 ms | 538 ms | 33 / 40 ms | 189 ms |
+| Firefox | 344 ms | 536 ms | 17 / 17 ms | 214 ms |
+| WebKit | 334 ms | 595 ms | 33 / 36 ms | 197 ms |
+
+- Ngưỡng là 2 giây cho ảnh xem trước và 200 ms cho bật/tắt. Bật/tắt được đo 16 lần, tính đến frame ngay sau khi vẽ xong.
+- WebP xuất được trên Chromium và Firefox. WebKit không ghi được WebP nên lựa chọn này bị ẩn.
+- Zip có 40 file. Mọi ảnh 2x có kích thước đúng gấp đôi ảnh 1x. Cả 20 ảnh 1x trùng từng byte với PNG mà server trả cho cùng layer.
+
+### Kéo layer trên trang xem PSD
+
+Đo ngày 2026-12-25 trên cùng máy, trình duyệt chạy ở chế độ không cửa sổ. Mỗi lần kéo một layer lớn qua 90 vị trí chuột; mỗi vị trí làm trang ghép lại toàn bộ layer của file.
+
+| Engine | File | Frame trung vị | Frame p95 | Frame dài nhất |
+|---|---|---:|---:|---:|
+| Chromium | F42 | 16,7 ms | 16,7 ms | 16,8 ms |
+| Chromium | F48 | 16,7 ms | 16,7 ms | 16,8 ms |
+| Firefox | F42 | 8,3 ms | 9,0 ms | 9,2 ms |
+| Firefox | F48 | 8,3 ms | 9,2 ms | 28,6 ms |
+| WebKit | F42 | 17 ms | 18 ms | 18 ms |
+| WebKit | F48 | 17 ms | 18 ms | 33 ms |
+
+Cả 8 file đã được sắp xếp thử rồi xuất cả canvas. Ảnh xuất ra trùng với ảnh ghép riêng bằng Node, không điểm ảnh nào lệch quá 1/255.
+
+### Mở PSD thành file thiết kế
+
+Đo ngày 2026-12-25 trên app thật: tải file lên, bấm **Open as design file**, rồi so với ảnh ghép mà Photoshop lưu trong PSD. Mỗi file được so hai lần, một lần với ảnh export PNG 1x và một lần với ảnh chụp canvas ở 100%. Hai cách và cả ba engine cho cùng số. "Lệch" tính như bảng độ khớp ở trên, ngưỡng 0,5%.
+
+| File | Lệch | Layer phải gộp |
+|---|---:|---|
+| F01 | 0% | không |
+| F03 | 0,0266% | 2, vì blend mode |
+| F23 | 0,0023% | không |
+| F33 | 0,0032% | không |
+| F36 | 0,1160% | không |
+| F42 | 0,0183% | không |
+| F43 | 0,0002% | 2, vì clipping |
+| F48 | 0% | không |
+
+Phần lệch nằm ở viền mềm của layer chữ: Photoshop trộn viền chữ theo cách riêng mà editor không làm.
+
+Từ lúc bấm nút đến lúc file mới mở xong và đã lưu mất 0,83–1,37 giây. F42 (408 layer) mất khoảng 0,95 giây.
+
+Kéo frame chứa toàn bộ F42 qua 120 vị trí chuột:
+
+| Engine | Frame trung vị | Frame p95 | Frame dài nhất |
+|---|---:|---:|---:|
+| Chromium | 16,7 ms | 16,8 ms | 16,8 ms |
+| Firefox | 8,3 ms | 9,2 ms | 17,2 ms |
+| WebKit | 17,0 ms | 18,0 ms | 27,0 ms |
+
+Chưa đo: mở F42 qua mạng LAN từ máy khác, và so ảnh xuất từng layer với ảnh "Export As" của Photoshop do artist cung cấp.

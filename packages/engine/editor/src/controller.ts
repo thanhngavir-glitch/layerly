@@ -14,7 +14,7 @@ import {
 import type { OverlayItem, SceneDiff, TextShaper } from '@design-studio/renderer-api';
 import { SceneGraph, type SceneNode } from '@design-studio/scene';
 import { ACTIONS, type AppActionId } from './actions.js';
-import { Camera, type CameraState } from './camera.js';
+import { Camera, type CameraState, type WheelInput } from './camera.js';
 import { CommandBus, type ClipboardPort } from './commands.js';
 import {
   DrawGesture,
@@ -38,7 +38,7 @@ import { pickTarget, SelectionModel, topmost } from './selection.js';
 import { Signal } from './signal.js';
 import type { CanvasMode } from './canvas-mode.js';
 import { TextEditing, wordAt } from './text-editing.js';
-import { toolLook, type ToolId } from './tools.js';
+import { toolById, toolLook, type ToolId } from './tools.js';
 import { hasPoints, VectorEditing, type VectorTool } from './vector-editing.js';
 
 export type EditorSettings = {
@@ -50,20 +50,13 @@ export type EditorSettings = {
   /** Zoom with the scroll wheel alone; otherwise it moves the canvas. */
   wheelZooms: boolean;
   invertZoom: boolean;
+  /** Go on drawing with the same tool instead of returning to Move. */
+  keepTool: boolean;
 };
 export type ControllerOptions = {
   clipboard?: ClipboardPort;
   settings?: Partial<EditorSettings>;
   mac?: boolean;
-};
-export type WheelInput = {
-  x: number;
-  y: number;
-  deltaX: number;
-  deltaY: number;
-  /** ⌘ or Ctrl is held, or two fingers are pinching. */
-  mod?: boolean;
-  shift?: boolean;
 };
 type LabelledFrame = { id: string; name: string; bounds: Rect; isSection: boolean };
 
@@ -81,6 +74,8 @@ export class EditorController {
   readonly presence = new Presence();
   readonly commands: CommandBus;
   readonly tool = new Signal<ToolId>('move');
+  /** The tool that stays until another one is chosen, whatever the settings say. */
+  readonly lockedTool = new Signal<ToolId | undefined>(undefined);
   /** Set while a layer is being edited from the inside. */
   readonly modes = new Signal<CanvasMode | undefined>(undefined);
   /** Changes whenever the shown document or page does. */
@@ -122,6 +117,7 @@ export class EditorController {
       keyboardLayout: 'character',
       wheelZooms: false,
       invertZoom: false,
+      keepTool: false,
       ...options.settings,
     });
     this.scene = new SceneGraph(store);
@@ -454,12 +450,7 @@ export class EditorController {
   }
 
   wheel(input: WheelInput): void {
-    const { wheelZooms, invertZoom } = this.settings.value;
-    if (input.mod || (wheelZooms && !input.shift)) {
-      const amount = Math.max(-60, Math.min(60, input.deltaY)) * (invertZoom ? -1 : 1);
-      this.camera.zoomAt(Math.exp(-amount * 0.01), input);
-    } else if (input.shift && input.deltaX === 0) this.camera.pan(input.deltaY, 0);
-    else this.camera.pan(input.deltaX, input.deltaY);
+    this.camera.wheel(input, this.settings.value);
   }
 
   changeSettings(change: Partial<EditorSettings>): void {
@@ -495,7 +486,21 @@ export class EditorController {
     if (this.active?.isDrag) this.cancelGesture();
     if (this.mode?.setTool?.(tool)) return;
     if (this.mode && tool !== 'move') this.endMode();
+    if (tool !== this.activeTool) this.lockedTool.publish(undefined);
     this.tool.publish(tool);
+  }
+
+  /** Chooses a tool and keeps it for many layers. Tools that make one at a time are just chosen. */
+  lockTool(tool: ToolId): void {
+    this.setTool(tool);
+    if (toolById(tool).canRepeat && this.activeTool === tool) this.lockedTool.publish(tool);
+  }
+
+  /** After something was drawn. What was drawn stays selected, also when the tool stays. */
+  finishTool(): void {
+    const { activeTool } = this;
+    const isKept = this.settings.value.keepTool || this.lockedTool.value === activeTool;
+    if (!isKept || !toolById(activeTool).canRepeat) this.setTool('move');
   }
 
   /** While the space bar is held, dragging moves the canvas with every tool. */

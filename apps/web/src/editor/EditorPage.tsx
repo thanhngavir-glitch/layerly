@@ -2,11 +2,14 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { api, errorMessage, type FileRecord } from '../app/api.js';
 import { navigate } from '../app/router.js';
 import { useAppStore } from '../app/store.js';
+import { ImportCard } from '../features/psd-design/index.js';
+import { filePath } from '../app/links.js';
+import { ShareDialog } from '../ui/ShareDialog.js';
 import { usePage } from '../ui/use-page.js';
 import { useSignal } from '../ui/use-signal.js';
 import { CanvasView } from './CanvasView.js';
 import { CommandPalette } from './CommandPalette.js';
-import { MemoryDialog, PreferencesDialog, ShareDialog } from './EditorDialogs.js';
+import { MemoryDialog, PreferencesDialog } from './EditorDialogs.js';
 import { ExportDialog } from './export/ExportDialog.js';
 import { LeftPanel } from './LeftPanel.js';
 import { PictureUploads } from './PictureUploads.js';
@@ -94,6 +97,7 @@ function Editor({ session, file, onRename }: EditorProps) {
         <CanvasView key={colorProfile} session={session} />
         {!layout.isUiHidden && <Toolbar session={session} />}
         <PictureUploads />
+        <ImportCard fileId={session.fileId} />
       </main>
       <RightPanel session={session} controller={controller} />
       {layout.dialog === 'actions' && <CommandPalette session={session} onClose={close} />}
@@ -101,7 +105,7 @@ function Editor({ session, file, onRename }: EditorProps) {
       {layout.dialog === 'preferences' && <PreferencesDialog session={session} onClose={close} />}
       {layout.dialog === 'memory' && <MemoryDialog session={session} onClose={close} />}
       {layout.dialog === 'export' && <ExportDialog session={session} onClose={close} />}
-      {layout.dialog === 'share' && <ShareDialog onClose={close} />}
+      {layout.dialog === 'share' && <ShareDialog path={filePath(session.fileId)} onClose={close} />}
     </div>
   );
 }

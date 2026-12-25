@@ -4,6 +4,10 @@
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**", "build/**"] },
     "lint": { "dependsOn": ["^lint"] },
     "typecheck": { "dependsOn": ["^typecheck"] },
-    "test": { "dependsOn": ["^build", "^test"], "outputs": ["coverage/**"] }
+    "test": {
+      "dependsOn": ["^build", "^test"],
+      "env": ["TEST_POSTGRES_URL", "TEST_PORT", "PSD_SAMPLES_DIR", "PSD_SAMPLES_MAP", "PG_BIN"],
+      "outputs": ["coverage/**"]
+    }
   }
 }

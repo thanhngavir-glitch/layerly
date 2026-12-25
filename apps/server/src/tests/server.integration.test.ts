@@ -25,7 +25,7 @@ const config = loadConfig({
   FEATURE_FLAGS: 'editor',
 });
 /** Not the demo port, so tests also run while the demo is open. */
-const TEST_PORT = 14322;
+const TEST_PORT = Number(process.env.TEST_PORT ?? 14322);
 const SYNC_URL = `ws://127.0.0.1:${TEST_PORT}/sync`;
 let app: DesignStudioApp;
 let sessionToken = randomUUID();

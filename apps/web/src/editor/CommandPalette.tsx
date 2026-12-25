@@ -139,6 +139,12 @@ export function CommandPalette({
               >
                 <Icon name={ACTION_ICONS[action.id] ?? GROUP_ICONS[action.group]} />
                 <span>{action.label}</span>
+                {action.isOn?.(session.controller) && (
+                  <span className="palette__on">
+                    <Icon name="check" className="i--sm" />
+                    <span className="sr-only">On</span>
+                  </span>
+                )}
                 {action.keys[0] && (
                   <span className="kbd-hint">{formatKeys(action.keys[0], session.mac)}</span>
                 )}

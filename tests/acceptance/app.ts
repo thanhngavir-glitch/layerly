@@ -132,6 +132,12 @@ export class Person {
   }
 }
 
+/** Leaves a page once its fonts are there, because Firefox reports the ones it has to give up. */
+export async function goTo({ page }: Pick<Person, 'page'>, path: string): Promise<void> {
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.goto(path);
+}
+
 type Fixtures = {
   /** Opens a new session. `signInAs` picks one of the sample people. */
   visit: (options?: { signInAs?: number; path?: string }) => Promise<Person>;
@@ -144,7 +150,7 @@ export const test = base.extend<Fixtures>({
   visit: async ({ browser }, use, testInfo) => {
     const problems: { text: string; page: Page }[] = [];
     const people: Person[] = [];
-    const missingThumbnails: { fileId: string; problem: string; page: Page }[] = [];
+    const missingThumbnails: { owner: string; problem: string; page: Page }[] = [];
     const sessions: Awaited<ReturnType<Browser['newContext']>>[] = [];
     await use(async ({ signInAs, path = `/?as=${signInAs}` } = {}) => {
       const context = await browser.newContext({
@@ -159,8 +165,8 @@ export const test = base.extend<Fixtures>({
         if (message.type() !== 'error') return;
         const { url } = message.location();
         const problem = `console: ${message.text()} (${url})`;
-        const fileId = /\/api\/files\/([\w-]+)\/thumbnail/.exec(url)?.[1];
-        if (fileId && message.text().includes('404')) missingThumbnails.push({ fileId, problem, page });
+        const owner = /(\/api\/(?:files|psds)\/[\w-]+)\/thumbnail/.exec(url)?.[1];
+        if (owner && message.text().includes('404')) missingThumbnails.push({ owner, problem, page });
         else problems.push({ text: problem, page });
       });
       await page.goto(path);
@@ -171,8 +177,8 @@ export const test = base.extend<Fixtures>({
     });
     // Another run may delete its file between the list and the picture. A file that still exists
     // must have the picture its list entry promised.
-    for (const { fileId, problem, page } of missingThumbnails) {
-      const response = await page.context().request.get(`/api/files/${fileId}`);
+    for (const { owner, problem, page } of missingThumbnails) {
+      const response = await page.context().request.get(owner);
       if (response.status() !== 404) problems.push({ text: problem, page });
     }
     for (const session of sessions) await session.close();

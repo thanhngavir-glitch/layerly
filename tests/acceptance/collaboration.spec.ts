@@ -1,4 +1,4 @@
-import { expect, test } from './app.js';
+import { expect, goTo, test } from './app.js';
 
 test('a shape reaches the other person within half a second', async ({ first, second }) => {
   const url = await first.createEmptyFile();
@@ -46,7 +46,7 @@ test('shows who is in the file, their cursor and their selection until they leav
   await expect.poll(nearCursor).not.toEqual(background);
   await expect.poll(() => first.colorAt([150, 100])).not.toEqual(await first.colorAt([150, 150]));
 
-  await second.page.goto('/');
+  await goTo(second, '/');
   await expect(first.peers).toHaveCount(0);
   await expect.poll(nearCursor).toEqual(background);
 });

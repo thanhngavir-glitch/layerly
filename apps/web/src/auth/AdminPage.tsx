@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, errorMessage, send } from '../app/api.js';
-import { linkTo } from '../app/links.js';
+import { copyLink, invitePath, linkTo } from '../app/links.js';
 import { navigate } from '../app/router.js';
 import { useAppStore } from '../app/store.js';
+import { useInviteCode } from '../app/use-invite-code.js';
 import { Workspace } from '../files/Workspace.js';
 import { Avatar, personColor } from '../ui/Avatar.js';
+import { CopyField } from '../ui/CopyField.js';
 import { Dialog } from '../ui/Dialog.js';
 import { showToast } from '../ui/Toast.js';
 
@@ -13,6 +15,8 @@ type ResetLink = { name: string; url: string; expiresAt: string };
 
 export function AdminPage() {
   const user = useAppStore((state) => state.user)!;
+  const { allowSignup } = useAppStore((state) => state.config);
+  const { code, failure: inviteFailure } = useInviteCode(allowSignup);
   const [accounts, setAccounts] = useState<Account[]>();
   const [failure, setFailure] = useState<string>();
   const [link, setLink] = useState<ResetLink>();
@@ -53,7 +57,26 @@ export function AdminPage() {
 
   if (!user.isAdmin) return null;
   return (
-    <Workspace crumb="Accounts" page="accounts">
+    <Workspace
+      crumb="Accounts"
+      page="accounts"
+      actions={
+        allowSignup && (
+          <button
+            className="btn btn--primary btn--md"
+            type="button"
+            disabled={code === undefined && !inviteFailure}
+            onClick={() =>
+              code === undefined
+                ? showToast(inviteFailure!)
+                : copyLink(invitePath(code), 'Invite link copied')
+            }
+          >
+            Copy invite link
+          </button>
+        )
+      }
+    >
       {failure && (
         <p className="field-error" role="alert">
           {failure}
@@ -118,15 +141,6 @@ export function AdminPage() {
 }
 
 function ResetLinkDialog({ link, onClose }: { link: ResetLink; onClose: () => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [isCopied, setCopied] = useState(false);
-  const copy = async () => {
-    input.current!.select();
-    await navigator.clipboard.writeText(link.url).then(
-      () => setCopied(true),
-      () => showToast('Copy the selected link with ⌘C'),
-    );
-  };
   const expiry = new Date(link.expiresAt).toLocaleString('en', {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -141,25 +155,12 @@ function ResetLinkDialog({ link, onClose }: { link: ResetLink; onClose: () => vo
         </button>
       }
     >
-      <label className="dlg-label" htmlFor="reset-link">
-        One-time link
-      </label>
-      <div className="copy-row">
-        <input
-          ref={input}
-          className="input input--sm"
-          id="reset-link"
-          readOnly
-          value={link.url}
-          onFocus={(event) => event.currentTarget.select()}
-        />
-        <button className="btn btn--primary btn--md" type="button" onClick={() => void copy()}>
-          {isCopied ? 'Copied' : 'Copy'}
-        </button>
-      </div>
-      <p className="dlg-hint">
-        Send it to them yourself. It works once and expires in 24 hours, on {expiry}.
-      </p>
+      <CopyField
+        label="One-time link"
+        value={link.url}
+        button="Copy"
+        hint={`Send it to them yourself. It works once and expires in 24 hours, on ${expiry}.`}
+      />
     </Dialog>
   );
 }

@@ -1,10 +1,8 @@
 import type { EditorSettings } from '@design-studio/editor-engine';
 import { loadCanvasKit } from '@design-studio/renderer-canvaskit';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { linkTo } from '../app/links.js';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Dialog } from '../ui/Dialog.js';
 import { setTheme, themeChoice, type ThemeChoice } from '../ui/theme.js';
-import { showToast } from '../ui/Toast.js';
 import { useSignal } from '../ui/use-signal.js';
 import type { EditorSession } from './session.js';
 
@@ -74,7 +72,7 @@ export function PreferencesDialog({ session, onClose }: DialogProps) {
   const settings = useSignal(controller.settings);
   const choice = useSignal(themeChoice);
   const [profile, setProfile] = useState(store.colorProfile);
-  const toggle = (key: 'wheelZooms' | 'invertZoom' | 'showCursors', label: string) => (
+  const toggle = (key: 'keepTool' | 'wheelZooms' | 'invertZoom' | 'showCursors', label: string) => (
     <Switch
       label={label}
       checked={settings[key]}
@@ -116,6 +114,7 @@ export function PreferencesDialog({ session, onClose }: DialogProps) {
           setProfile(next);
         }}
       />
+      {toggle('keepTool', 'Keep tool selected after use')}
       {toggle('wheelZooms', 'Zoom with the scroll wheel')}
       {toggle('invertZoom', 'Invert zoom direction')}
       {toggle('showCursors', 'Show multiplayer cursors')}
@@ -164,33 +163,6 @@ export function MemoryDialog({ session, onClose }: DialogProps) {
           </div>
         ))}
       </dl>
-    </Dialog>
-  );
-}
-
-export function ShareDialog({ onClose }: { onClose: () => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [isCopied, setCopied] = useState(false);
-  const url = linkTo(window.location.pathname);
-  const copy = () => {
-    input.current!.select();
-    navigator.clipboard.writeText(url).then(
-      () => setCopied(true),
-      () => showToast('Copy the selected link with ⌘C'),
-    );
-  };
-  return (
-    <Dialog title="Share this file" onClose={onClose}>
-      <label className="dlg-label" htmlFor="share-link">
-        Link
-      </label>
-      <div className="copy-row">
-        <input ref={input} className="input input--sm" id="share-link" readOnly value={url} />
-        <button className="btn btn--primary btn--md" type="button" onClick={copy}>
-          {isCopied ? 'Copied' : 'Copy link'}
-        </button>
-      </div>
-      <p className="dlg-hint">Everyone with an account here can open this link and edit.</p>
     </Dialog>
   );
 }

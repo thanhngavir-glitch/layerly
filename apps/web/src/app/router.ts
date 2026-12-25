@@ -1,11 +1,14 @@
 import { useSyncExternalStore } from 'react';
+import { leavePage } from './page-hold.js';
 
 const CHANGE = 'app:navigate';
 
 export function navigate(path: string, { replace = false } = {}): void {
   if (path === window.location.pathname + window.location.search) return;
-  window.history[replace ? 'replaceState' : 'pushState']({}, '', path);
-  window.dispatchEvent(new Event(CHANGE));
+  leavePage(() => {
+    window.history[replace ? 'replaceState' : 'pushState']({}, '', path);
+    window.dispatchEvent(new Event(CHANGE));
+  });
 }
 
 function subscribe(listener: () => void): () => void {

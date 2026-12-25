@@ -11,6 +11,8 @@ COPY packages/engine/io/package.json packages/engine/io/package.json
 COPY packages/engine/scene/package.json packages/engine/scene/package.json
 COPY packages/renderer/api/package.json packages/renderer/api/package.json
 COPY packages/renderer/canvaskit/package.json packages/renderer/canvaskit/package.json
+COPY packages/engine/io/psd/package.json packages/engine/io/psd/package.json
+COPY packages/renderer/canvaskit/psd/package.json packages/renderer/canvaskit/psd/package.json
 RUN pnpm install --frozen-lockfile
 FROM deps AS build
 COPY . .
@@ -29,6 +31,8 @@ COPY --from=build --chown=designstudio:designstudio /app/apps/server/package.jso
 COPY --from=build --chown=designstudio:designstudio /app/apps/server/src/db/migrations ./apps/server/src/db/migrations
 COPY --from=build --chown=designstudio:designstudio /app/apps/web/dist ./apps/web/dist
 COPY --from=build --chown=designstudio:designstudio /app/packages/document/dist ./packages/document/dist
+COPY --from=build --chown=designstudio:designstudio /app/packages/engine/io/psd ./packages/engine/io/psd
+COPY --from=build --chown=designstudio:designstudio /app/packages/renderer/canvaskit/psd ./packages/renderer/canvaskit/psd
 RUN mkdir -p /data && chown designstudio:designstudio /data
 USER designstudio
 EXPOSE 4322

@@ -1,7 +1,8 @@
 import postgres from 'postgres';
 import { createDatabase, migrateDatabase, type Database, type SqlClient } from '../db/index.js';
 
-const SERVER_URL = 'postgres://design_studio@localhost:5433';
+export const SERVER_URL =
+  process.env.TEST_POSTGRES_URL ?? 'postgres://design_studio@localhost:5433';
 
 /** Every suite owns a database, so running tests never touches the demo data. */
 export async function openTestDatabase(
@@ -18,6 +19,6 @@ export async function openTestDatabase(
   const url = `${SERVER_URL}/${name}`;
   const { db, sql } = createDatabase(url);
   await migrateDatabase(db);
-  await sql`TRUNCATE users, sessions, password_reset_tokens, files, doc_updates, doc_snapshots, comment_threads, comments, notifications CASCADE`;
+  await sql`TRUNCATE users, sessions, password_reset_tokens, files, doc_updates, doc_snapshots, comment_threads, comments, notifications, projects CASCADE`;
   return { db, sql, url };
 }

@@ -11,17 +11,28 @@ export function linkTo(path: string): string {
   return `${useAppStore.getState().config.shareOrigin ?? window.location.origin}${path}`;
 }
 
-/** Where to go after signing in, if that is a file. Anything else could lead to another site. */
-export function nextPath({ pathname, search }: { pathname: string; search: string }): string | undefined {
-  const next = pathname.startsWith('/editor/')
-    ? pathname + search
-    : new URLSearchParams(search).get('next');
-  return next && /^\/editor\/[\w-]+(\?thread=[\w-]+)?$/.test(next) ? next : undefined;
+/** Where somebody new makes an account, and goes on to a file. The code is needed if there is one. */
+export function invitePath(code: string, next?: string): string {
+  const query = new URLSearchParams({ ...(code && { code }), ...(next && { next }) });
+  return query.size > 0 ? `/signup?${query}` : '/signup';
 }
 
-export function copyLink(path: string): void {
+const FILE = /^\/(editor\/[\w-]+(\?thread=[\w-]+)?|psd\/(folder\/)?[\w-]+)$/;
+
+/**
+ * Where to go after signing in, if that is a file or a folder. Anything else could lead to another
+ * site.
+ */
+export function nextPath({ pathname, search }: { pathname: string; search: string }): string | undefined {
+  const next = /^\/(editor|psd)\//.test(pathname)
+    ? pathname + search
+    : new URLSearchParams(search).get('next');
+  return next && FILE.test(next) ? next : undefined;
+}
+
+export function copyLink(path: string, done = 'Link copied'): void {
   navigator.clipboard.writeText(linkTo(path)).then(
-    () => showToast('Link copied'),
+    () => showToast(done),
     () => showToast('The link could not be copied'),
   );
 }

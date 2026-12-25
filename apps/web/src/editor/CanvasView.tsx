@@ -1,6 +1,8 @@
 import type { PointerInput } from '@design-studio/editor-engine';
 import { CanvasKitRenderer } from '@design-studio/renderer-canvaskit';
 import { useEffect, useRef, useState } from 'react';
+import { droppedFromLibrary, placeLayers } from '../features/psd-design/index.js';
+import { listenToWheel } from '../ui/canvas-wheel.js';
 import { openMenuAt } from '../ui/Menu.js';
 import { useSignal } from '../ui/use-signal.js';
 import latin400 from '../styles/fonts/inter-latin-400-normal.woff2?url';
@@ -20,7 +22,6 @@ const FONTS = {
   regular: [latin400, latinExt400, vietnamese400],
   bold: [latin600, latinExt600, vietnamese600],
 };
-const LINE_HEIGHT = 16;
 const CLICK_INTERVAL_MS = 400;
 const CLICK_DISTANCE = 4;
 const ROTATE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
@@ -80,44 +81,12 @@ export function CanvasView({ session }: { session: EditorSession }) {
     const onDensity = () => watchDensity();
     watchDensity();
 
-    const at = (event: MouseEvent) => {
-      const { left, top } = element.getBoundingClientRect();
-      return { x: event.clientX - left, y: event.clientY - top };
-    };
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const unit =
-        event.deltaMode === WheelEvent.DOM_DELTA_LINE
-          ? LINE_HEIGHT
-          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-            ? box.clientHeight
-            : 1;
-      controller.wheel({
-        ...at(event),
-        deltaX: event.deltaX * unit,
-        deltaY: event.deltaY * unit,
-        mod: event.ctrlKey || event.metaKey,
-        shift: event.shiftKey,
-      });
-    };
-    // Safari reports pinching with its own events instead of wheel events.
-    let pinchZoom = 1;
-    const onPinch = (event: Event) => {
-      event.preventDefault();
-      if (event.type === 'gesturestart') pinchZoom = controller.camera.value.zoom;
-      if (event.type !== 'gesturechange') return;
-      const { scale } = event as Event & { scale: number };
-      controller.camera.zoomTo(pinchZoom * scale, at(event as MouseEvent));
-    };
-    const pinchEvents = ['gesturestart', 'gesturechange', 'gestureend'];
     // On the box, so that scrolling goes on when a comment pin comes under the pointer.
-    box.addEventListener('wheel', onWheel, { passive: false });
-    for (const type of pinchEvents) box.addEventListener(type, onPinch);
+    const stopWheel = listenToWheel(box, controller.camera, (input) => controller.wheel(input));
     return () => {
       resize.disconnect();
       density.removeEventListener('change', onDensity);
-      box.removeEventListener('wheel', onWheel);
-      for (const type of pinchEvents) box.removeEventListener(type, onPinch);
+      stopWheel();
     };
   }, [controller]);
 
@@ -195,6 +164,11 @@ export function CanvasView({ session }: { session: EditorSession }) {
           event.preventDefault();
           if (!isLoaded) return;
           const at = controller.camera.screenToWorld(inputOf(event));
+          const item = droppedFromLibrary(event.dataTransfer);
+          if (item) {
+            event.currentTarget.focus({ preventScroll: true });
+            return void placeLayers(session, item, at);
+          }
           void placePictures(session, [...event.dataTransfer.files], at);
         }}
       />

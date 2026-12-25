@@ -10,6 +10,7 @@ import { AdminPage } from './auth/AdminPage.js';
 import { ChangePasswordDialog } from './auth/ChangePasswordDialog.js';
 import { LoginPage } from './auth/LoginPage.js';
 import { ResetPasswordPage } from './auth/ResetPasswordPage.js';
+import { PsdPages, UploadHost } from './features/psd-library/index.js';
 import { FilesPage } from './files/FilesPage.js';
 import './ui/theme.js';
 import './styles/tokens.css';
@@ -28,11 +29,12 @@ const BenchmarkPage = import.meta.env.DEV
   : undefined;
 
 const EDITOR = /^\/editor\/([^/]+)$/;
+const PSD = /^\/psd(\/|$)/;
 
 function Page() {
   const path = usePath();
   const user = useAppStore((state) => state.user);
-  const isEntry = !EDITOR.test(path) && path !== '/admin' && path !== '/files';
+  const isEntry = !EDITOR.test(path) && !PSD.test(path) && path !== '/admin' && path !== '/files';
   useEffect(() => {
     if (path === '/reset-password') return;
     if (user && isEntry) navigate(nextPath(window.location) ?? '/files', { replace: true });
@@ -43,6 +45,7 @@ function Page() {
   if (!user) return <LoginPage key={path} mode={path === '/signup' ? 'signup' : 'login'} />;
   const fileId = EDITOR.exec(path)?.[1];
   if (fileId) return <EditorPage key={fileId} fileId={fileId} />;
+  if (PSD.test(path)) return <PsdPages path={path} />;
   return path === '/admin' ? <AdminPage /> : <FilesPage />;
 }
 
@@ -71,6 +74,7 @@ function App() {
         <Page />
       </Suspense>
       {dialog === 'change-password' && <ChangePasswordDialog onClose={closeDialog} />}
+      <UploadHost />
       <MenuHost />
       <TooltipHost />
       <ToastHost />

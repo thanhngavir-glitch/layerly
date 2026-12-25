@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { nodeTreeSchema } from './schema.js';
 import { DocumentStore, ensureMergeableMap } from './store.js';
 
 describe('DocumentStore', () => {
@@ -28,6 +29,25 @@ describe('DocumentStore', () => {
     const copy = new DocumentStore(2); copy.importRemote(snapshot);
     expect(copy.toJSON().nodes.map((n: any) => n.properties.name)).toContain('Child');
   });
+  it('creates a layer with everything inside it, in the same order', () => {
+    const store = new DocumentStore(1);
+    const layer = (name: string) => ({ type: 'RECTANGLE' as const, properties: { name } });
+    const group = { type: 'GROUP' as const, properties: { name: 'Group' }, children: [layer('A'), layer('B')] };
+    const root = store.createTree({ type: 'FRAME', properties: { name: 'Root' }, children: [layer('C'), group] });
+    const childrenOf = (parent: string) =>
+      store.toJSON().nodes.filter(({ parentId }) => parentId === parent);
+    expect(childrenOf(root).map(({ properties }) => properties.name)).toEqual(['C', 'Group']);
+    const inside = childrenOf(childrenOf(root)[1]!.id);
+    expect(inside.map(({ properties }) => properties.name)).toEqual(['A', 'B']);
+  });
+
+  it('knows what may be made into layers', () => {
+    const page = { type: 'PAGE', properties: {} };
+    expect(nodeTreeSchema.safeParse({ type: 'FRAME', properties: {} }).success).toBe(true);
+    expect(nodeTreeSchema.safeParse(page).success).toBe(false);
+    expect(nodeTreeSchema.safeParse({ type: 'FRAME', properties: {}, children: [page] }).success).toBe(false);
+  });
+
   it('undoes a grouped drag in one step', () => {
     const store = new DocumentStore(3); let id = '';
     store.transact('create', s => { id = s.createNode('RECTANGLE', undefined, { bounds: { x: 0, y: 0, width: 10, height: 10 } }); });

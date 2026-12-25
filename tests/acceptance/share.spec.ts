@@ -1,98 +1,20 @@
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { connect } from 'node:net';
-import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
 import { PNG } from 'pngjs';
-import { expect, test, type Person } from './app.js';
+import { expect, goTo, test, type Person } from './app.js';
+import { answers, PASSWORD, Share, signUp } from './share.js';
 
-const root = join(__dirname, '../..');
-const PASSWORD = 'a long password';
-
-/** A shared app of its own, next to the demo and to one that somebody really uses. */
-class Share {
-  readonly home = mkdtempSync(join(tmpdir(), 'design-studio-share-'));
-  private readonly env: NodeJS.ProcessEnv;
-  private process?: ChildProcess;
-  private output = '';
-
-  constructor(
-    readonly port: number,
-    readonly postgresPort: number,
-  ) {
-    const { ...env } = process.env;
-    this.env = {
-      ...env,
-      SHARE_DIR: this.home,
-      SHARE_PORT: String(port),
-      SHARE_POSTGRES_PORT: String(postgresPort),
-    };
-  }
-
-  /** Starts it and returns what it tells the person who shares. */
-  async start(): Promise<{ team: string; code: string; invite: string }> {
-    this.output = '';
-    this.process = spawn(process.execPath, ['scripts/share.mjs'], { cwd: root, env: this.env });
-    this.process.stdout!.on('data', (data) => (this.output += String(data)));
-    this.process.stderr!.on('data', (data) => (this.output += String(data)));
-    return this.announced();
-  }
-
-  private async announced() {
-    await expect.poll(() => this.output, { timeout: 60_000 }).toContain('Stop: Ctrl+C');
-    const find = (label: string) => new RegExp(`${label}:\\s+(\\S+)`).exec(this.output)![1]!;
-    return { team: find('For your team'), code: find('Invite code'), invite: find('Invite link') };
-  }
-
-  async changeCode() {
-    this.output = '';
-    this.run('share-code');
-    return this.announced();
-  }
-
-  /** What the system does to a program when its terminal window goes away. */
-  closeTerminal(): void {
-    this.process!.stdout!.destroy();
-    this.process!.stderr!.destroy();
-    this.process!.kill('SIGHUP');
-  }
-
-  run(script: string): string {
-    const options = { cwd: root, env: this.env, encoding: 'utf8' as const };
-    return spawnSync(process.execPath, [`scripts/${script}.mjs`], options).stdout;
-  }
-
-  get log(): string {
-    return readFileSync(join(this.home, 'server.log'), 'utf8');
-  }
-
-  remove(): void {
-    this.run('share-stop');
-    rmSync(this.home, { recursive: true, force: true });
-  }
-}
-
-const answers = (host: string, port: number) =>
-  new Promise<boolean>((resolve) => {
-    const socket = connect({ host, port, timeout: 2000 });
-    socket.once('connect', () => resolve(true));
-    for (const event of ['error', 'timeout']) socket.once(event, () => resolve(false));
-    socket.once('connect', () => socket.destroy());
-  });
-
-async function signUp(page: Page, name: string, code?: string): Promise<void> {
-  await page.getByLabel('Name').fill(name);
-  await page.getByLabel('Email').fill(`${name.toLowerCase()}@example.com`);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  if (code !== undefined) await page.getByLabel('Invite code').fill(code);
-  await page.getByRole('button', { name: 'Create account' }).click();
-}
+const openShare = ({ page }: Person) =>
+  page.getByRole('button', { name: 'Share', exact: true }).click();
+const inviteField = ({ page }: Person) => page.getByRole('textbox', { name: 'Invite someone new' });
 
 /** What the share button hands out. */
 async function shareLink(person: Person): Promise<string> {
-  await person.page.getByRole('button', { name: 'Share', exact: true }).click();
-  const link = await person.page.getByRole('textbox', { name: 'Link' }).inputValue();
+  await openShare(person);
+  const link = await person.page
+    .getByRole('textbox', { name: 'For people with an account' })
+    .inputValue();
   await person.page.getByRole('button', { name: 'Close', exact: true }).click();
   return link;
 }
@@ -139,17 +61,21 @@ test('a team signs up with an invite and opens a shared file in the local networ
 
     // Only the first person is an admin.
     const isAdmin = async (person: Person) =>
-      (await person.page.context().request.get(`https://localhost:${share.port}/api/auth/me`)).json();
+      (
+        await person.page.context().request.get(`https://localhost:${share.port}/api/auth/me`)
+      ).json();
     expect(await isAdmin(admin)).toMatchObject({ isAdmin: true });
     const guestSelf = await guest.page.context().request.get(`${team}/api/auth/me`);
     expect(await guestSelf.json()).toMatchObject({ isAdmin: false });
 
-    const picture = await admin.page.context().request.post(`https://localhost:${share.port}/api/blobs`, {
-      headers: { 'content-type': 'application/octet-stream' },
-      data: PNG.sync.write(new PNG({ width: 4, height: 4 })),
-    });
+    const picture = await admin.page
+      .context()
+      .request.post(`https://localhost:${share.port}/api/blobs`, {
+        headers: { 'content-type': 'application/octet-stream' },
+        data: PNG.sync.write(new PNG({ width: 4, height: 4 })),
+      });
     const { hash } = await picture.json();
-    const backup = /Backup: (.+)/.exec(share.run('share-backup'))![1]!;
+    const backup = share.backUp();
     expect(readdirSync(backup).sort()).toEqual(['database.dump', 'files.tar']);
     const files = spawnSync('tar', ['-tf', join(backup, 'files.tar')], { encoding: 'utf8' }).stdout;
     expect(files).toContain(`blobs/${hash}`);
@@ -182,9 +108,96 @@ test('a team signs up with an invite and opens a shared file in the local networ
     await late.page.goto('about:blank');
 
     share.closeTerminal();
-    await expect.poll(() => existsSync(join(share.home, 'share.pid')), { timeout: 20_000 }).toBe(false);
+    await expect
+      .poll(() => existsSync(join(share.home, 'share.pid')), { timeout: 20_000 })
+      .toBe(false);
     expect(await answers(host, share.port)).toBe(false);
     expect(await answers('127.0.0.1', share.postgresPort)).toBe(false);
+  } finally {
+    share.remove();
+  }
+});
+
+test('an invite from the share button leads somebody new to the file', async ({
+  visit,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  const offset = ['chromium', 'firefox', 'webkit'].indexOf(testInfo.project.name);
+  const share = new Share(4491 + offset, 5591 + offset);
+  try {
+    const { code } = await share.start();
+    const own = `https://localhost:${share.port}`;
+    const admin = await visit({ path: `${own}/signup?code=${code}` });
+    await signUp(admin.page, 'Anna');
+    await admin.page.getByRole('button', { name: 'Create', exact: true }).click();
+    await admin.isReady();
+    await admin.draw('r', [100, 100], [200, 160]);
+    const path = new URL(admin.page.url()).pathname;
+
+    // One link for each kind of person.
+    await openShare(admin);
+    await expect(inviteField(admin)).toHaveValue(/^https/);
+    const invite = new URL(await inviteField(admin).inputValue());
+    expect(invite.pathname).toBe('/signup');
+    expect(Object.fromEntries(invite.searchParams)).toEqual({ code, next: path });
+    await admin.page.getByRole('button', { name: 'Close', exact: true }).click();
+    const link = await shareLink(admin);
+    expect(link).toBe(invite.origin + path);
+
+    // Somebody new who only got the link of the file learns what is missing.
+    const lost = await visit({ path: own + path });
+    await expect(lost.page.getByRole('heading', { name: 'Log in' })).toBeVisible();
+    await expect(lost.page.getByRole('note')).toContainText('You need an invite link to sign up');
+
+    // With the invite they fill in who they are and are in the file.
+    const invited = own + invite.pathname + invite.search;
+    const guest = await visit({ path: invited });
+    await expect(guest.page.getByLabel('Invite code')).toHaveValue(code);
+    await signUp(guest.page, 'Binh');
+    await expect(guest.page).toHaveURL(own + path);
+    await guest.isReady();
+    await expect(guest.layer('Rectangle')).toBeVisible();
+
+    // They are no admin, so they are told whom to ask, and the server keeps the code from them.
+    await openShare(guest);
+    await expect(guest.page.getByRole('group', { name: 'Invite someone new' })).toContainText(
+      'Ask an admin',
+    );
+    await expect(inviteField(guest)).toHaveCount(0);
+    await guest.page.getByRole('button', { name: 'Close', exact: true }).click();
+    expect(await shareLink(guest)).toBe(link);
+    const { request } = guest.page.context();
+    expect((await request.get(`${own}/api/admin/invite`)).status()).toBe(403);
+    expect(await (await request.get(`${own}/api/config`)).text()).not.toContain(code);
+
+    // Who is signed in already needs no form, and who has an account logs in.
+    await guest.page.goto('about:blank');
+    await guest.page.goto(invited);
+    await expect(guest.page).toHaveURL(own + path);
+    await guest.isReady();
+    const back = await visit({ path: own + path });
+    await back.page.getByLabel('Email').fill('binh@example.com');
+    await back.page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await back.page.getByRole('button', { name: 'Log in' }).click();
+    await expect(back.page).toHaveURL(own + path);
+    await expect(back.layer('Rectangle')).toBeVisible();
+
+    // An admin can also invite people without a file.
+    await goTo(admin, `${own}/admin`);
+    await admin.page.evaluate(() => {
+      const seen = window as unknown as { copied?: string };
+      navigator.clipboard.writeText = (text) => {
+        seen.copied = text;
+        return Promise.resolve();
+      };
+    });
+    await admin.page.getByRole('button', { name: 'Copy invite link' }).click();
+    await expect(admin.page.getByText('Invite link copied')).toBeVisible();
+    expect(await admin.page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(
+      `${invite.origin}/signup?code=${code}`,
+    );
+    expect(share.log).not.toContain(code);
+    for (const person of [admin, lost, guest, back]) await person.page.goto('about:blank');
   } finally {
     share.remove();
   }

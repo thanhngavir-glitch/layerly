@@ -3,7 +3,7 @@ import { navigate } from '../app/router.js';
 import { useAppStore } from '../app/store.js';
 import { accountItems } from '../auth/account-menu.js';
 import { Avatar, personColor } from '../ui/Avatar.js';
-import { Icon, Logo } from '../ui/Icon.js';
+import { Icon, Logo, type IconName } from '../ui/Icon.js';
 import { toggleMenu } from '../ui/Menu.js';
 import { NotificationBell } from './NotificationBell.js';
 import { usePage } from '../ui/use-page.js';
@@ -11,20 +11,23 @@ import { usePage } from '../ui/use-page.js';
 /** The left column of the pages around the editor. */
 export function Workspace({
   crumb,
+  parent,
   actions,
   search,
   page,
   children,
 }: {
   crumb: string;
+  /** The page above this one, shown in front of its name. */
+  parent?: { label: string; path: string };
   actions?: ReactNode;
   search?: { value: string; onChange: (value: string) => void };
-  page: 'files' | 'accounts';
+  page: 'files' | 'psd' | 'accounts';
   children: ReactNode;
 }) {
   const user = useAppStore((state) => state.user)!;
   usePage(crumb, 'files');
-  const item = (target: typeof page, path: string, icon: 'clock' | 'users', label: string) => (
+  const item = (target: typeof page, path: string, icon: IconName, label: string) => (
     <button
       className="nav-item"
       type="button"
@@ -55,6 +58,7 @@ export function Workspace({
           </label>
         )}
         {item('files', '/files', 'clock', 'Recents')}
+        {item('psd', '/psd', 'layers', 'PSD Library')}
         {user.isAdmin && item('accounts', '/admin', 'users', 'Accounts')}
         <div className="spacer" />
         <button
@@ -75,6 +79,21 @@ export function Workspace({
       <main className="fb-main">
         <header className="fb-top">
           <h1 className="crumb">
+            {parent && (
+              <>
+                <a
+                  href={parent.path}
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                    event.preventDefault();
+                    navigate(parent.path);
+                  }}
+                >
+                  {parent.label}
+                </a>
+                <span aria-hidden="true">/</span>
+              </>
+            )}
             <span className="cur">{crumb}</span>
           </h1>
           <div className="fb-actions">

@@ -25,22 +25,66 @@ export type ToolDefinition = {
   shortcut: string;
   /** What dragging on the canvas creates. */
   nodeType?: NodeType;
+  /** Can stay selected after use, to draw one after another. */
+  canRepeat?: boolean;
 };
 
 export const TOOL_REGISTRY: ToolDefinition[] = [
   { id: 'move', label: 'Move', group: 'move', shortcut: 'V' },
   { id: 'hand', label: 'Hand', group: 'move', shortcut: 'H' },
   { id: 'scale', label: 'Scale', group: 'move', shortcut: 'K' },
-  { id: 'frame', label: 'Frame', group: 'region', shortcut: 'F', nodeType: 'FRAME' },
-  { id: 'section', label: 'Section', group: 'region', shortcut: '⇧S', nodeType: 'SECTION' },
-  { id: 'rectangle', label: 'Rectangle', group: 'shape', shortcut: 'R', nodeType: 'RECTANGLE' },
-  { id: 'line', label: 'Line', group: 'shape', shortcut: 'L', nodeType: 'LINE' },
-  { id: 'arrow', label: 'Arrow', group: 'shape', shortcut: '⇧L', nodeType: 'LINE' },
-  { id: 'ellipse', label: 'Ellipse', group: 'shape', shortcut: 'O', nodeType: 'ELLIPSE' },
-  { id: 'polygon', label: 'Polygon', group: 'shape', shortcut: '', nodeType: 'POLYGON' },
-  { id: 'star', label: 'Star', group: 'shape', shortcut: '', nodeType: 'STAR' },
+  {
+    id: 'frame',
+    label: 'Frame',
+    group: 'region',
+    shortcut: 'F',
+    nodeType: 'FRAME',
+    canRepeat: true,
+  },
+  {
+    id: 'section',
+    label: 'Section',
+    group: 'region',
+    shortcut: '⇧S',
+    nodeType: 'SECTION',
+    canRepeat: true,
+  },
+  {
+    id: 'rectangle',
+    label: 'Rectangle',
+    group: 'shape',
+    shortcut: 'R',
+    nodeType: 'RECTANGLE',
+    canRepeat: true,
+  },
+  { id: 'line', label: 'Line', group: 'shape', shortcut: 'L', nodeType: 'LINE', canRepeat: true },
+  {
+    id: 'arrow',
+    label: 'Arrow',
+    group: 'shape',
+    shortcut: '⇧L',
+    nodeType: 'LINE',
+    canRepeat: true,
+  },
+  {
+    id: 'ellipse',
+    label: 'Ellipse',
+    group: 'shape',
+    shortcut: 'O',
+    nodeType: 'ELLIPSE',
+    canRepeat: true,
+  },
+  {
+    id: 'polygon',
+    label: 'Polygon',
+    group: 'shape',
+    shortcut: '',
+    nodeType: 'POLYGON',
+    canRepeat: true,
+  },
+  { id: 'star', label: 'Star', group: 'shape', shortcut: '', nodeType: 'STAR', canRepeat: true },
   { id: 'pen', label: 'Pen', group: 'creation', shortcut: 'P' },
-  { id: 'pencil', label: 'Pencil', group: 'creation', shortcut: '⇧P' },
+  { id: 'pencil', label: 'Pencil', group: 'creation', shortcut: '⇧P', canRepeat: true },
   { id: 'text', label: 'Text', group: 'text', shortcut: 'T', nodeType: 'TEXT' },
   { id: 'comment', label: 'Comment', group: 'comment', shortcut: 'C' },
 ];

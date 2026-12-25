@@ -18,13 +18,19 @@ caffeinate -i pnpm share
 
 Nếu macOS hỏi có cho `node` nhận kết nối không, chọn **Allow**.
 
-Link từ nút **Share** trong file dùng đúng địa chỉ của máy bạn trong mạng. Người chưa có tài khoản mở link, đăng ký xong thì vào thẳng file đó.
+Nút **Share** trong file có hai link, đều dùng đúng địa chỉ của máy bạn trong mạng:
+
+- **Invite someone new** cho người chưa có tài khoản. Link này kèm mã mời, đăng ký xong thì vào thẳng file. Chỉ admin thấy link; người khác được nhắc hỏi admin.
+- **For people with an account** cho người đã có tài khoản. Link này giống link trên thanh địa chỉ và không cho người mới vào.
+
+Muốn mời người vào app mà chưa cần mở file nào, admin bấm **Copy invite link** ở trang **Accounts**.
 
 ## Cần nhớ
 
 - App chỉ chạy khi máy đang mở, không ngủ, ở cùng mạng với mọi người và terminal còn mở. Gập máy là mọi người mất kết nối; khi có lại, app tự nối và gửi tiếp phần chưa lưu.
 - Khi máy đổi mạng, app tự tạo chứng chỉ mới, chạy lại và in địa chỉ mới. Link cũ dùng IP cũ sẽ không mở được; địa chỉ `.local` thì không đổi.
 - Ai có tài khoản và có link đều mở và sửa được file.
+- Kho PSD dùng chung cho cả team: ai có tài khoản đều tải lên, thay và xóa được file trong đó. Cách dùng nằm trong [demo.md](demo.md#kho-psd).
 
 ## Các lệnh khác
 
@@ -38,9 +44,9 @@ Người đã có tài khoản không bị ảnh hưởng khi đổi mã mời.
 
 ## Dữ liệu và sao lưu
 
-Mọi thứ nằm trong `~/.design-studio/share/`: database, ảnh đã tải lên, mã mời, chứng chỉ, log. Đừng xóa thư mục này. `pnpm share:backup` lưu vào `backups/` ở trong đó và giữ 14 bản gần nhất; hãy chép sang ổ đĩa khác để không mất cùng máy. App cũng tự sao lưu trước khi một bản mới thay đổi cấu trúc database.
+Mọi thứ nằm trong `~/.design-studio/share/`: database, ảnh và file PSD đã tải lên, mã mời, chứng chỉ, log. Đừng xóa thư mục này. `pnpm share:backup` lưu vào `backups/` ở trong đó và giữ 14 bản gần nhất; hãy chép sang ổ đĩa khác để không mất cùng máy. App cũng tự sao lưu trước khi một bản mới thay đổi cấu trúc database.
 
-Mỗi bản sao lưu có `database.dump` và `files.tar`. Cách khôi phục nằm trong [infra/README.md](../infra/README.md#backup-và-restore).
+Mỗi bản sao lưu có `database.dump` và `files.tar`. `files.tar` gồm file PSD gốc và mọi ảnh trong file thiết kế, kể cả ảnh lấy từ PSD. Ảnh xem trước và ảnh layer của kho PSD không nằm trong đó vì app tự tạo lại từ file gốc. Kho PSD lớn làm mỗi bản sao lưu lớn theo, vì bản nào cũng chứa đủ mọi file; hãy để ý dung lượng ổ đĩa. Cách khôi phục nằm trong [infra/README.md](../infra/README.md#backup-và-restore).
 
 App dùng cổng 4422, database dùng cổng 5533 và chỉ nghe trên chính máy này. Đổi bằng `SHARE_PORT` và `SHARE_POSTGRES_PORT`; đổi thư mục dữ liệu bằng `SHARE_DIR`.
 
