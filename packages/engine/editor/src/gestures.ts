@@ -123,6 +123,9 @@ export class MarqueeGesture implements Gesture {
   }
 }
 
+/** What can go into a set is decided by `canHold`. */
+const takesLayers = (node: SceneNode) => isOpen(node) || node.type === 'COMPONENT_SET';
+
 type Dragged = { frozen: Frozen; parentId: string | null; index: number };
 
 export class MoveGesture implements Gesture {
@@ -190,7 +193,7 @@ export class MoveGesture implements Gesture {
     const { scene, commands } = this.controller;
     const items = this.items!.filter(({ parentId }) => {
       const parent = parentId ? scene.getNode(parentId) : undefined;
-      return !parentId || (parent && (parent.type === 'PAGE' || isOpen(parent)));
+      return !parentId || (parent && (parent.type === 'PAGE' || takesLayers(parent)));
     });
     if (items.length === 0) return;
     const dragged = new Set(items.map(({ frozen }) => frozen.id));
@@ -199,7 +202,7 @@ export class MoveGesture implements Gesture {
     this.cargo ??= cargoOf(scene, [...dragged]);
     const target =
       scene.containerAt(pointer, (node: SceneNode) => {
-        if (!isOpen(node) || (hasSection && node.type !== 'SECTION')) return false;
+        if (!takesLayers(node) || (hasSection && node.type !== 'SECTION')) return false;
         const isLarger = area.width > node.bounds.width && area.height > node.bounds.height;
         const isOrigin = items.some(({ parentId }) => parentId === node.id);
         return (

@@ -468,6 +468,25 @@ export const ACTIONS: EditorAction[] = [
     isEnabled: (c) => selected(c).length > 1 && c.commands.components.canCreate(selected(c)),
   },
   {
+    id: 'combine-variants',
+    label: 'Combine as variants',
+    group: 'Component',
+    keys: [],
+    run: (c) => void c.commands.properties.combine(selected(c)),
+    isEnabled: (c) => c.commands.properties.canCombine(selected(c)),
+  },
+  {
+    id: 'add-variant',
+    label: 'Add variant',
+    group: 'Component',
+    keys: [],
+    run: (c) => void c.commands.properties.addVariant(selected(c)[0]!),
+    isEnabled: (c) => {
+      const [node, ...others] = c.selectedNodes();
+      return others.length === 0 && (node?.type === 'COMPONENT' || node?.type === 'COMPONENT_SET');
+    },
+  },
+  {
     id: 'detach-instance',
     label: 'Detach instance',
     group: 'Component',

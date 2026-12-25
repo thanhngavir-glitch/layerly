@@ -13,6 +13,8 @@ export const isLoose = ({ type }: Pick<SceneNode, 'type'>): boolean =>
 export type Cargo = {
   /** Whether one of the layers is a component itself, on its own or further inside. */
   hasComponent: boolean;
+  /** Whether all of the layers are components, which a set takes as its variants. */
+  isVariants: boolean;
   /** Every component that shows up in the layers. */
   uses: ReadonlySet<string>;
 };
@@ -28,7 +30,8 @@ export function cargoOf(scene: SceneGraph, ids: readonly string[]): Cargo {
     else node.children.forEach(visit);
   };
   ids.forEach(visit);
-  return { hasComponent, uses };
+  const isVariants = ids.length > 0 && ids.every((id) => scene.getNode(id)?.type === 'COMPONENT');
+  return { hasComponent, isVariants, uses };
 }
 
 /**
@@ -39,7 +42,8 @@ export function canHold(scene: SceneGraph, parentId: string | null, cargo: Cargo
   if (parentId === null || parentId === scene.pageId) return true;
   if (isInsideInstance(parentId)) return false;
   const parent = scene.getNode(parentId);
-  if (!parent || parent.component || parent.type === 'COMPONENT_SET') return false;
+  if (!parent || parent.component) return false;
+  if (parent.type === 'COMPONENT_SET') return cargo.isVariants;
   const around = scene.components.componentOf(parentId);
   if (around === undefined) return true;
   if (cargo.hasComponent) return false;

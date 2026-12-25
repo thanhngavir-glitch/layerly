@@ -15,7 +15,9 @@ import {
   type Point,
 } from '@design-studio/geometry';
 import {
+  definitionsOf,
   INSTANCE_KEYS,
+  ownerOf,
   placementFor,
   type InstanceLayer,
   type SceneGraph,
@@ -37,7 +39,7 @@ export type CommandKit = {
   write(id: string, patch: Patch): void;
   place(node: SceneNode, world: Matrix, parentId: string | null): void;
   arrange(ids: readonly string[], parentId: string | null, index?: number): void;
-  wrap(ids: readonly string[], type: 'COMPONENT', name?: string): string | undefined;
+  wrap(ids: readonly string[], type: 'COMPONENT' | 'COMPONENT_SET', name?: string): string | undefined;
   ungroup(ids: readonly string[]): void;
   landingAt(point: Point, cargo: Cargo): { parentId: string | null; toParent: Matrix };
   select(ids: readonly string[]): void;
@@ -176,7 +178,7 @@ export class ComponentCommands {
     let id = '';
     this.kit.run('place-instance', () => {
       const { width, height } = info.root.properties.bounds;
-      const cargo = { hasComponent: false, uses: new Set([component]) };
+      const cargo = { hasComponent: false, isVariants: false, uses: new Set([component]) };
       const { parentId, toParent } = this.kit.landingAt(center, cargo);
       const world = translateMatrix(
         Math.round(center.x - width / 2),
@@ -218,9 +220,27 @@ export class ComponentCommands {
       for (const id of ids) {
         const node = this.kit.node(id);
         if (!node?.component || node.component === component || !this.canSwap([id], component)) continue;
+        this.keepValues(id, node.component, component);
         this.kit.write(id, { componentRef: component });
       }
     });
+  }
+
+  /** Properties of another component are other ones, but those with the same name mean the same. */
+  private keepValues(id: string, from: string, to: string): void {
+    const { store, scene } = this.kit;
+    const [before, after] = [from, to].map((each) => scene.components.info(each));
+    if (!before || !after || ownerOf(before) === ownerOf(after)) return;
+    const known = definitionsOf(scene.components, ownerOf(before));
+    const next = definitionsOf(scene.components, ownerOf(after));
+    const { instanceId, path } = splitId(id);
+    const { overrides } = scene.storedInstance(instanceId)!.properties;
+    for (const { id: property, type, name } of known) {
+      const same = next.find((each) => each.type === type && each.name === name);
+      const value = overrides[overrideKey({ path, kind: 'component', name: property })];
+      if (same && value !== undefined)
+        store.setEntry(instanceId, 'overrides', overrideKey({ path, kind: 'component', name: same.id }), value);
+    }
   }
 
   /**
@@ -230,10 +250,17 @@ export class ComponentCommands {
   reset(ids: readonly string[], name?: string): void {
     this.kit.run('reset-instance', () => {
       for (const id of ids) {
-        const { instanceId } = splitId(id);
-        for (const { key } of this.changesFor(id, name))
-          this.kit.store.setEntry(instanceId, 'overrides', key, undefined);
+        const keys = this.changesFor(id, name).map(({ key }) => key);
+        this.resetChanges(id, keys);
       }
+    });
+  }
+
+  /** Takes back some of what the instance around a layer changes. */
+  resetChanges(id: string, keys: readonly string[]): void {
+    const { instanceId } = splitId(id);
+    this.kit.run('reset-instance', () => {
+      for (const key of keys) this.kit.store.setEntry(instanceId, 'overrides', key, undefined);
     });
   }
 
@@ -390,7 +417,9 @@ export class ComponentCommands {
     this.kit.run('restore-component', () => {
       if (store.typeOf(component) !== 'COMPONENT') store.setType(component, 'COMPONENT');
       if (!scene.components.isRemoved(component)) return;
-      let top = info.setId ?? component;
+      const around = store.parentOf(component);
+      const isInSet = around !== null && store.typeOf(around) === 'COMPONENT_SET';
+      let top = isInSet ? around : component;
       const home = store.getProperty<string>(top, 'removedFrom');
       store.clearProperty(top, 'removedFrom');
       if (home && store.typeOf(home) !== undefined && !scene.components.isRemoved(home))
@@ -411,7 +440,8 @@ export class ComponentCommands {
     return restored;
   }
 
-  private recreate(id: string, parentId: string | undefined, copies: Map<string, string>): string {
+  /** Makes the same layers once more, with all that they know about components. */
+  recreate(id: string, parentId: string | undefined, copies: Map<string, string>): string {
     const { store } = this.kit;
     const { type, properties } = store.readNode(id)!;
     const known = Object.entries(properties).filter(([, value]) => value !== undefined);

@@ -7,3 +7,4 @@ export * from './component-library.js';
 export * from './constraints.js';
 export * from './instance-content.js';
 export * from './instance-overrides.js';
+export * from './component-properties.js';

@@ -746,7 +746,7 @@ export class EditorController {
     const node = this.scene.getNode(target)!;
     const isBackground =
       !label && !input.mod && target === leaf && node.children.length > 0 &&
-      (isOpen(node) || isLoose(node));
+      node.type !== 'COMPONENT' && (isOpen(node) || isLoose(node));
     if (isBackground) {
       if (!input.shift) this.selection.clear();
       return new MarqueeGesture(this, input, () => this.selection.select(target, input.shift));

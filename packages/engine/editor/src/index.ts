@@ -5,6 +5,7 @@ export * from './tools.js';
 export * from './placement.js';
 export * from './commands.js';
 export * from './component-commands.js';
+export * from './component-property-commands.js';
 export * from './containers.js';
 export * from './actions.js';
 export * from './keyboard.js';

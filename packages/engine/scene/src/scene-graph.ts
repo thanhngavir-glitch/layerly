@@ -34,6 +34,7 @@ import {
   type TextShaper,
 } from '@design-studio/renderer-api';
 import { ComponentLibrary, type ComponentInfo } from './component-library.js';
+import { variantName } from './component-properties.js';
 import {
   InstanceResolver,
   isAny,
@@ -226,10 +227,14 @@ export class SceneGraph {
     if (!source || !derived) return undefined;
     const box = this.boxOf(id);
     const { properties } = source.shown ?? source;
+    const isVariant =
+      source.type === 'COMPONENT' &&
+      source.parentId !== null &&
+      this.sources.get(source.parentId)?.type === 'COMPONENT_SET';
     return {
       id,
       type: source.type,
-      name: properties.name,
+      name: isVariant ? variantName(this.components, source.parentId!, id) : properties.name,
       parentId: source.parentId,
       children: this.childrenOf(id),
       properties,

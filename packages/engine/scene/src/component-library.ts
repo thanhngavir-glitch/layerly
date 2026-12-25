@@ -251,7 +251,8 @@ export class ComponentLibrary {
       }
     };
     visit(root);
-    const parent = this.store.parentOf(id);
+    // A variant that was deleted still belongs to its set, so that instances can choose another one.
+    const parent = this.store.parentOf(id) ?? root.properties.removedFrom;
     const set = parent && this.store.typeOf(parent) === 'COMPONENT_SET' ? this.master(parent) : undefined;
     if (set) this.join(set.id, id);
     return {

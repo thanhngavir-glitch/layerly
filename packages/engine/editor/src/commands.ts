@@ -34,7 +34,8 @@ import {
   type Placement,
   type SceneNode,
 } from '@design-studio/scene';
-import { ComponentCommands } from './component-commands.js';
+import { ComponentCommands, type CommandKit } from './component-commands.js';
+import { ComponentPropertyCommands } from './component-property-commands.js';
 import { canHold, cargoOf, isOpen, type Cargo } from './containers.js';
 import { copyLayer, CopyInserter, type CopiedNode } from './copying.js';
 import {
@@ -95,6 +96,8 @@ export class CommandBus {
   private pasteCount = 0;
   private pastedIds: string[] = [];
   readonly components: ComponentCommands;
+  /** The properties and variants of components. */
+  readonly properties: ComponentPropertyCommands;
   /** Called when instances were pasted into a file that does not have their component. */
   onPlainPaste?: (count: number) => void;
 
@@ -106,7 +109,7 @@ export class CommandBus {
     private readonly refreshScene: () => void = () => void scene.rebuild(),
     private readonly clipboard: ClipboardPort = new MemoryClipboard(),
   ) {
-    this.components = new ComponentCommands({
+    const kit: CommandKit = {
       store,
       scene,
       asOneStep: (work) => this.asOneStep(work),
@@ -119,7 +122,9 @@ export class CommandBus {
       ungroup: (ids) => this.ungroup([...ids]),
       landingAt: (point, cargo) => this.landingAt(point, cargo),
       select: (ids) => this.setSelection({ nodeIds: [...ids], anchor: ids[0] }),
-    });
+    };
+    this.components = new ComponentCommands(kit);
+    this.properties = new ComponentPropertyCommands(kit, this.components);
   }
 
   // ---- Creating and editing
@@ -163,7 +168,9 @@ export class CommandBus {
 
   rename(nodeId: string, name: string): void {
     const trimmed = name.trim();
-    if (trimmed) this.update(nodeId, 'name', trimmed);
+    if (!trimmed) return;
+    if (this.properties.setOf(nodeId)) this.properties.renameVariant(nodeId, trimmed);
+    else this.update(nodeId, 'name', trimmed);
   }
 
   setVisible(nodeIds: string | readonly string[], visible: boolean): void {
@@ -417,7 +424,11 @@ export class CommandBus {
       for (const id of ids) {
         const node = this.node(id)!;
         if (node.parentId && !target.has(node.parentId)) left.add(node.parentId);
-        if (node.parentId !== parentId) this.place(node, node.transform, parentId);
+        if (node.parentId === parentId) continue;
+        this.place(node, node.transform, parentId);
+        const [from, to] = [node.parentId, parentId].map((each) => each && this.node(each));
+        if (from && from.type === 'COMPONENT_SET') this.properties.leaveSet(id, from.id);
+        if (to && to.type === 'COMPONENT_SET') this.properties.joinSet(id, to.id);
       }
       this.arrange(ids, parentId, index);
       this.removeEmptyGroups(left);
@@ -576,6 +587,10 @@ export class CommandBus {
         const toParent = invertMatrix(parentTransform(this.scene, node.parentId));
         const world = multiplyMatrix(translateMatrix(offset.x, offset.y), node.transform);
         const placement = placementFor(multiplyMatrix(toParent, world), node.properties);
+        if (this.properties.setOf(id)) {
+          copies.push(this.properties.copyVariant(id, placement.bounds));
+          continue;
+        }
         const source = copyLayer(this.scene, id, { isPortable: false });
         const inserter = new CopyInserter(this.store, [source]);
         const copy = inserter.insert(source, node.parentId, placement);
@@ -815,7 +830,7 @@ export class CommandBus {
     for (const id of parents) {
       if (this.store.getChildren(id).length > 0) continue;
       const node = this.store.getNode(id, false);
-      if (node?.type !== 'GROUP') continue;
+      if (node?.type !== 'GROUP' && node?.type !== 'COMPONENT_SET') continue;
       this.store.deleteNode(id);
       if (node.parentId) this.removeEmptyGroups([node.parentId]);
     }
@@ -823,14 +838,15 @@ export class CommandBus {
 
   private wrap(
     nodeIds: readonly string[],
-    type: 'GROUP' | 'FRAME' | 'COMPONENT',
+    type: 'GROUP' | 'FRAME' | 'COMPONENT' | 'COMPONENT_SET',
     name = this.freeName(defaultName(type)),
   ): string | undefined {
     this.sync();
     if (nodeIds.some(isInsideInstance)) return undefined;
     const ids = inPaintOrder(this.scene, topmost(this.scene, nodeIds));
     const front = ids.at(-1) && this.scene.getNode(ids.at(-1)!);
-    if (!front) return undefined;
+    // A set has nothing but variants in it.
+    if (!front || this.properties.setOf(front.id)) return undefined;
     // Layers from elsewhere come along, and not everything can be inside of a component.
     const arriving = ids.filter((id) => this.scene.getNode(id)!.parentId !== front.parentId);
     if (!canHold(this.scene, front.parentId, cargoOf(this.scene, arriving))) return undefined;

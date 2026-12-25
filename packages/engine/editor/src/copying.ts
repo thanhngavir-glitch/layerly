@@ -151,7 +151,7 @@ export class CopyInserter {
       children.forEach(visit);
     };
     nodes.forEach(visit);
-    this.cargo = { hasComponent, uses };
+    this.cargo = { hasComponent, isVariants: false, uses };
   }
 
   insert(node: CopiedNode, parentId: string | null, change: Patch = {}): string {
