@@ -189,7 +189,10 @@ test('what is resolved is faded, comes last and never covers what is left to do'
   lead,
   artist,
   folder,
+  browserName,
 }) => {
+  // Safari only goes to buttons with this key, unless the person changes a setting of the system.
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
   await uploaded(artist, folder);
   const { id, versions } = await stateOf(artist, folder);
   await goTo(lead, `/psd/${id}/versions/${versions[0]!.id}`);
@@ -221,8 +224,8 @@ test('what is resolved is faded, comes last and never covers what is left to do'
     await expect(messages(person)).toContainText('First');
     await button(person, 'Back to all comments').click();
     await faded.focus();
-    await person.press('Shift+Tab');
-    await person.press('Tab');
+    await person.press(`Shift+${tab}`);
+    await person.press(tab);
     await expect(faded.locator('.avatar')).toHaveCSS('opacity', '1');
   }
   await expect(versionRows(lead)).toContainText('2 unresolved');
