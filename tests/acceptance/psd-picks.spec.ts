@@ -134,10 +134,12 @@ test('an older version becomes the newest one, and work saved meanwhile is never
   await expect(question(lead)).toContainText(/Newer work is among them: version 2 by .+\./);
 
   // The answer to the first question comes too late.
-  const path = /\/versions\/[^/]+\/pick$/;
-  await lead.page.route(path, async (route) => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    await save(artist, 220);
+  let isLate = true;
+  await lead.page.route(/\/versions\/[^/]+\/pick$/, async (route) => {
+    if (route.request().method() === 'POST' && isLate) {
+      isLate = false;
+      await save(artist, 220);
+    }
     return route.continue();
   });
   lead.expectedProblems.push(/409 \(Conflict\)/);
@@ -145,7 +147,6 @@ test('an older version becomes the newest one, and work saved meanwhile is never
   await expect(question(lead)).toContainText('Somebody saved a newer version in the meantime.');
   await expect(question(lead)).toContainText(/version 3 by .+, version 2 by/);
   await expect(versions(lead)).not.toContainText(/Picked|Deleted/);
-  await lead.page.unroute(path);
 
   await question(lead).getByRole('button', { name: 'Pick and delete 3 versions' }).click();
   await expect(version(lead, 4)).toContainText('Picked');
