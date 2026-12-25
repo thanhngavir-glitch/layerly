@@ -1,13 +1,20 @@
 import { useEffect, useState } from 'react';
+import { errorMessage } from '../../app/api.js';
 import { uploadBlob } from '../../app/blobs.js';
 import { useAppStore } from '../../app/store.js';
 import { Dialog } from '../../ui/Dialog.js';
 import { Icon } from '../../ui/Icon.js';
+import { showToast } from '../../ui/Toast.js';
 import { useSignal } from '../../ui/use-signal.js';
+import { linkUploaded } from '../psd-sync/link-actions.js';
 import { addFile, counted, formatBytes, openFolder, type OnConflict } from './library.js';
 import { Uploads, type Upload } from './uploads.js';
 
-export const uploads = new Uploads({ store: uploadBlob, add: addFile, open: openFolder });
+export const uploads = new Uploads({
+  ...{ store: uploadBlob, add: addFile, open: openFolder },
+  added: (psd, handle, hash) =>
+    void linkUploaded(psd, handle, hash).catch((error) => showToast(errorMessage(error))),
+});
 
 /** Shows what is being uploaded, on every page. The app renders it once. */
 export function UploadHost() {
@@ -180,7 +187,7 @@ function ConflictDialog({ upload, others }: { upload: Upload; others: number }) 
     >
       <p className="dlg-text">
         There already is a file called “{upload.file.name}” in this folder. Replacing it changes it
-        for everyone. Links to it keep working and show the new file.
+        for everyone. Links to it keep working, and the file of now stays in its versions.
       </p>
       {others > 0 && (
         <label className="check">

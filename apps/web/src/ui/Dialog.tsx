@@ -54,17 +54,25 @@ export function Dialog({
   title,
   onClose,
   footer,
+  isWide = false,
   children,
 }: {
   title: string;
   onClose: () => void;
   footer?: ReactNode;
+  /** For pictures next to each other. */
+  isWide?: boolean;
   children: ReactNode;
 }) {
   const titleId = useId();
   return (
     <ModalLayer onClose={onClose}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div
+        className={`dialog${isWide ? ' dialog--wide' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
         <div className="dialog__head">
           <h2 className="dialog__title" id={titleId}>
             {title}

@@ -11,6 +11,7 @@ import { ChangePasswordDialog } from './auth/ChangePasswordDialog.js';
 import { LoginPage } from './auth/LoginPage.js';
 import { ResetPasswordPage } from './auth/ResetPasswordPage.js';
 import { PsdPages, UploadHost } from './features/psd-library/index.js';
+import { SyncHost } from './features/psd-sync/index.js';
 import { FilesPage } from './files/FilesPage.js';
 import './ui/theme.js';
 import './styles/tokens.css';
@@ -75,6 +76,7 @@ function App() {
       </Suspense>
       {dialog === 'change-password' && <ChangePasswordDialog onClose={closeDialog} />}
       <UploadHost />
+      <SyncHost />
       <MenuHost />
       <TooltipHost />
       <ToastHost />

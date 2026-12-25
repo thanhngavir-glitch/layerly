@@ -5,6 +5,7 @@ import { accountItems } from '../auth/account-menu.js';
 import { Avatar, personColor } from '../ui/Avatar.js';
 import { Icon, Logo, type IconName } from '../ui/Icon.js';
 import { toggleMenu } from '../ui/Menu.js';
+import { FilesButton } from '../features/psd-sync/index.js';
 import { NotificationBell } from './NotificationBell.js';
 import { usePage } from '../ui/use-page.js';
 
@@ -97,6 +98,7 @@ export function Workspace({
             <span className="cur">{crumb}</span>
           </h1>
           <div className="fb-actions">
+            <FilesButton />
             <NotificationBell />
             {actions}
           </div>

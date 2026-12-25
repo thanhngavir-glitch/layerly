@@ -1,7 +1,8 @@
 import { Signal } from '@design-studio/editor-engine';
 import { ApiError, errorMessage } from '../../app/api.js';
 import type { StoredBlob, UploadOptions } from '../../app/blobs.js';
-import { formatBytes, type OnConflict } from './library.js';
+import type { LocalFile } from '../psd-sync/local-files.js';
+import { formatBytes, type OnConflict, type PsdFile } from './library.js';
 
 export type UploadStatus =
   | 'waiting'
@@ -14,6 +15,8 @@ export type UploadStatus =
 export type Upload = {
   id: number;
   file: File;
+  /** Where it came from, when the browser keeps access to that. */
+  handle?: LocalFile;
   folderId: string;
   status: UploadStatus;
   /** From 0 to 1. */
@@ -27,7 +30,9 @@ export type UploadServer = {
   add: (
     folderId: string,
     file: { name: string; hash: string; onConflict?: OnConflict },
-  ) => Promise<unknown>;
+  ) => Promise<PsdFile>;
+  /** Called for files that can be linked to where they came from. */
+  added: (psd: PsdFile, handle: LocalFile, hash: string) => void;
   open: (folderId: string) => Promise<{ maxBytes: number; psds: { name: string }[] }>;
 };
 
@@ -50,11 +55,11 @@ export class Uploads extends Signal<readonly Upload[]> {
     return this.value.some((upload) => !isOver(upload));
   }
 
-  add(files: Iterable<File>, folderId: string): void {
+  add(files: Iterable<File | Pick<Upload, 'file' | 'handle'>>, folderId: string): void {
     const added = [...files].map(
       (file): Upload => ({
         id: (this.count += 1),
-        file,
+        ...(file instanceof File ? { file } : file),
         folderId,
         status: 'waiting',
         progress: 0,
@@ -116,12 +121,14 @@ export class Uploads extends Signal<readonly Upload[]> {
     }
   }
 
-  private async run({ id, file, folderId, onConflict }: Upload): Promise<void> {
+  private async run({ id, file: picked, handle, folderId, onConflict }: Upload): Promise<void> {
     const abort = new AbortController();
     const { signal } = abort;
     this.running.set(id, abort);
     this.change(id, { status: 'uploading' });
     try {
+      // It may have been saved again since it was picked.
+      const file = handle ? await handle.getFile().catch(() => picked) : picked;
       const { maxBytes, psds } = await this.server.open(folderId);
       await checkFile(file, maxBytes);
       signal.throwIfAborted();
@@ -131,8 +138,9 @@ export class Uploads extends Signal<readonly Upload[]> {
       const onProgress = (progress: number) => !signal.aborted && this.change(id, { progress });
       const { hash } = await this.server.store(file, { signal, onProgress });
       signal.throwIfAborted();
-      await this.server.add(folderId, { name: file.name, hash, onConflict });
+      const psd = await this.server.add(folderId, { name: file.name, hash, onConflict });
       this.change(id, { status: 'done', progress: 1 });
+      if (handle) this.server.added(psd, handle, hash);
     } catch (error) {
       if (signal.aborted) return;
       const isTaken = error instanceof ApiError && error.code === 'name_taken';

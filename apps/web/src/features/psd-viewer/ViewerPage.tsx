@@ -28,6 +28,7 @@ import {
 } from '../psd-library/library.js';
 import { useLiveReload } from '../psd-library/live-updates.js';
 import { copyLink } from '../psd-library/parts.js';
+import { PhotoshopSection } from '../psd-sync/index.js';
 import { ExportPanel } from './ExportPanel.js';
 import { AreaSection, FileSection, PositionSection, WarningsSection } from './InfoSections.js';
 import { LayerTree } from './LayerTree.js';
@@ -63,7 +64,7 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
         setFailure(undefined);
         const isReplaced = shown.current !== undefined && shown.current !== next.hash;
         if (isReplaced && isArranged.current()) return setNewer(next);
-        if (isReplaced) showToast('This file was replaced. Showing the new one.');
+        if (isReplaced) showToast('There is a new version of this file. Showing it now.');
         show(next);
       },
       (error) => {
@@ -296,7 +297,7 @@ function OpenFile({
         <ViewerToolbar viewer={viewer} />
         {onShowNewer && (
           <div className="viewer-replaced" role="status">
-            This file was replaced. Your arrangement is of the version before.
+            There is a new version of this file. Your arrangement is of the one before.
             <button className="btn btn--secondary" type="button" onClick={onShowNewer}>
               Show new version
             </button>
@@ -346,6 +347,7 @@ function OpenFile({
           {viewer && <ZoomButton viewer={viewer} />}
         </div>
         <div className="rp__body">
+          <PhotoshopSection psd={file} />
           {viewer && (
             <button
               className="btn btn--secondary btn--md panel-btn"

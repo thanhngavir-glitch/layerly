@@ -1,7 +1,17 @@
 import { useEffect } from 'react';
 import { filePath } from '../app/links.js';
-import { describeNotification, loadNotifications, markRead, notifications } from '../app/notifications.js';
+import {
+  describeNotification,
+  describePsdNotice,
+  loadNotifications,
+  loadPsdNotices,
+  markPsdNoticesRead,
+  markRead,
+  notifications,
+  psdNotices,
+} from '../app/notifications.js';
 import { navigate } from '../app/router.js';
+import { openSyncDialog } from '../features/psd-sync/dialogs-state.js';
 import { Icon } from '../ui/Icon.js';
 import { toggleMenu, type MenuItem } from '../ui/Menu.js';
 import { useSignal } from '../ui/use-signal.js';
@@ -10,12 +20,19 @@ import { timeAgo } from './relative-time.js';
 const REFRESH_MS = 30_000;
 const MAX_SHOWN = 12;
 
-/** Mentions and replies. There is no live connection outside of a file, so it asks now and then. */
+/**
+ * Mentions, replies and new versions of Photoshop files. There is no live connection on every
+ * page, so it asks now and then.
+ */
 export function NotificationBell() {
-  const items = useSignal(notifications);
+  const comments = useSignal(notifications);
+  const notices = useSignal(psdNotices);
   useEffect(() => {
     const load = () => {
-      if (document.visibilityState === 'visible') void loadNotifications().catch(() => undefined);
+      if (document.visibilityState === 'visible') {
+        void loadNotifications().catch(() => undefined);
+        void loadPsdNotices().catch(() => undefined);
+      }
     };
     load();
     const timer = setInterval(load, REFRESH_MS);
@@ -26,20 +43,44 @@ export function NotificationBell() {
     };
   }, []);
 
+  const items = [
+    ...comments.map((item) => ({
+      label: describeNotification(item),
+      icon: item.kind === 'mention' ? ('at-sign' as const) : ('message-circle' as const),
+      createdAt: item.createdAt,
+      read: item.read,
+      run: () => navigate(filePath(item.fileId, item.threadId)),
+    })),
+    ...notices.map((notice) => ({
+      label: describePsdNotice(notice),
+      icon: notice.kind === 'conflict' ? ('triangle-alert' as const) : ('layers' as const),
+      createdAt: notice.createdAt,
+      read: notice.read,
+      run: () => {
+        void markPsdNoticesRead().catch(() => undefined);
+        openSyncDialog({ kind: 'versions', psdId: notice.psd.id });
+      },
+    })),
+  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const unread = items.filter(({ read }) => !read).length;
   const menu = (): MenuItem[] => [
     { heading: 'Notifications' },
-    ...items.slice(0, MAX_SHOWN).map((item): MenuItem => ({
-      label: `${describeNotification(item)} · ${timeAgo(item.createdAt)}`,
-      icon: item.kind === 'mention' ? 'at-sign' : 'message-circle',
-      run: () => navigate(filePath(item.fileId, item.threadId)),
-    })),
+    ...items.slice(0, MAX_SHOWN).map(
+      (item): MenuItem => ({
+        label: `${item.label} · ${timeAgo(item.createdAt)}`,
+        icon: item.icon,
+        run: item.run,
+      }),
+    ),
     ...(items.length === 0 ? [{ label: 'Nothing new', disabled: true }] : []),
     'separator',
     {
       label: 'Mark all as read',
       disabled: unread === 0,
-      run: () => void markRead().catch(() => undefined),
+      run: () => {
+        void markRead().catch(() => undefined);
+        void markPsdNoticesRead().catch(() => undefined);
+      },
     },
   ];
   return (

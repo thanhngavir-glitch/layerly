@@ -8,6 +8,7 @@ export type PsdFolderSummary = PsdFolder & {
   /** The newest files that have a picture. */
   covers: { id: string; hash: string }[];
 };
+export type Person = { id: string; name: string };
 export type PsdStatus = 'queued' | 'processing' | 'ready' | 'failed';
 export type PsdFile = {
   id: string;
@@ -16,6 +17,8 @@ export type PsdFile = {
   /** Changes when the file is replaced. */
   hash: string;
   size: number;
+  /** The number of the version everybody sees. */
+  version: number;
   status: PsdStatus;
   /** Why it could not be processed. */
   error: string | null;
@@ -24,6 +27,10 @@ export type PsdFile = {
   layerCount: number | null;
   groupCount: number | null;
   createdAt: string;
+  /** Who added this version. */
+  uploader: Person | null;
+  /** Who works on it in Photoshop, the first one first. */
+  editors: Person[];
   role: Role;
 };
 export type FolderContent = { project: PsdFolder; maxBytes: number; psds: PsdFile[] };

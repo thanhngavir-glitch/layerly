@@ -1,0 +1,55 @@
+import { api, ApiError, send } from '../../app/api.js';
+import { uploadBlob } from '../../app/blobs.js';
+import { addFile, type Person, type PsdFile } from '../psd-library/library.js';
+import type { LibraryState, LinkedBefore, Match, SavedVersion, SyncServer } from './link.js';
+
+export type Version = {
+  id: string;
+  number: number;
+  hash: string;
+  size: number;
+  source: 'upload' | 'computer' | 'restore';
+  restoredFrom: number | null;
+  /** It was not made from the version that was the newest one then. */
+  isConflict: boolean;
+  isCurrent: boolean;
+  createdAt: string;
+  author: Person | null;
+};
+
+const versionPath = (psdId: string, versionId: string) =>
+  `/api/psds/${psdId}/versions/${versionId}`;
+export const versionUrl = (
+  psdId: string,
+  { id, hash }: Pick<Version, 'id' | 'hash'>,
+  part: 'original' | 'preview' | 'thumbnail',
+) => `${versionPath(psdId, id)}/${part}?v=${hash}`;
+
+export const listVersions = (psdId: string) => api<Version[]>(`/api/psds/${psdId}/versions`);
+export const restoreVersion = (psdId: string, versionId: string, base: string) =>
+  send<PsdFile>('POST', `${versionPath(psdId, versionId)}/restore`, { base });
+export const startEditing = (psdId: string) => send<PsdFile>('POST', `/api/psds/${psdId}/editing`);
+export const stopEditing = (psdId: string) => send<PsdFile>('DELETE', `/api/psds/${psdId}/editing`);
+export const linkedBefore = () => api<LinkedBefore[]>('/api/psds/links');
+
+export const syncServer: SyncServer = {
+  follow: async (links) =>
+    links.length > 0 ? send<LibraryState[]>('POST', '/api/psds/links', { links }) : [],
+  unfollow: async (id) => void (await send('DELETE', `/api/psds/links/${id}`)),
+  fetchVersion: async (psdId, versionId) => {
+    const lost = () => new ApiError(0, 'network', 'The connection was lost.');
+    const response = await fetch(`${versionPath(psdId, versionId)}/original`).catch(() => {
+      throw lost();
+    });
+    if (!response.ok)
+      throw new ApiError(response.status, 'unknown', 'The new version could not be loaded.');
+    return response.blob().catch(() => {
+      throw lost();
+    });
+  },
+  store: (content, onProgress) => uploadBlob(content, { onProgress }),
+  save: (psdId, file) => send<SavedVersion>('POST', `/api/psds/${psdId}/versions`, file),
+  restore: restoreVersion,
+  match: (files) => send<Match[][]>('POST', '/api/psds/match', { files }),
+  add: addFile,
+};

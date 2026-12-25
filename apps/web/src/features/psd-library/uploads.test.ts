@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../app/api.js';
 import type { UploadOptions } from '../../app/blobs.js';
+import type { LocalFile } from '../psd-sync/local-files.js';
 import { Uploads, type Upload } from './uploads.js';
 
 const psd = (name: string, start = '8BPS') => new File([start, 'content'], name);
@@ -9,7 +10,8 @@ type Sending = { file: File; options: UploadOptions; finish: () => void; fail: (
 
 function setUp({ taken = [] as string[], maxBytes = 1000 } = {}) {
   const sending: Sending[] = [];
-  const add = vi.fn().mockResolvedValue({});
+  const add = vi.fn().mockResolvedValue({ id: 'psd' });
+  const added = vi.fn();
   const uploads = new Uploads({
     open: async () => ({ maxBytes, psds: taken.map((name) => ({ name })) }),
     store: (file, options) =>
@@ -21,10 +23,11 @@ function setUp({ taken = [] as string[], maxBytes = 1000 } = {}) {
         sending.push({ file, options, finish, fail: reject });
       }),
     add,
+    added,
   });
   const states = () => uploads.value.map(({ status }) => status);
   const upload = (index: number): Upload => uploads.value[index]!;
-  return { uploads, sending, add, states, upload };
+  return { uploads, sending, add, added, states, upload };
 }
 
 describe('uploading files', () => {
@@ -38,6 +41,18 @@ describe('uploading files', () => {
     expect(states()).toEqual(['done', 'uploading', 'uploading']);
     expect(add).toHaveBeenCalledWith('folder', { name: 'a.psd', hash: 'hash of a.psd' });
     expect(uploads.isActive).toBe(true);
+  });
+
+  it('links files to where they came from, with what they contain now', async () => {
+    const { uploads, sending, added, states } = setUp();
+    const newest = psd('a.psd', '8BPSnewest');
+    const handle = { getFile: async () => newest } as unknown as LocalFile;
+    uploads.add([{ file: psd('a.psd'), handle }, { file: psd('b.psd') }], 'folder');
+    await vi.waitFor(() => expect(sending).toHaveLength(2));
+    expect(sending.find(({ file }) => file.name === 'a.psd')!.file).toBe(newest);
+    for (const { finish } of sending) finish();
+    await vi.waitFor(() => expect(states()).toEqual(['done', 'done']));
+    expect(added.mock.calls).toEqual([[{ id: 'psd' }, handle, 'hash of a.psd']]);
   });
 
   it('reports the progress of each file', async () => {

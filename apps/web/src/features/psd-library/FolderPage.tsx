@@ -23,6 +23,14 @@ import {
 } from './library.js';
 import { useLiveReload } from './live-updates.js';
 import { cardProps, copyLink, EmptyState, LoadFailure, MoreButton } from './parts.js';
+import {
+  droppedFiles,
+  editItems,
+  EditingNote,
+  linkFolder,
+  LinkChip,
+  pickUploads,
+} from '../psd-sync/index.js';
 import { uploads } from './UploadHost.js';
 
 type Layout = 'grid' | 'list';
@@ -115,7 +123,9 @@ export function FolderPage({ folderId }: { folderId: string }) {
         ...(file.status === 'ready'
           ? [{ label: 'Open as design file', run: () => void openDesign(file) }]
           : []),
+        ...(mayEdit ? editItems(file, content!.project.name) : []),
         { label: 'Download original', run: () => download(fileUrl(file, 'original')) },
+        ...(mayEdit ? [] : editItems(file, content!.project.name)),
         { label: 'Copy link', run: () => copyLink(viewerPath(file.id)) },
         ...(mayEdit && file.status === 'failed' ? [again] : []),
         ...(mayEdit ? change : []),
@@ -124,7 +134,12 @@ export function FolderPage({ folderId }: { folderId: string }) {
     };
   };
 
-  const add = (files: Iterable<File>) => uploads.add(files, folderId);
+  const add = (files: Parameters<typeof uploads.add>[0]) => uploads.add(files, folderId);
+  const upload = () => {
+    const picking = pickUploads();
+    if (picking) picking.then(add, (error) => showToast(errorMessage(error)));
+    else picker.current?.click();
+  };
   const dropProps = {
     onDragOver: (event: DragEvent) => {
       if (!hasFiles(event)) return;
@@ -140,7 +155,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
       // Without this the browser would leave the page and open the file.
       event.preventDefault();
       setDropping(false);
-      if (canEdit) add(event.dataTransfer.files);
+      if (canEdit) void droppedFiles(event.dataTransfer).then(add);
     },
   };
 
@@ -194,6 +209,10 @@ export function FolderPage({ folderId }: { folderId: string }) {
                 <div className="fcard__text">
                   <span className="fcard__name">{file.name}</span>
                   <span className="fcard__meta">{factsOf(file)}</span>
+                  <span className="fcard__work">
+                    <EditingNote psd={file} />
+                    <LinkChip psdId={file.id} />
+                  </span>
                 </div>
                 <MoreButton name={file.name} items={actions.menu} />
               </div>
@@ -239,7 +258,11 @@ export function FolderPage({ folderId }: { folderId: string }) {
                   </div>
                 </td>
                 <td>
-                  <Status file={file} />
+                  <span className="fcard__work">
+                    <Status file={file} />
+                    <EditingNote psd={file} />
+                    <LinkChip psdId={file.id} />
+                  </span>
                 </td>
                 <td>{formatBytes(file.size)}</td>
                 <td className="col-hide-sm">{file.width && `${file.width} × ${file.height}`}</td>
@@ -293,10 +316,15 @@ export function FolderPage({ folderId }: { folderId: string }) {
                 }}
               />
               <button
-                className="btn btn--primary btn--md"
+                className="btn btn--secondary btn--md"
                 type="button"
-                onClick={() => picker.current?.click()}
+                data-tip="Files in a folder on this computer follow this folder"
+                onClick={() => void linkFolder(folderId, content.project.name)}
               >
+                <Icon name="link" />
+                Link a folder
+              </button>
+              <button className="btn btn--primary btn--md" type="button" onClick={upload}>
                 <Icon name="upload" />
                 Upload
               </button>
