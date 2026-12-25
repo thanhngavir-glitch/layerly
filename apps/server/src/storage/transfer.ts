@@ -4,7 +4,7 @@ import { eachOf, StorageError, type Content, type ListedObject, type ObjectStora
 /** Everything that lasts. Uploads and other files in progress stay where they are. */
 const FOLDERS = ['blobs/', 'snapshots/', 'derived/psd/', 'derived/thumbnails/'];
 /** These never change under their key. The others may be made again. */
-const IS_FINAL = /^(blobs|snapshots)\//;
+const IS_FINAL = /^(blobs|snapshots)\/|^derived\/psd\/[^/]+\/pictures\//;
 /** Whoever finds one takes everything next to it for complete. */
 const IS_MANIFEST = /\/manifest-\d+\.json$/;
 const BLOB = /^blobs\/([0-9a-f]{64})$/;

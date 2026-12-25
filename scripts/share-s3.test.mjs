@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { loadEnv } from '../apps/server/env.mjs';
-import { minioPaths, runningMinio } from './minio-lib.mjs';
+import { minioPaths } from './minio-lib.mjs';
 import { loadShareSettings, postgresTools, root, sharePaths } from './share-lib.mjs';
 
 const home = () => mkdtempSync(join(tmpdir(), 'design-studio-share-'));
@@ -50,11 +50,10 @@ const minio = minioPaths();
 const { MINIO_ROOT_USER, MINIO_ROOT_PASSWORD } = process.env;
 const isAvailable =
   MINIO_ROOT_USER &&
-  (runningMinio(minio) ||
-    (await fetch(`http://127.0.0.1:${minio.port}/minio/health/live`).then(
-      ({ ok }) => ok,
-      () => false,
-    )));
+  (await fetch(`http://127.0.0.1:${minio.port}/minio/health/live`).then(
+    ({ ok }) => ok,
+    () => false,
+  ));
 if (!isAvailable && process.env.TEST_REQUIRES_MINIO) throw new Error('MinIO is not running');
 
 test(
