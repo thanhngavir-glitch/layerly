@@ -3,8 +3,9 @@ import { pasteInto } from './system-clipboard.js';
 import type { EditorSession } from './session.js';
 
 const PASTE_WAIT_MS = 60;
-const TYPING = 'input, textarea, select, [contenteditable=true]';
-const CONTROLS = 'button, a, [role=slider], [role=tree]';
+/** A checkbox keeps the focus after a click but takes no text, so ⌘Z still belongs to the editor. */
+const TYPING = 'input:not([type=checkbox]), textarea, select, [contenteditable=true]';
+const CONTROLS = 'button, a, [type=checkbox], [role=slider], [role=tree]';
 /** Keys that move through or press a control when it has the focus. */
 const CONTROL_KEYS = new Set([
   ' ',
