@@ -92,6 +92,15 @@ describe('sets of variants', () => {
     expect(ids.map((id) => w.node(id).name)).toEqual(['Property 1=Default', 'Property 1=Pressed']);
   });
 
+  it('begin with the lowest layer, whichever was clicked first', () => {
+    const w = workspace();
+    const [first, second] = [button(w, 'Button', 100).root, button(w, 'Flat', 400).root];
+    const set = w.properties.combine([second, first])!;
+    expect(w.node(set)).toMatchObject({ name: 'Button', children: [first, second] });
+    expect(w.node(first).name).toBe('Property 1=Default');
+    expect(w.node(second).name).toBe('Property 1=Flat');
+  });
+
   it('are made of plain frames in one step', () => {
     const w = workspace();
     const ids = [0, 300].map((x) => w.commands.create('FRAME', { x, y: 0, width: 50, height: 50 }));

@@ -21,6 +21,7 @@ import {
   type PropertyDefinition,
 } from '@design-studio/scene';
 import type { CommandKit, ComponentCommands } from './component-commands.js';
+import { inPaintOrder } from './selection.js';
 import { solidPaint, strokeOf } from './tools.js';
 
 const PADDING = 24;
@@ -58,12 +59,15 @@ export class ComponentPropertyCommands {
     return ids.length > 1 && ids.every(isFree);
   }
 
-  /** Makes a set of variants. Layers that are no components yet become some first. */
+  /**
+   * Makes a set of variants, the lowest layer first, in whatever order they were clicked. Layers
+   * that are no components yet become some first.
+   */
   combine(ids: readonly string[]): string | undefined {
     if (!this.canCombine(ids)) return undefined;
     let set: string | undefined;
     this.kit.asOneStep(() => {
-      const variants = ids.flatMap((id) =>
+      const variants = inPaintOrder(this.kit.scene, ids).flatMap((id) =>
         this.kit.node(id)!.type === 'COMPONENT' ? [id] : this.components.createEach([id]),
       );
       set = this.makeSet(variants);
