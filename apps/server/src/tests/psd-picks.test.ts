@@ -12,6 +12,7 @@ import { loadConfig } from '../config.js';
 import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
 import { psdUnusedContents, psdVersions } from '../db/schema.js';
 import { PsdLibrary } from '../modules/psd-library/index.js';
+import { PsdStorage } from '../modules/psd-library/storage.js';
 import { openTestDatabase } from './test-database.js';
 import { hasMinio, openTestBucket, variablesOf, type TestBucket } from './test-storage.js';
 
@@ -129,6 +130,9 @@ describe.each(['local', 's3'] as const)('picking a version, files in storage: %s
             .map(({ parentPath, name }) => join(parentPath, name));
       return names.filter((name) => name.includes(hash));
     };
+    const isNoted = async (hash: string) =>
+      (await db.$count(psdUnusedContents, eq(psdUnusedContents.hash, hash))) > 0;
+    /** No pictures are being made any more, also not of the earlier versions. */
     const ready = (psd: Psd) =>
       vi.waitFor(
         async () => expect((await call(ann, 'GET', `/psds/${psd.id}`)).body.status).toBe('ready'),
@@ -161,7 +165,9 @@ describe.each(['local', 's3'] as const)('picking a version, files in storage: %s
       rmSync(dataDir, { recursive: true, force: true });
     });
     beforeEach(async () => {
-      await sql`TRUNCATE projects, psd_unused_contents CASCADE`;
+      // One after the other, because a cleanup of the app may still be using both.
+      await sql`TRUNCATE projects CASCADE`;
+      await sql`DELETE FROM psd_unused_contents`;
       await setRole(lead, 'lead');
       await setRole(ann, 'art');
       folder = (await call(ann, 'POST', '/projects', { name: 'Sự kiện' })).body.id;
@@ -223,6 +229,7 @@ describe.each(['local', 's3'] as const)('picking a version, files in storage: %s
     describe('an older version', () => {
       it('comes back as a new one, which computers that follow the file get', async () => {
         const { psd, all: [third, second] } = await history(3);
+        await ready(psd);
         await follow(ben, psd, psd.hash);
         const { body } = await pick(psd, second!);
         expect(body.psd).toMatchObject({ version: 4, hash: second!.hash });
@@ -440,6 +447,7 @@ describe.each(['local', 's3'] as const)('picking a version, files in storage: %s
 
       it('leaves content that another file uses, also one that is deleted', async () => {
         const { psd, all: [second, first] } = await history(2);
+        await ready(psd);
         const path = `/projects/${folder}/psds`;
         const copy = (await call(ann, 'POST', path, { name: 'copy.psd', hash: first!.hash })).body;
         await call(ann, 'DELETE', `/psds/${copy.id}`);
@@ -453,6 +461,7 @@ describe.each(['local', 's3'] as const)('picking a version, files in storage: %s
 
       it.each(['before', 'after'])('goes on after an interruption %s the original was removed', async (when) => {
         const { psd, all: [second, first] } = await history(2);
+        await ready(psd);
         await pick(psd, second!);
         const broken = libraryAt(afterwards());
         const remove = broken.storage.removeEverything.bind(broken.storage);
@@ -463,10 +472,10 @@ describe.each(['local', 's3'] as const)('picking a version, files in storage: %s
         };
         await expect(broken.versions.prune()).rejects.toThrow('The power went out');
         expect(await numbers(psd)).toEqual([2]);
-        expect(await db.select().from(psdUnusedContents)).toEqual([{ hash: first!.hash }]);
+        expect(await isNoted(first!.hash)).toBe(true);
         await libraryAt(afterwards()).versions.prune();
         expect(await stored(first!.hash)).toEqual([]);
-        expect(await db.select().from(psdUnusedContents)).toEqual([]);
+        expect(await isNoted(first!.hash)).toBe(false);
         expect(await stored(second!.hash)).not.toEqual([]);
       });
 
@@ -477,13 +486,44 @@ describe.each(['local', 's3'] as const)('picking a version, files in storage: %s
         await db.insert(psdUnusedContents).values({ hash: second.hash });
         await libraryAt(Date.now()).versions.prune();
         expect(await stored(second.hash)).not.toEqual([]);
-        expect(await db.select().from(psdUnusedContents)).toEqual([]);
+        expect(await isNoted(second.hash)).toBe(false);
       });
+    });
+
+    it('also removes pictures that were still being made of a deleted version', async () => {
+      const { finishDraft } = PsdStorage.prototype;
+      let goOn = () => {};
+      const isDeleted = new Promise<void>((resolve) => (goOn = resolve));
+      const content = makeFile();
+      const spy = vi.spyOn(PsdStorage.prototype, 'finishDraft');
+      try {
+        spy.mockImplementation(async function (this: PsdStorage, folder, hash) {
+          if (hash === sha256(content)) await isDeleted;
+          return finishDraft.call(this, folder, hash);
+        });
+        const psd = await add('a.psd', content);
+        const isMade = () => expect(spy).toHaveBeenCalledWith(expect.anything(), psd.hash);
+        await vi.waitFor(isMade, { timeout: 20_000 });
+        const { version } = await save(psd, psd.hash);
+        await pick(psd, version);
+        await libraryAt(afterwards()).versions.prune();
+        expect(await numbers(psd)).toEqual([2]);
+        goOn();
+        await ready(psd);
+        expect(await stored(psd.hash)).not.toEqual([]);
+        await libraryAt(afterwards()).versions.prune();
+        expect(await stored(psd.hash)).toEqual([]);
+        expect(await stored(version.hash)).not.toEqual([]);
+      } finally {
+        goOn();
+        spy.mockRestore();
+      }
     });
 
     describe('a computer that was off for longer than that', () => {
       it('is known to have an old version, which is not in the way of deleting it', async () => {
         const { psd, all: [second, first] } = await history(2);
+        await ready(psd);
         const id = randomUUID();
         await follow(ben, psd, first!.hash, id);
         await pick(psd, second!);
@@ -514,6 +554,7 @@ describe.each(['local', 's3'] as const)('picking a version, files in storage: %s
         const psd = await add('a.psd', makeFile(0, 20));
         const { hash: first } = psd;
         const { psd: second, version } = await save(psd, first, { content: makeFile(0, 25) });
+        await ready(psd);
         await follow(ben, psd, second.hash);
         await pick(psd, version);
         await libraryAt(afterwards()).versions.prune();

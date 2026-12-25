@@ -95,6 +95,8 @@ export class PsdLibrary {
       ...options,
       storage: this.storage,
       onChange: ({ projectId }) => this.changed(projectId),
+      // Its version may have been deleted in the meantime. The next cleanup finds out.
+      onReplaced: (hash) => this.versions.leave(this.db, [hash]),
     });
     this.versions = new PsdVersions({ ...options, storage: this.storage });
     this.team = new PsdTeam(this.db, options.editMinutes * MINUTE_MS);

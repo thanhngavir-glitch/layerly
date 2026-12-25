@@ -15,6 +15,8 @@ export type QueueOptions = {
   log: QueueLog;
   /** Called whenever the state of a file has changed. */
   onChange: (asset: PsdAsset) => void;
+  /** Called when pictures were made of content that the file does not have any more. */
+  onReplaced: (hash: string) => Promise<void>;
 };
 
 const MAX_ATTEMPTS = 3;
@@ -135,6 +137,7 @@ export class PsdQueue {
     let isDone = true;
     try {
       changed = await this.save(asset, await this.convert(asset));
+      if (!changed) await this.options.onReplaced(asset.hash);
     } catch (error) {
       isDone = !(error instanceof StorageError);
       if (!isDone) log.error({ event: 'psd_waits_for_storage', error: (error as Error).message });
