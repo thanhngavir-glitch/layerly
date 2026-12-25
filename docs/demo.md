@@ -186,7 +186,7 @@ Mở PSD là thấy góp ý ghim ngay trên ảnh, và đọc, trả lời, đá
 | Đóng, thôi góp ý | `Esc` lùi từng bước: đóng góp ý, cất công cụ, rồi bỏ chọn layer.                                     |
 
 - **Lưu bản mới rồi vẫn thấy góp ý cũ:** góp ý chưa xong của bản trước vẫn nằm đúng chỗ trên bản mới, kèm nhãn như **Version 3**. Nếu bản mới có kích thước khác thì góp ý đó chỉ còn trong danh sách.
-- **Có bản mới khi đang viết:** trang giữ nguyên bản bạn đang xem, và góp ý được gửi cho đúng bản đó. Bấm **Show new version** để sang bản mới; chữ đang viết vẫn còn.
+- **Có bản mới khi đang viết:** trang giữ nguyên bản bạn đang xem, và góp ý được gửi cho đúng bản đó. Gửi xong hoặc đóng góp ý thì trang tự sang bản mới. Muốn sang ngay thì bấm **Show new version**; chữ đang viết vẫn còn.
 - Ghim đi theo ảnh, không theo layer: ẩn hay kéo layer không làm ghim đổi chỗ. Ghim không bao giờ có trong hình xuất ra.
 - Art không có công cụ **Comment** vì vai trò này chỉ trả lời và đánh dấu đã xong.
 - Góp ý không đụng tới file: PSD không đổi, không có phiên bản mới, máy đã nối không tải lại gì.
