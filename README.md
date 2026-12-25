@@ -10,7 +10,7 @@ pnpm install
 pnpm demo
 ```
 
-`pnpm demo` cần PostgreSQL 17 (`brew install postgresql@17`), tự tạo cấu hình ở lần đầu và in ra địa chỉ để mở. Kiểm tra code bằng `pnpm lint`, `pnpm typecheck`, `pnpm build` và `pnpm test`.
+`pnpm demo` cần PostgreSQL 17 và MinIO (`brew install postgresql@17 minio`), tự tạo cấu hình ở lần đầu và in ra địa chỉ để mở. Kiểm tra code bằng `pnpm lint`, `pnpm typecheck`, `pnpm build` và `pnpm test`.
 
 Test của server dùng PostgreSQL trong `TEST_POSTGRES_URL` hoặc `DATABASE_URL`, với database riêng. Demo đã ghi sẵn `DATABASE_URL` vào `.env`, nên chỉ cần để demo chạy, hoặc trỏ `TEST_POSTGRES_URL` tới một PostgreSQL khác. Test với S3 chạy khi có MinIO: `brew install minio`, rồi `pnpm minio`.
 

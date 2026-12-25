@@ -21,6 +21,9 @@ export function minioPaths(env = process.env) {
 
 export const runningMinio = ({ pid }) => runningScript(pid, 'minio server');
 const addressOf = ({ port }) => `http://127.0.0.1:${port}`;
+/** The settings can also name the storage of a company, which is none of our business then. */
+export const isForMinio = (paths, { S3_ENDPOINT, S3_BUCKET } = process.env) =>
+  S3_ENDPOINT ? S3_ENDPOINT === addressOf(paths) : !S3_BUCKET;
 
 /** Makes keys for this computer only, and tells the app to use them unless it has others. */
 function prepareSettings(paths) {

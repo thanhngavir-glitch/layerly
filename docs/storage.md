@@ -4,7 +4,7 @@ App lưu dữ liệu ở hai chỗ. PostgreSQL giữ tài khoản, danh sách fi
 
 `STORAGE_DRIVER` chọn nơi để file:
 
-- `local` (mặc định): trong `DATA_DIR`, giống trước đây.
+- `local` (mặc định của server): trong `DATA_DIR`.
 - `s3`: trong một bucket của AWS S3, MinIO hoặc dịch vụ tương thích. Trên máy chỉ còn file tạm và bản sao để mở lại nhanh.
 
 Bucket luôn để private. Trình duyệt không bao giờ nhận link tới bucket: mọi lượt tải đi qua server để kiểm quyền.
@@ -13,9 +13,10 @@ Bucket luôn để private. Trình duyệt không bao giờ nhận link tới bu
 
 ```bash
 brew install minio
-pnpm minio
-STORAGE_DRIVER=s3 pnpm demo
+pnpm demo
 ```
+
+`pnpm demo` tự bật MinIO và lưu file vào đó, giống cách bản deploy lưu vào S3 của công ty; tắt demo thì MinIO nó đã bật cũng tắt. File của demo cũ trong `data/` được chép sang tự động. Muốn lưu ra ổ đĩa thì chạy `STORAGE_DRIVER=local pnpm demo`. Nếu cấu hình đang trỏ tới S3 khác, demo dừng lại và yêu cầu đặt rõ `STORAGE_DRIVER`, để dữ liệu thử không lẫn vào kho thật.
 
 `pnpm minio` chạy MinIO ở nền tại `127.0.0.1:9100` (trang quản lý ở cổng 9101), tự tạo khóa ngẫu nhiên vào `.env`, và tạo bucket nếu chưa có. Dữ liệu nằm trong `.minio/`, ngoài git. Tắt bằng `pnpm minio:stop`, dữ liệu vẫn còn. Khi MinIO đang chạy, `pnpm test` chạy thêm các test với S3; nếu không, chúng được bỏ qua kèm thông báo.
 

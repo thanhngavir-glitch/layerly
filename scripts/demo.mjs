@@ -1,11 +1,12 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:tls';
 import { envFile, keepInEnv } from '../apps/server/env.mjs';
+import { isForMinio, minioPaths, runningMinio, startMinio, stopMinio } from './minio-lib.mjs';
 import { demoPaths, isTaken, postgresTools, root } from './share-lib.mjs';
 
 /** Runs the app with sample people on this computer only. */
@@ -17,6 +18,7 @@ let database = '';
 let tools;
 let server;
 let isPostgresOurs = false;
+let isMinioOurs = false;
 let isStopping = false;
 
 function run(command, args, options = {}) {
@@ -77,6 +79,29 @@ function startPostgres() {
     run(join(tools, 'createuser'), [...target, '-U', userInfo().username, '--createdb', 'design_studio']);
   if (query("SELECT 1 FROM pg_database WHERE datname = 'design_studio'").stdout.trim() !== '1')
     run(join(tools, 'createdb'), [...target, '-U', 'design_studio', '-w', 'design_studio'], { env });
+}
+
+/** Files go to MinIO, the way they go to S3 where the app is deployed. */
+async function startStorage() {
+  const minio = minioPaths();
+  if (!process.env.STORAGE_DRIVER && !isForMinio(minio))
+    throw new Error(
+      `The S3 settings in ${envFile()} are not for MinIO on this computer. Set STORAGE_DRIVER=s3 if the demo may put its files there, or STORAGE_DRIVER=local to keep them on the disk.`,
+    );
+  process.env.STORAGE_DRIVER ||= 's3';
+  if (process.env.STORAGE_DRIVER !== 's3') return;
+  if (isForMinio(minio)) {
+    // Demos that share MinIO must not delete files that another one still needs.
+    if (process.env.DEMO_DIR)
+      process.env.S3_PREFIX ||= `demo-${createHash('sha256').update(paths.data).digest('hex').slice(0, 12)}`;
+    isMinioOurs = !runningMinio(minio);
+    await startMinio(minio);
+  }
+  // Demos of earlier versions kept their files here. What was copied before is left out.
+  if (existsSync(join(paths.data, 'snapshots')))
+    run('pnpm', ['exec', 'tsx', 'apps/server/src/storage-admin.ts', 'migrate', '--to', 's3'], {
+      env: { ...process.env, DATABASE_URL: database, DATA_DIR: paths.data },
+    });
 }
 
 function ensureCertificate() {
@@ -155,6 +180,7 @@ async function stop(problem) {
     });
   if (isPostgresOurs)
     spawnSync(join(tools, 'pg_ctl'), ['-D', paths.postgres, '-m', 'fast', '-w', 'stop']);
+  if (isMinioOurs) await stopMinio(minioPaths());
   if (existsSync(paths.pid)) unlinkSync(paths.pid);
   process.exit(problem ? 1 : 0);
 }
@@ -175,6 +201,7 @@ mkdirSync(dirname(paths.pid), { recursive: true });
 writeFileSync(paths.pid, String(process.pid));
 try {
   startPostgres();
+  await startStorage();
   ensureCertificate();
   run('pnpm', ['exec', 'tsx', 'apps/server/src/db/migrate.ts'], {
     env: { ...process.env, DATABASE_URL: database },
