@@ -108,6 +108,10 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
     );
   };
   useLiveReload(load, fileId, file?.projectId);
+  // Once nothing is written any more, the new version does not have to wait.
+  useEffect(() => {
+    if (newer && !comments.draft && !isArranged.current() && !isWriting()) load();
+  }, [comments.opened, comments.content]);
 
   const search = useSearch();
   const linkedId = search.get('thread') ?? undefined;

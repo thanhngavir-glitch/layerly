@@ -1,3 +1,4 @@
+import type { Route } from '@playwright/test';
 import { makeHeader } from '../../packages/engine/io/psd/src/samples.js';
 import {
   button,
@@ -118,6 +119,13 @@ test('a comment stays with the version somebody was looking at while they wrote 
   await expect(show).toBeVisible(SLOW);
   await expect(composer(lead)).toHaveValue('Viết dở');
   await composer(lead).pressSequentially(' rồi viết tiếp');
+  // Everybody, also this page, hears about the comment before the answer to it is here.
+  const late = async (route: Route) => {
+    const response = await route.fetch();
+    await lead.page.waitForTimeout(1000);
+    await route.fulfill({ response });
+  };
+  await lead.page.route(/\/versions\/[^/]+\/comments$/, late, { times: 1 });
   await lead.press('Enter');
 
   // It is sent for what the person saw, and then the page goes on to the new version.
