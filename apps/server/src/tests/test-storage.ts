@@ -74,7 +74,9 @@ export async function openTestBucket(prefix = 'app/'): Promise<TestBucket> {
       const all = await keys();
       for (let at = 0; at < all.length; at += 50)
         await Promise.all(
-          all.slice(at, at + 50).map((Key) => client.send(new DeleteObjectCommand({ Bucket, Key }))),
+          all
+            .slice(at, at + 50)
+            .map((Key) => client.send(new DeleteObjectCommand({ Bucket, Key }))),
         );
       await client.send(new DeleteBucketCommand({ Bucket }));
       client.destroy();
@@ -94,7 +96,7 @@ export const variablesOf = ({ endpoint, bucket, prefix, ...settings }: S3Setting
   S3_FORCE_PATH_STYLE: String(settings.forcePathStyle),
 });
 
-type Weather = 'fine' | 'refusing' | 'silent' | 'failing' | 'slow' | 'cutting';
+type Weather = 'fine' | 'refusing' | 'silent' | 'failing' | 'slow' | 'cutting' | 'stalling';
 const DELAY_MS = 400;
 /** Enough for the headers of an answer and the beginning of a file. */
 const CUT_AFTER_BYTES = 200_000;
@@ -133,7 +135,8 @@ export class Network {
     if (weather === 'refusing') return void visitor.destroy();
     if (weather === 'silent') return void visitor.resume();
     if (weather === 'failing') {
-      const answer = 'HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\nconnection: close\r\n\r\n';
+      const answer =
+        'HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\nconnection: close\r\n\r\n';
       return void visitor.once('data', () => visitor.resume().end(answer));
     }
     const storage = connect(port, '127.0.0.1');
@@ -149,8 +152,8 @@ export class Network {
     let passed = 0;
     storage.on('data', (data: Buffer) => {
       passed += data.length;
-      if (passed > CUT_AFTER_BYTES) visitor.destroy();
-      else visitor.write(data);
+      if (passed <= CUT_AFTER_BYTES) visitor.write(data);
+      else if (weather === 'cutting') visitor.destroy();
     });
   }
 }

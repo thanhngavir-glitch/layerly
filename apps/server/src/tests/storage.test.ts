@@ -50,7 +50,10 @@ function contract(open: () => Promise<ObjectStorage>) {
   it('gives back what was written, whole or in part', async () => {
     const content = randomBytes(300_000);
     await storage.write(`${folder}/a.bin`, content);
-    await storage.write(`${folder}/b.bin`, Readable.from([content.subarray(0, 10), content.subarray(10)]));
+    await storage.write(
+      `${folder}/b.bin`,
+      Readable.from([content.subarray(0, 10), content.subarray(10)]),
+    );
     for (const name of ['a.bin', 'b.bin']) {
       const key = `${folder}/${name}`;
       expect((await readAll(storage, key))!.equals(content)).toBe(true);
@@ -141,7 +144,15 @@ function contract(open: () => Promise<ObjectStorage>) {
   });
 
   it('never leaves its place', async () => {
-    for (const key of ['../secret', 'blobs/../../secret', '/etc/hosts', 'blobs//x', '', 'a/.', '.x']) {
+    for (const key of [
+      '../secret',
+      'blobs/../../secret',
+      '/etc/hosts',
+      'blobs//x',
+      '',
+      'a/.',
+      '.x',
+    ]) {
       await expect(storage.read(key), key).rejects.toThrow('not a valid storage key');
       await expect(storage.write(key, Buffer.from('x')), key).rejects.toThrow('not a valid');
     }
@@ -284,7 +295,9 @@ describe.skipIf(!hasMinio)('S3', () => {
       const storage = open({ workDir });
       await storage.write('blobs/here', Buffer.from('x'));
       await text(storage, 'blobs/here');
-      expect(await open({ workDir, prefix: 'elsewhere/' }).head('blobs/here', true)).toBeUndefined();
+      expect(
+        await open({ workDir, prefix: 'elsewhere/' }).head('blobs/here', true),
+      ).toBeUndefined();
     });
   });
 
@@ -316,16 +329,19 @@ describe.skipIf(!hasMinio)('S3', () => {
       30_000,
     );
 
-    it('a file that stops in the middle is an error and leaves no copy', async () => {
-      const storage = open({ endpoint: await network.address, attempts: 1 });
-      const content = randomBytes(MB);
-      await open().write('blobs/cut', content);
-      network.become('cutting');
-      await expect(readAll(storage, 'blobs/cut')).rejects.toThrow(StorageError);
-      await expect(storage.checkout('blobs', ['cut'])).rejects.toThrow(StorageError);
-      network.become('fine');
-      expect((await readAll(storage, 'blobs/cut'))!.equals(content)).toBe(true);
-    });
+    it.each(['cutting', 'stalling'] as const)(
+      'a file from a %s network is an error and leaves no copy',
+      async (weather) => {
+        const storage = open({ endpoint: await network.address, attempts: 1, timeoutMs: 500 });
+        const content = randomBytes(MB);
+        await open().write('blobs/cut', content);
+        network.become(weather);
+        await expect(readAll(storage, 'blobs/cut')).rejects.toThrow(StorageError);
+        await expect(storage.checkout('blobs', ['cut'])).rejects.toThrow(StorageError);
+        network.become('fine');
+        expect((await readAll(storage, 'blobs/cut'))!.equals(content)).toBe(true);
+      },
+    );
 
     it('content that changes on the way is refused', async () => {
       const { bucket: Bucket } = bucket.settings;
@@ -358,7 +374,10 @@ describe.skipIf(!hasMinio)('S3', () => {
     for (const [settings, reason] of wrong) {
       const error = await open({ attempts: 1, ...settings })
         .check()
-        .then(() => undefined, (failure: Error) => failure);
+        .then(
+          () => undefined,
+          (failure: Error) => failure,
+        );
       expect(error).toBeInstanceOf(StorageError);
       expect(error!.message).toMatch(reason);
       const everything = `${error!.stack} ${JSON.stringify(error)} ${String(error!.cause)}`;
