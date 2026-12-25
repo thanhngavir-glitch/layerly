@@ -1,12 +1,11 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { CommentNoticeKind } from '../../db/comment-tables.js';
 import type { Database } from '../../db/index.js';
-import { comments, commentThreads, files, notifications, users } from '../../db/schema.js';
+import { comments, commentThreads, files, notifications, users, type User } from '../../db/schema.js';
 import {
-  CommentError,
+  MissingCommentError,
   Discussions,
   excerpt,
-  type Actor,
   type Change,
   type CommentInput,
   type CommentView,
@@ -60,7 +59,7 @@ export class CommentService extends Discussions<ThreadView> {
 
   async start(
     fileId: string,
-    actor: Actor,
+    actor: User,
     place: CommentPlace,
     input: CommentInput,
   ): Promise<Change<ThreadView>> {
@@ -77,7 +76,7 @@ export class CommentService extends Discussions<ThreadView> {
   async change(
     fileId: string,
     threadId: string,
-    actor: Actor,
+    actor: User,
     { resolved, place }: { resolved?: boolean | undefined; place?: CommentPlace | undefined },
   ): Promise<ThreadView> {
     return this.db.transaction(async (tx) => {
@@ -131,7 +130,7 @@ export class CommentService extends Discussions<ThreadView> {
       .set({ revision: sql`${commentThreads.revision} + 1` })
       .where(and(eq(commentThreads.id, threadId), eq(commentThreads.fileId, fileId)))
       .returning({ id: commentThreads.id });
-    if (rows.length === 0) throw new CommentError('not_found');
+    if (rows.length === 0) throw new MissingCommentError();
   }
 
   protected async view(tx: Transaction, threadId: string): Promise<ThreadView> {

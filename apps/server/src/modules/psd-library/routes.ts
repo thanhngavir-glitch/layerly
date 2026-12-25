@@ -4,9 +4,15 @@ import { MANIFEST_VERSION, safeFileName } from '@design-studio/psd-io';
 import type { User } from '../../db/schema.js';
 import { sendObject } from '../../storage/index.js';
 import { BlobError, isBlobHash, type BlobKind, type BlobStore } from '../blobs/index.js';
-import type { Role, roleFor } from '../permissions/index.js';
+import {
+  assertMay,
+  NotAllowedError,
+  type Role,
+  type roleFor,
+} from '../permissions/index.js';
 import type { Project, ProjectService } from '../projects/index.js';
 import { ProcessingError } from './run-worker.js';
+import { registerReviewRoutes } from './review-routes.js';
 import { cleanName, type PsdLibrary } from './service.js';
 import type { PsdAsset, PsdVersion } from './tables.js';
 import type { Editor, LinkReport, Person } from './team.js';
@@ -24,7 +30,7 @@ export type PsdRouteOptions = {
   hasAllowedOrigin(request: FastifyRequest): boolean;
 };
 
-const PSD_TYPE = 'image/vnd.adobe.photoshop';
+export const PSD_TYPE = 'image/vnd.adobe.photoshop';
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const NODE_ID = /^\d{1,6}$/;
 const PING_INTERVAL_MS = 30_000;
@@ -59,8 +65,8 @@ export function attachment(name: string): string {
   return `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`;
 }
 
-type People = { editors: Editor[]; uploader: Person | null };
-const publicAsset = (asset: PsdAsset, role: Role, { editors, uploader }: People) => ({
+type Around = { editors: Editor[]; uploader: Person | null; openComments: number };
+const publicAsset = (asset: PsdAsset, role: Role, around: Around) => ({
   id: asset.id,
   projectId: asset.projectId,
   name: asset.name,
@@ -74,8 +80,7 @@ const publicAsset = (asset: PsdAsset, role: Role, { editors, uploader }: People)
   layerCount: asset.layerCount,
   groupCount: asset.groupCount,
   createdAt: asset.createdAt,
-  uploader,
-  editors,
+  ...around,
   role,
 });
 const publicProject = ({ id, name, createdAt }: Project, role: Role) => ({
@@ -93,12 +98,15 @@ export async function registerPsdRoutes(
   const params = (request: FastifyRequest) => request.params as Record<string, string>;
   const notFound = (reply: FastifyReply) => reply.code(404).send({ error: 'not_found' });
   const present = async (assets: readonly PsdAsset[], role: Role) => {
-    const editors = await library.team.editors(assets.map(({ id }) => id));
+    const ids = assets.map(({ id }) => id);
+    const editors = await library.team.editors(ids);
+    const open = await library.reviews.openInFiles(ids);
     const names = await library.team.names(assets.map(({ uploadedBy }) => uploadedBy));
     return assets.map((asset) =>
       publicAsset(asset, role, {
         editors: editors.get(asset.id) ?? [],
         uploader: names.get(asset.uploadedBy ?? '') ?? null,
+        openComments: open.get(asset.id) ?? 0,
       }),
     );
   };
@@ -125,6 +133,7 @@ export async function registerPsdRoutes(
     }
     const role = options.roleFor(user, { id: projectIdOf(found) });
     if (role === 'editor' || role === needed) return { user, found, role };
+    if (role) throw new NotAllowedError('writeLibrary');
     await reply.code(403).send({ error: 'forbidden', message: 'You are not allowed to do that.' });
     return undefined;
   };
@@ -210,6 +219,7 @@ export async function registerPsdRoutes(
   app.post('/api/projects', async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return reply;
+    assertMay(user, 'writeLibrary');
     const project = await projects.create(user.id, textOf(request, 'name'));
     library.changed(project.id);
     const role = options.roleFor(user, project) ?? 'viewer';
@@ -401,9 +411,12 @@ export async function registerPsdRoutes(
     }
     return { ...access, version };
   };
-  const publicVersions = async (asset: PsdAsset, versions: readonly PsdVersion[]) => {
-    const names = await library.team.names(versions.map(({ createdBy }) => createdBy));
-    return versions.map((version) => ({
+  const publicVersions = async (
+    saved: readonly { asset: PsdAsset; version: PsdVersion }[],
+  ) => {
+    const names = await library.team.names(saved.map(({ version }) => version.createdBy));
+    const open = await library.reviews.openInVersions(saved.map(({ version }) => version.id));
+    return saved.map(({ asset, version }) => ({
       id: version.id,
       number: version.number,
       hash: version.hash,
@@ -414,6 +427,7 @@ export async function registerPsdRoutes(
       isCurrent: version.number === asset.version,
       createdAt: version.createdAt,
       author: names.get(version.createdBy ?? '') ?? null,
+      openComments: open.get(version.id) ?? 0,
     }));
   };
   const changedMeanwhile = (reply: FastifyReply) =>
@@ -425,7 +439,9 @@ export async function registerPsdRoutes(
   app.get('/api/psds/:psdId/versions', async (request, reply) => {
     const access = await requireAsset(request, reply, 'viewer');
     if (!access) return reply;
-    return publicVersions(access.found, await library.versions.list(access.found.id));
+    const { found: asset } = access;
+    const versions = await library.versions.list(asset.id);
+    return publicVersions(versions.map((version) => ({ asset, version })));
   });
   /**
    * Takes what somebody saved on their computer. When it was not made from the current version it
@@ -446,7 +462,7 @@ export async function registerPsdRoutes(
     });
     if (!saved) return reply;
     if (saved === 'gone') return notFound(reply);
-    const [version] = await publicVersions(saved.asset, [saved.version]);
+    const [version] = await publicVersions([saved]);
     return { version, psd: await presentOne(saved.asset, access.role) };
   });
   app.post(`${VERSION}/restore`, async (request, reply) => {
@@ -486,6 +502,15 @@ export async function registerPsdRoutes(
       const key = library.storage.preview(hash, size);
       return sendFile(request, reply, key, 'image/webp', hash);
     });
+
+  await registerReviewRoutes(app, {
+    library,
+    roleFor: options.roleFor,
+    requireUser,
+    requireAsset: (request, reply) => requireAsset(request, reply, 'viewer'),
+    requireVersion: (request, reply) => requireVersion(request, reply, 'viewer'),
+    publicVersions,
+  });
 
   // ---- Who is working on a file
 
@@ -527,6 +552,8 @@ export async function registerPsdRoutes(
   app.post('/api/psds/links', async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return reply;
+    // Following goes both ways. A computer that cannot send its work must not get newer files either.
+    assertMay(user, 'writeLibrary');
     const isId = (value: unknown) => typeof value === 'string' && UUID.test(value);
     const links = listOf(request, 'links');
     const isValid = ({ id, psdId, hash }: Record<string, unknown>) =>
@@ -609,7 +636,7 @@ export async function registerPsdRoutes(
   };
   const sendNews = (socket: WebSocket, request: FastifyRequest) => {
     if (!options.hasAllowedOrigin(request)) return socket.close(1008, 'origin not allowed');
-    let stopListening: (() => void) | undefined;
+    const listeners: (() => void)[] = [];
     let isOpen = true;
     let isAlive = true;
     const pings = setInterval(() => {
@@ -623,17 +650,30 @@ export async function registerPsdRoutes(
     socket.on('close', () => {
       isOpen = false;
       clearInterval(pings);
-      stopListening?.();
+      for (const stop of listeners) stop();
     });
     options.currentUser(request).then(
-      (user) => {
+      (found) => {
         if (!isOpen) return;
-        if (!user) return socket.close(1008, 'unauthorized');
-        // It only says where to look again. What is there still has to be asked for.
-        stopListening = library.onChange((projectId) => {
-          if (options.roleFor(user, { id: projectId })) socket.send(JSON.stringify({ projectId }));
-        });
-        socket.send(JSON.stringify({ ready: true }));
+        if (!found) return socket.close(1008, 'unauthorized');
+        let user = found;
+        const send = (news: object) => socket.send(JSON.stringify(news));
+        const lookAgain = async () => {
+          const now = await options.currentUser(request);
+          if (!now) return socket.close(1008, 'unauthorized');
+          user = now;
+          send({ account: true });
+        };
+        listeners.push(
+          // It only says where to look again. What is there still has to be asked for.
+          library.onChange((change) => {
+            if (options.roleFor(user, { id: change.projectId })) send(change);
+          }),
+          library.onAccountChange((userId) => {
+            if (userId === user.id) lookAgain().catch(() => socket.close(1011, 'try again'));
+          }),
+        );
+        send({ ready: true });
       },
       () => socket.close(1011, 'try again'),
     );

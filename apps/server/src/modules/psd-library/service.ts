@@ -1,10 +1,13 @@
 import { EventEmitter } from 'node:events';
 import { and, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
+import type { User } from '../../db/schema.js';
+import { capabilitiesOf } from '../permissions/index.js';
 import { projects } from '../projects/tables.js';
 import { StorageError, type ObjectStorage } from '../../storage/index.js';
 import { PsdQueue, type QueueLog } from './queue.js';
 import { ProcessingError, runWorker, type WorkerLimits } from './run-worker.js';
+import { PsdReviews } from './reviews.js';
 import { PsdStorage } from './storage.js';
 import {
   psdAssets,
@@ -43,6 +46,8 @@ export type NewPsd = {
 };
 export type OnConflict = 'replace' | 'keep-both';
 export type AddResult = { asset: PsdAsset } | { taken: PsdAsset };
+/** What is different in a folder: the files, or only what people say about them. */
+export type LibraryChange = { projectId: string; comments?: true };
 export type FolderSummary = { count: number; covers: { id: string; hash: string }[] };
 
 const UNIQUE_VIOLATION = '23505';
@@ -73,6 +78,7 @@ export class PsdLibrary {
   readonly queue: PsdQueue;
   readonly versions: PsdVersions;
   readonly team: PsdTeam;
+  readonly reviews: PsdReviews;
   private readonly db: Database;
   private readonly changes = new EventEmitter().setMaxListeners(0);
   private readonly groups = new Map<string, Promise<string | undefined>>();
@@ -90,6 +96,7 @@ export class PsdLibrary {
     });
     this.versions = new PsdVersions({ ...options, storage: this.storage });
     this.team = new PsdTeam(this.db, options.editMinutes * MINUTE_MS);
+    this.reviews = new PsdReviews(this.db);
   }
 
   async start(): Promise<void> {
@@ -116,12 +123,32 @@ export class PsdLibrary {
 
   /** Tells everyone who is looking at the library that something in this folder is different. */
   changed(projectId: string): void {
-    this.changes.emit('change', projectId);
+    this.changes.emit('change', { projectId } satisfies LibraryChange);
   }
 
-  onChange(listener: (projectId: string) => void): () => void {
-    this.changes.on('change', listener);
-    return () => this.changes.off('change', listener);
+  /** The same for comments. Computers that follow files have nothing to do then. */
+  commented(projectId: string): void {
+    this.changes.emit('change', { projectId, comments: true } satisfies LibraryChange);
+  }
+
+  /** Somebody may do more or less than before, or was locked out. */
+  async accountChanged(user: User): Promise<void> {
+    if (!capabilitiesOf(user).writeLibrary)
+      for (const projectId of await this.team.stopAllEditing(user.id)) this.changed(projectId);
+    this.changes.emit('account', user.id);
+  }
+
+  onChange(listener: (change: LibraryChange) => void): () => void {
+    return this.listen('change', listener);
+  }
+
+  onAccountChange(listener: (userId: string) => void): () => void {
+    return this.listen('account', listener);
+  }
+
+  private listen<T>(event: string, listener: (news: T) => void): () => void {
+    this.changes.on(event, listener);
+    return () => this.changes.off(event, listener);
   }
 
   // ---- Looking
@@ -212,7 +239,7 @@ export class PsdLibrary {
       }
       if (taken) number += 1;
       const free = number === 1 ? name : numbered(name, number);
-      const asset = await unlessTaken(() => this.insert({ projectId, hash, size, name: free }, userId));
+      const asset = await unlessTaken(() => this.insert({ ...file, name: free }));
       if (asset) return { asset: this.announce(asset) };
     }
     throw new Error(`No free name was found for a file in folder ${projectId}`);
@@ -407,11 +434,10 @@ export class PsdLibrary {
   }
 
   private async insert(
-    file: { projectId: string; name: string; hash: string; size: number },
-    userId: string,
+    { userId, ...file }: NewPsd,
   ): Promise<PsdAsset | undefined> {
     const { hash, size } = file;
-    return this.versions.withContent(hash, async (tx) => {
+    return this.versions.withContent({ hash, userId }, async (tx) => {
       const [asset] = await tx
         .insert(psdAssets)
         .values({ ...file, uploadedBy: userId })

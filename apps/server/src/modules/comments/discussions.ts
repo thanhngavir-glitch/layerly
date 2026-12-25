@@ -6,7 +6,8 @@ import type {
   Mention,
 } from '../../db/comment-tables.js';
 import type { Database } from '../../db/index.js';
-import { users } from '../../db/schema.js';
+import { users, type User } from '../../db/schema.js';
+import { assertMay } from '../permissions/index.js';
 
 export type CommentView = {
   id: string;
@@ -16,14 +17,9 @@ export type CommentView = {
   createdAt: Date;
   editedAt: Date | null;
 };
-export type Actor = { id: string; isAdmin: boolean };
 export type CommentInput = { body: string; mentions: readonly string[] };
-export type CommentFailure = 'not_found' | 'forbidden';
-export class CommentError extends Error {
-  constructor(readonly code: CommentFailure) {
-    super(code);
-  }
-}
+/** The thread or the comment is not there. */
+export class MissingCommentError extends Error {}
 /** Who else hears about a change, next to the people who are looking at it. */
 export type Change<View> = { thread: View; notified: string[] };
 export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
@@ -59,7 +55,7 @@ export abstract class Discussions<View extends { comments: CommentView[] }> {
   async reply(
     ownerId: string,
     threadId: string,
-    actor: Actor,
+    actor: User,
     input: CommentInput,
   ): Promise<Change<View>> {
     return this.db.transaction(async (tx) => {
@@ -72,13 +68,13 @@ export abstract class Discussions<View extends { comments: CommentView[] }> {
     ownerId: string,
     threadId: string,
     commentId: string,
-    actor: Actor,
+    actor: User,
     input: CommentInput,
   ): Promise<Change<View>> {
     const { comments } = this.tables;
     return this.db.transaction(async (tx) => {
       await this.lock(tx, ownerId, threadId);
-      const comment = await this.own(tx, threadId, commentId, actor);
+      const comment = await this.own(tx, threadId, commentId, actor, 'editAnyComment');
       const mentions = await this.mentioned(tx, input);
       await tx
         .update(comments)
@@ -96,12 +92,12 @@ export abstract class Discussions<View extends { comments: CommentView[] }> {
     ownerId: string,
     threadId: string,
     commentId: string,
-    actor: Actor,
+    actor: User,
   ): Promise<View | undefined> {
     const { comments } = this.tables;
     return this.db.transaction(async (tx) => {
       await this.lock(tx, ownerId, threadId);
-      await this.own(tx, threadId, commentId, actor);
+      await this.own(tx, threadId, commentId, actor, 'deleteAnyComment');
       await tx.delete(comments).where(eq(comments.id, commentId));
       const thread = await this.view(tx, threadId);
       if (thread.comments.length > 0) return thread;
@@ -111,11 +107,11 @@ export abstract class Discussions<View extends { comments: CommentView[] }> {
   }
 
   /** Deleting a whole thread must not take away what other people wrote. */
-  async removeThread(ownerId: string, threadId: string, actor: Actor): Promise<void> {
+  async removeThread(ownerId: string, threadId: string, actor: User): Promise<void> {
     await this.db.transaction(async (tx) => {
       await this.lock(tx, ownerId, threadId);
       const authors = await this.authors(tx, threadId);
-      if (!actor.isAdmin && authors.some((id) => id !== actor.id)) throw new CommentError('forbidden');
+      if (authors.some((id) => id !== actor.id)) assertMay(actor, 'deleteAnyComment');
       await this.drop(tx, threadId);
     });
   }
@@ -146,7 +142,7 @@ export abstract class Discussions<View extends { comments: CommentView[] }> {
   protected async add(
     tx: Transaction,
     threadId: string,
-    actor: Actor,
+    actor: User,
     input: CommentInput,
     kind: CommentNoticeKind,
     others: readonly string[],
@@ -229,14 +225,20 @@ export abstract class Discussions<View extends { comments: CommentView[] }> {
     return found.filter(({ name }) => body.includes(`@${name}`));
   }
 
-  private async own(tx: Transaction, threadId: string, commentId: string, actor: Actor) {
+  private async own(
+    tx: Transaction,
+    threadId: string,
+    commentId: string,
+    actor: User,
+    needed: 'editAnyComment' | 'deleteAnyComment',
+  ) {
     const { comments } = this.tables;
     const [comment] = await tx
       .select()
       .from(comments)
       .where(and(eq(comments.id, commentId), eq(comments.threadId, threadId)));
-    if (!comment) throw new CommentError('not_found');
-    if (comment.authorId !== actor.id && !actor.isAdmin) throw new CommentError('forbidden');
+    if (!comment) throw new MissingCommentError();
+    if (comment.authorId !== actor.id) assertMay(actor, needed);
     return comment;
   }
 }

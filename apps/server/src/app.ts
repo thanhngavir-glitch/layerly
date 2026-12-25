@@ -17,8 +17,20 @@ import { BlobStore, imageKinds, registerBlobRoutes } from './modules/blobs/index
 import { CommentService, registerCommentRoutes } from './modules/comments/index.js';
 import { FileService } from './modules/files/service.js';
 import { ThumbnailStore } from './modules/files/thumbnails.js';
-import { roleFor } from './modules/permissions/index.js';
-import { psdKind, psdVersionSettings, registerPsdLibrary } from './modules/psd-library/index.js';
+import {
+  assertMay,
+  capabilitiesOf,
+  isAccountRole,
+  NotAllowedError,
+  roleFor,
+  roleOf,
+} from './modules/permissions/index.js';
+import {
+  PSD_TYPE,
+  psdKind,
+  psdVersionSettings,
+  registerPsdLibrary,
+} from './modules/psd-library/index.js';
 import { isAllowedOrigin, registerSecurity } from './security.js';
 import { openStorage, StorageError, type ObjectStorage } from './storage/index.js';
 import { RoomManager } from './sync/room-manager.js';
@@ -32,7 +44,7 @@ export type AppOptions = {
   appVersion?: string;
   /** Where the log goes instead of the terminal. */
   logStream?: { write(line: string): void };
-  /** Who may do what in the PSD library. Tests use it to be someone who may only look. */
+  /** What somebody may do in a folder of the library. Tests use it to be someone who may only look. */
   roleFor?: typeof roleFor;
 };
 export type DesignStudioApp = FastifyInstance & {
@@ -106,10 +118,11 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
   fastify.addHook('onRoute', ({ method, url }) => {
     for (const each of [method].flat()) fastify.routes.push({ method: each, url });
   });
-  // Browsers try again after this answer, and none of them takes it for a missing file.
   fastify.setErrorHandler(async (error, request, reply) => {
+    if (error instanceof NotAllowedError) return reply.code(403).send(error.refusal);
     if (!(error instanceof StorageError)) throw error;
     request.log.error({ event: 'storage_failed', error: error.message });
+    // Browsers try again after this answer, and none of them takes it for a missing file.
     return reply.code(503).header('cache-control', 'no-store').send({
       error: 'storage_unavailable',
       message: 'Files cannot be reached right now. Try again in a moment.',
@@ -151,6 +164,8 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     email: user.email,
     name: user.name,
     isAdmin: user.isAdmin,
+    role: roleOf(user),
+    capabilities: capabilitiesOf(user),
   });
 
   const sendFailure = (reply: FastifyReply, error: AuthFailure) => {
@@ -255,11 +270,7 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
   });
   const requireAdmin = async (request: FastifyRequest, reply: any) => {
     const user = await requireUser(request, reply);
-    if (!user) return undefined;
-    if (!user.isAdmin) {
-      await reply.code(403).send({ error: 'forbidden' });
-      return undefined;
-    }
+    if (user) assertMay(user, 'manageAccounts');
     return user;
   };
   /** The code lets anyone in who has it, so only admins get it and nothing on the way keeps it. */
@@ -276,13 +287,22 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     async (request, reply) => {
       if (!(await requireAdmin(request, reply))) return undefined;
       const { userId } = request.params;
-      const body = request.body as { disabled?: unknown; isAdmin?: unknown };
+      if (!UUID.test(userId) || !(await auth.find(userId)))
+        return reply.code(404).send({ error: 'not_found' });
+      const body = request.body as { disabled?: unknown; isAdmin?: unknown; role?: unknown };
+      if (body?.role !== undefined && !isAccountRole(body.role))
+        return reply.code(400).send({ error: 'unknown_role', message: 'There is no such role.' });
       if (typeof body?.disabled === 'boolean') {
         if (!(await auth.setDisabled(userId, body.disabled))) return sendFailure(reply, 'admin-last');
         if (body.disabled) rooms.closeUser(userId);
       }
       if (typeof body?.isAdmin === 'boolean' && !(await auth.setAdmin(userId, body.isAdmin)))
         return sendFailure(reply, 'admin-last');
+      if (isAccountRole(body?.role) && !(await auth.setRole(userId, body.role)))
+        return sendFailure(reply, 'admin-last');
+      const changed = await auth.find(userId);
+      if (changed) await library.accountChanged(changed);
+      rooms.tell(userId, 'account');
       return reply.send({ ok: true });
     },
   );
@@ -381,7 +401,14 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     const { origins } = options.config;
     return origin ? isAllowedOrigin(origin, origins, host) : origins.length === 0;
   };
-  await registerBlobRoutes(fastify, { storage, store: blobs, requireUser });
+  await registerBlobRoutes(fastify, {
+    storage,
+    store: blobs,
+    requireUser,
+    checkType: (user, type) => {
+      if (type === PSD_TYPE) assertMay(user, 'writeLibrary');
+    },
+  });
   await registerCommentRoutes(fastify, {
     service: new CommentService(options.db),
     requireUser,
@@ -389,7 +416,7 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     announce: (fileId, event, payload) => rooms.announce(fileId, event, payload),
     tell: (userId, event, payload) => rooms.tell(userId, event, payload),
   });
-  await registerPsdLibrary(fastify, {
+  const library = await registerPsdLibrary(fastify, {
     db: options.db,
     storage,
     dataDir: options.config.DATA_DIR,

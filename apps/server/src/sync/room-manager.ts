@@ -4,7 +4,7 @@ import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
 import { CURRENT_SCHEMA_VERSION, DocumentStore, type NodeTree } from '@design-studio/document';
 import type { Database } from '../db/index.js';
 import { docSnapshots, docUpdates, files, type User } from '../db/schema.js';
-import { roleFor, type Role } from '../modules/permissions/index.js';
+import { fileRoleFor, type Role } from '../modules/permissions/index.js';
 import { readAll, StorageError, type ObjectStorage } from '../storage/index.js';
 import { encodeBytes, type ServerMessage } from './protocol.js';
 
@@ -220,7 +220,7 @@ export class RoomManager {
       socket,
       user,
       id: clientId,
-      role: roleOverride ?? roleFor(user, file) ?? 'viewer',
+      role: roleOverride ?? fileRoleFor(user, file) ?? 'viewer',
       joined: true,
     };
     room.clients.set(socket, client);

@@ -1,10 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { and, asc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
-import { passwordResetTokens, sessions, users } from '../../db/schema.js';
+import { passwordResetTokens, sessions, users, type TeamRole } from '../../db/schema.js';
 import { LoginRateLimiter } from './rate-limit.js';
 import { hashPassword, verifyPassword } from './password.js';
 import type { ServerConfig } from '../../config.js';
+import { roleOf, type AccountRole } from '../permissions/index.js';
 export type AuthFailure =
   | 'invalid-password'
   | 'rate-limited'
@@ -18,9 +19,10 @@ export type AuthFailure =
 export type AccountSummary = Pick<
   typeof users.$inferSelect,
   'id' | 'email' | 'name' | 'disabled' | 'isAdmin' | 'createdAt'
->;
+> & { role: AccountRole };
 export const MIN_PASSWORD_LENGTH = 8;
-const DEMO_PEOPLE = 3;
+/** What each of the demo people is, so that every role can be tried. */
+const DEMO_ROLES: readonly AccountRole[] = ['admin', 'boss', 'lead', 'dev', 'art'];
 const SIGNUPS_PER_ADDRESS = 5;
 const SIGNUP_WINDOW_MS = 3_600_000;
 const RESET_LINK_TTL_MS = 24 * 3_600_000;
@@ -150,27 +152,27 @@ export class AuthService {
     }
   }
   async demoLogin(index: number): Promise<AuthResult> {
-    const user = await this.demoUser(Math.min(DEMO_PEOPLE, Math.max(1, Math.floor(index) || 1)));
+    const user = await this.demoUser(Math.min(DEMO_ROLES.length, Math.max(1, Math.floor(index) || 1)));
     return user.disabled ? { error: 'disabled' } : this.session(user);
   }
-  /** Creates the demo people and lets them use the login form with this password. */
+  /** Creates the demo people with their roles and lets them use the login form with this password. */
   async setDemoPassword(password: string): Promise<void> {
     const passwordHash = await hashPassword(password);
-    for (let index = 1; index <= DEMO_PEOPLE; index += 1) {
-      const { id } = await this.demoUser(index);
-      await this.db.update(users).set({ passwordHash }).where(eq(users.id, id));
+    for (const [index, role] of DEMO_ROLES.entries()) {
+      const { id } = await this.demoUser(index + 1);
+      const change = { passwordHash, ...columnsOf(role) };
+      await this.db.update(users).set(change).where(eq(users.id, id));
     }
   }
   private async demoUser(index: number): Promise<typeof users.$inferSelect> {
     const email = `demo${index}@example.com`;
-    const isAdmin = index === 1;
+    const columns = columnsOf(DEMO_ROLES[index - 1]!);
     await this.renameDemoUser(index, email);
     await this.db
       .insert(users)
-      .values({ email, name: `Demo ${index}`, isAdmin })
+      .values({ email, name: `Demo ${index}`, ...columns })
       .onConflictDoNothing();
-    if (isAdmin)
-      await this.db.update(users).set({ isAdmin }).where(eq(users.email, email));
+    if (columns.isAdmin) await this.db.update(users).set(columns).where(eq(users.email, email));
     const user = (await this.db.select().from(users).where(eq(users.email, email)).limit(1))[0];
     if (!user) throw new Error('User creation failed');
     return user;
@@ -268,20 +270,28 @@ export class AuthService {
     });
   }
   async listUsers(): Promise<AccountSummary[]> {
-    return this.db
+    const rows = await this.db
       .select({
         id: users.id,
         email: users.email,
         name: users.name,
         disabled: users.disabled,
         isAdmin: users.isAdmin,
+        role: users.role,
         createdAt: users.createdAt,
       })
       .from(users)
       .orderBy(asc(users.createdAt), asc(users.id));
+    return rows.map((user) => ({ ...user, role: roleOf(user) }));
+  }
+  async find(id: string): Promise<typeof users.$inferSelect | undefined> {
+    return (await this.db.select().from(users).where(eq(users.id, id)).limit(1))[0];
   }
   async setAdmin(targetId: string, isAdmin: boolean): Promise<boolean> {
     return this.updateAccount(targetId, { isAdmin });
+  }
+  async setRole(targetId: string, role: AccountRole): Promise<boolean> {
+    return this.updateAccount(targetId, columnsOf(role));
   }
   async setDisabled(targetId: string, disabled: boolean): Promise<boolean> {
     return this.updateAccount(targetId, { disabled });
@@ -289,7 +299,7 @@ export class AuthService {
   /** Refuses a change that would leave no active administrator. */
   private async updateAccount(
     targetId: string,
-    change: { isAdmin?: boolean; disabled?: boolean },
+    change: { isAdmin?: boolean; role?: TeamRole; disabled?: boolean },
   ): Promise<boolean> {
     return this.db.transaction(async (tx) => {
       await tx.execute(lockAdmins);
@@ -311,6 +321,9 @@ export class AuthService {
     });
   }
 }
+/** How a role is stored. Earlier releases only know `isAdmin`, so that stays a column of its own. */
+const columnsOf = (role: AccountRole): { isAdmin: boolean; role?: TeamRole } =>
+  role === 'admin' ? { isAdmin: true } : { isAdmin: false, role };
 let placeholder: Promise<string> | undefined;
 function placeholderHash(): Promise<string> {
   placeholder ??= hashPassword(randomBytes(16).toString('hex'));

@@ -1,8 +1,9 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import type { User } from '../../db/schema.js';
+import { assertMay } from '../permissions/index.js';
 import {
-  CommentError,
-  type Actor,
+  MissingCommentError,
   type CommentView,
   type Discussions,
 } from './discussions.js';
@@ -11,7 +12,7 @@ import type { CommentService } from './service.js';
 export type CommentRouteOptions = {
   service: CommentService;
   /** Both answer the request themselves and return nothing when it is refused. */
-  requireUser(request: FastifyRequest, reply: FastifyReply): Promise<Actor | undefined>;
+  requireUser(request: FastifyRequest, reply: FastifyReply): Promise<User | undefined>;
   requireFile(request: FastifyRequest, reply: FastifyReply): Promise<{ id: string } | undefined>;
   /** Tells everyone who has the file open. */
   announce(fileId: string, event: string, payload: object): void;
@@ -49,10 +50,8 @@ export function answerCommentErrors(scope: FastifyInstance): void {
       return reply
         .code(400)
         .send({ error: 'invalid_comment', message: 'Write something first, up to 5,000 characters.' });
-    if (!(error instanceof CommentError)) throw error;
-    return error.code === 'forbidden'
-      ? reply.code(403).send({ error: 'forbidden', message: 'Only the person who wrote it can change this.' })
-      : reply.code(404).send({ error: 'not_found', message: 'This comment no longer exists.' });
+    if (!(error instanceof MissingCommentError)) throw error;
+    return reply.code(404).send({ error: 'not_found', message: 'This comment no longer exists.' });
   });
 }
 
@@ -60,7 +59,7 @@ export function answerCommentErrors(scope: FastifyInstance): void {
 export function threadOf(request: FastifyRequest): { threadId: string; commentId: string } {
   const { threadId, commentId } = request.params as Params;
   for (const id of [threadId, commentId])
-    if (id !== undefined && !idSchema.safeParse(id).success) throw new CommentError('not_found');
+    if (id !== undefined && !idSchema.safeParse(id).success) throw new MissingCommentError();
   return { threadId: threadId!, commentId: commentId! };
 }
 
@@ -72,7 +71,7 @@ export type ThreadRouteOptions<Owner extends { id: string }, View extends { comm
   enter(
     request: FastifyRequest,
     reply: FastifyReply,
-  ): Promise<{ actor: Actor; owner: Owner } | undefined>;
+  ): Promise<{ actor: User; owner: Owner } | undefined>;
   /** Tells others about a change. There is no thread when it was deleted. */
   announce(owner: Owner, threadId: string, thread?: View, notified?: readonly string[]): void;
 };
@@ -156,6 +155,7 @@ export async function registerCommentRoutes(
       const context = await enter(request, reply);
       if (!context) return reply;
       const { owner, actor } = context;
+      assertMay(actor, 'startComments');
       const { body, mentions, ...at } = startSchema.parse(request.body);
       const { thread, notified } = await service.start(owner.id, actor, at, { body, mentions });
       publish(owner, thread.id, thread, notified);

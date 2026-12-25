@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
 import { users } from '../../db/schema.js';
 import { projects } from '../projects/tables.js';
@@ -33,7 +33,8 @@ export type Notice = {
   read: boolean;
 };
 const MAX_NOTICES = 30;
-const isThere = and(isNull(psdAssets.deletedAt), isNull(projects.deletedAt));
+/** Files in deleted folders are gone as well. */
+export const isThere = and(isNull(psdAssets.deletedAt), isNull(projects.deletedAt));
 
 /** Who works on which file, who follows it, and what they should hear about it. */
 export class PsdTeam {
@@ -74,11 +75,19 @@ export class PsdTeam {
     await this.db.delete(psdEdits).where(isEdit(assetId, userId));
   }
 
-  /** Returns the folders in which something changed. */
+  /** These two return the folders in which something changed. */
+  async stopAllEditing(userId: string): Promise<Set<string>> {
+    return this.endEdits(eq(psdEdits.userId, userId));
+  }
+
   async endIdleEdits(): Promise<Set<string>> {
+    return this.endEdits(lt(psdEdits.activeAt, new Date(Date.now() - this.editMs)));
+  }
+
+  private async endEdits(which: SQL): Promise<Set<string>> {
     const ended = await this.db
       .delete(psdEdits)
-      .where(lt(psdEdits.activeAt, new Date(Date.now() - this.editMs)))
+      .where(which)
       .returning({ assetId: psdEdits.assetId });
     if (ended.length === 0) return new Set();
     const rows = await this.db

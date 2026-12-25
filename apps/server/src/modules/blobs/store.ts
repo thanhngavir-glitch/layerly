@@ -46,6 +46,8 @@ export type BlobStoreOptions = {
   /** How long an unfinished upload is kept after its last part. */
   uploadTtlMs?: number;
 };
+/** Throws when somebody may not store this type. It is asked before the file is kept. */
+export type TypeCheck = (type: string) => void;
 type Manifest = { size: number; sha256: string; partSize: number; ownerId: string };
 
 const HASH = /^[0-9a-f]{64}$/;
@@ -79,7 +81,11 @@ export class BlobStore {
   }
 
   /** Reads the content once: checks its kind and size, hashes it and stores it. */
-  async save(content: AsyncIterable<Uint8Array>, expectedHash?: string): Promise<BlobInfo> {
+  async save(
+    content: AsyncIterable<Uint8Array>,
+    expectedHash?: string,
+    check?: TypeCheck,
+  ): Promise<BlobInfo> {
     await mkdir(this.unfinished, { recursive: true });
     const draft = join(this.unfinished, `${randomUUID()}.tmp`);
     const file = await open(draft, 'w');
@@ -91,6 +97,7 @@ export class BlobStore {
       const identify = () => {
         kind = this.kindOf(head);
         if (!kind) throw unsupported();
+        check?.(kind.type);
       };
       for await (const chunk of content) {
         size += chunk.length;
@@ -162,8 +169,10 @@ export class BlobStore {
     id: string,
     part: number,
     content: AsyncIterable<Uint8Array>,
+    check?: TypeCheck,
   ): Promise<UploadStatus> {
     const manifest = await this.ownManifest(ownerId, id);
+    await this.checkStarted(id, check);
     const expected = partLength(manifest, part);
     if (!expected) throw new BlobError('wrong_part', 'This part does not belong to the upload.');
     const folder = join(this.unfinished, id);
@@ -185,6 +194,7 @@ export class BlobStore {
       if (part === 0) {
         const kind = this.kindOf(head);
         if (!kind) throw unsupported();
+        check?.(kind.type);
         if (manifest.size > kind.maxBytes) throw tooLarge(kind.maxBytes);
       }
       await file.close();
@@ -199,10 +209,11 @@ export class BlobStore {
   }
 
   /** Joins the parts and checks the result against the hash the upload was started with. */
-  async completeUpload(ownerId: string, id: string): Promise<BlobInfo> {
+  async completeUpload(ownerId: string, id: string, check?: TypeCheck): Promise<BlobInfo> {
     const running = this.completing.get(id);
     if (running) return running;
     const manifest = await this.ownManifest(ownerId, id);
+    await this.checkStarted(id, check);
     const { parts } = await this.statusOf(id, manifest);
     const count = partCount(manifest);
     if (parts.length < count)
@@ -253,6 +264,13 @@ export class BlobStore {
   }
 
   // ---- Helpers
+
+  /** The first part tells what kind of file the others belong to. */
+  private async checkStarted(id: string, check: TypeCheck | undefined): Promise<void> {
+    const first = createReadStream(join(this.unfinished, id, '0.part'), { end: HEAD_BYTES - 1 });
+    const kind = this.kindOf(await collect(first).catch(() => Buffer.alloc(0)));
+    if (kind) check?.(kind.type);
+  }
 
   private kindOf(head: Buffer): BlobKind | undefined {
     return this.options.kinds.find((kind) => kind.matches(head));

@@ -3,10 +3,10 @@ import type { ServerConfig } from '../../config.js';
 import type { Database } from '../../db/index.js';
 import type { ObjectStorage } from '../../storage/index.js';
 import { ProjectService } from '../projects/index.js';
-import { psdKind, registerPsdRoutes, type PsdRouteOptions } from './routes.js';
+import { PSD_TYPE, psdKind, registerPsdRoutes, type PsdRouteOptions } from './routes.js';
 import { PsdLibrary, type PsdLibraryOptions } from './service.js';
 
-export { psdKind, PsdLibrary };
+export { PSD_TYPE, psdKind, PsdLibrary };
 
 export const PROCESSING_TIMEOUT_MS = 10 * 60_000;
 

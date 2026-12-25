@@ -1,10 +1,13 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, inArray, notExists, sql } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
+import { users } from '../../db/schema.js';
 import { StorageError } from '../../storage/index.js';
+import { assertMay, NotAllowedError } from '../permissions/index.js';
 import { runWorker, type WorkerLimits } from './run-worker.js';
 import type { PsdStorage } from './storage.js';
 import {
   psdAssets,
+  psdCommentThreads,
   psdLayers,
   psdVersions,
   type PsdAsset,
@@ -82,10 +85,20 @@ export class PsdVersions {
     return rows[0];
   }
 
-  /** Runs a change that refers to stored content. It cannot be cleaned up in the meantime. */
-  async withContent<T>(hash: string, change: (tx: Transaction) => Promise<T>): Promise<T> {
+  /**
+   * Runs a change that refers to stored content. It cannot be cleaned up in the meantime. Large
+   * files take a while to arrive, so whether this person may still save them is asked again here,
+   * and their role stays as it is until the change is stored.
+   */
+  async withContent<T>(
+    { hash, userId }: { hash: string; userId: string },
+    change: (tx: Transaction) => Promise<T>,
+  ): Promise<T> {
     return this.db.transaction(async (tx) => {
       await lock(tx, hash);
+      const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('share');
+      if (!user) throw new NotAllowedError('writeLibrary');
+      assertMay(user, 'writeLibrary');
       const { objects } = this.options.storage;
       if (!(await objects.head(this.options.storage.original(hash))))
         throw new MissingContentError('Upload the file first.');
@@ -99,7 +112,7 @@ export class PsdVersions {
    */
   async save(assetId: string, file: NewVersion, basis?: Basis): Promise<SavedVersion | undefined> {
     const isBuiltOn = !basis || (await this.isMadeFrom(file.hash, basis));
-    return this.withContent(file.hash, async (tx) => {
+    return this.withContent(file, async (tx) => {
       const [asset] = await tx
         .select()
         .from(psdAssets)
@@ -169,28 +182,52 @@ export class PsdVersions {
   }
 
   /**
-   * Forgets old versions, of one file or of all. The current one stays, and those that a linked
-   * computer still has. Returns how many went.
+   * Forgets old versions, of one file or of all. The current one stays, those that a linked
+   * computer still has, and those with comments that are not resolved. Returns how many went.
    */
   async prune(assetId?: string): Promise<number> {
     const { keep, days } = this.options.versions;
     const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
     const isMeant = assetId ? sql`v.asset_id = ${assetId}` : sql`true`;
-    const gone = await this.db.execute<{ hash: string }>(sql`
-      DELETE FROM psd_versions v
-      USING psd_assets a, (
+    const old = sql`
+      SELECT v.id
+      FROM psd_versions v
+      JOIN psd_assets a ON a.id = v.asset_id
+      JOIN (
         SELECT id, row_number() OVER (PARTITION BY asset_id ORDER BY number DESC) AS place
         FROM psd_versions
-      ) r
-      WHERE a.id = v.asset_id AND r.id = v.id AND v.number <> a.version AND ${isMeant}
+      ) r ON r.id = v.id
+      WHERE v.number <> a.version AND ${isMeant}
         AND (v.created_at < ${ago(days * DAY_MS)}
           OR (r.place > ${keep} AND v.created_at < ${ago(SAFE_MS)}))
         AND NOT EXISTS (
           SELECT 1 FROM psd_links l
           WHERE l.asset_id = v.asset_id AND l.hash = v.hash AND l.seen_at > ${ago(days * DAY_MS)}
         )
-      RETURNING v.hash`);
-    const hashes = [...gone].map(({ hash }) => hash);
+        AND NOT EXISTS (
+          SELECT 1 FROM psd_comment_threads t WHERE t.version_id = v.id AND t.resolved_at IS NULL
+        )
+      ORDER BY v.id
+      FOR UPDATE OF v`;
+    const gone = await this.db.transaction(async (tx) => {
+      const ids = [...(await tx.execute<{ id: string }>(old))].map(({ id }) => id);
+      if (ids.length === 0) return [];
+      // Nobody can comment on these any more, but somebody may have done it just before.
+      const isOpen = and(
+        eq(psdCommentThreads.versionId, psdVersions.id),
+        isNull(psdCommentThreads.resolvedAt),
+      );
+      return tx
+        .delete(psdVersions)
+        .where(
+          and(
+            inArray(psdVersions.id, ids),
+            notExists(tx.select({ id: psdCommentThreads.id }).from(psdCommentThreads).where(isOpen)),
+          ),
+        )
+        .returning({ hash: psdVersions.hash });
+    });
+    const hashes = gone.map(({ hash }) => hash);
     await this.removeUnused(hashes);
     return hashes.length;
   }
