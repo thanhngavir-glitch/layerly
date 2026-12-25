@@ -1,6 +1,7 @@
 import type { PointerInput } from '@design-studio/editor-engine';
 import { CanvasKitRenderer } from '@design-studio/renderer-canvaskit';
 import { useEffect, useRef, useState } from 'react';
+import { droppedComponent, placeComponent } from '../features/components/index.js';
 import { droppedFromLibrary, placeLayers } from '../features/psd-design/index.js';
 import { listenToWheel } from '../ui/canvas-wheel.js';
 import { openMenuAt } from '../ui/Menu.js';
@@ -164,6 +165,11 @@ export function CanvasView({ session }: { session: EditorSession }) {
           event.preventDefault();
           if (!isLoaded) return;
           const at = controller.camera.screenToWorld(inputOf(event));
+          const component = droppedComponent(event.dataTransfer);
+          if (component) {
+            event.currentTarget.focus({ preventScroll: true });
+            return placeComponent(session, component, at);
+          }
           const item = droppedFromLibrary(event.dataTransfer);
           if (item) {
             event.currentTarget.focus({ preventScroll: true });

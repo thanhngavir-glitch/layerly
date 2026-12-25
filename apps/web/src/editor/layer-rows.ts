@@ -1,3 +1,4 @@
+import { canHold, cargoOf, isOpen } from '@design-studio/editor-engine';
 import type { SceneGraph } from '@design-studio/scene';
 
 export type LayerRow = { id: string; depth: number; hasChildren: boolean; isExpanded: boolean };
@@ -25,8 +26,6 @@ export function layerRows(scene: SceneGraph, expanded: ReadonlySet<string>): Lay
   return rows;
 }
 
-const CONTAINERS = new Set(['FRAME', 'SECTION', 'GROUP']);
-
 /**
  * Finds where dragged layers go. `ratio` is how far down the row the pointer is. The middle of a
  * container means inside it; elsewhere the layers go in front of or behind the row.
@@ -42,12 +41,14 @@ export function dropTargetAt(
   if (!node || scene.isWithin(id, moving)) return undefined;
   const others = (parentId: string | null) =>
     scene.childrenOf(parentId).filter((child) => !moving.has(child));
-  const isContainer = CONTAINERS.has(node.type);
+  const cargo = cargoOf(scene, dragged);
+  const isContainer = (isOpen(node) || node.type === 'GROUP') && canHold(scene, id, cargo);
   const isInside = isContainer && ratio > 0.25 && ratio < 0.75;
   // Below an open container is the place of its first child.
-  if (isInside || (isExpanded && ratio >= 0.75))
+  if (isInside || (isContainer && isExpanded && ratio >= 0.75))
     return { parentId: id, index: others(id).length, row: id, place: 'inside' };
   const parentId = node.parentId ?? scene.pageId;
+  if (!canHold(scene, parentId, cargo)) return undefined;
   const at = others(parentId).indexOf(id);
   const isBefore = ratio < 0.5;
   return { parentId, index: isBefore ? at + 1 : at, row: id, place: isBefore ? 'before' : 'after' };

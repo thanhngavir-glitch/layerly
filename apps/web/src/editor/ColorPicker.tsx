@@ -37,7 +37,8 @@ const limit = (value: number) => Math.max(0, Math.min(1, value));
 /** The colours used on the page, the most common ones first. */
 function pageColors(controller: EditorController): string[] {
   const counts = new Map<string, number>();
-  for (const { fills = [], stroke } of controller.scene.getRenderTree())
+  const nodes = controller.scene.getRenderTree().flatMap((node) => node.content ?? [node]);
+  for (const { fills = [], stroke } of nodes)
     for (const { color, image } of [...fills, ...(stroke?.paints ?? [])]) {
       if (image) continue;
       const [r, g, b] = color;

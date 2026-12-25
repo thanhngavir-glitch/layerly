@@ -20,6 +20,8 @@ export type OpenComment = { threadId: string } | { place: CommentPlace };
 /** How long a layer has to be gone before its threads stay where it was. Undo may bring it back. */
 const LOST_LAYER_DELAY_MS = 600;
 const VIEW_MARGIN = 40;
+/** The server takes no longer ones. They only occur for layers deep inside of several instances. */
+const MAX_LAYER_ID = 100;
 
 /** The threads of the open file. They are stored next to the document, not in it. */
 export class Comments {
@@ -214,7 +216,8 @@ export class Comments {
     const { value: opened } = this.opened;
     if (opened && 'threadId' in opened) return this.close();
     const { scene, pageId } = this.controller;
-    const node = nodeId ? scene.getNode(nodeId) : undefined;
+    const layer = nodeId && scene.pathTo(nodeId).filter((id) => id.length <= MAX_LAYER_ID).at(-1);
+    const node = layer ? scene.getNode(layer) : undefined;
     const inside = node && applyMatrix(invertMatrix(node.transform), at);
     this.opened.publish({
       place: {

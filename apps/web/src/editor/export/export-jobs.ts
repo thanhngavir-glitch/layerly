@@ -48,7 +48,8 @@ export function layersToExport(controller: EditorController): string[] {
   const visit = (id: string) => {
     const node = scene.getNode(id);
     if (node?.properties.exportSettings.length) found.push(id);
-    node?.children.forEach(visit);
+    // The settings of layers inside of an instance are meant for the component.
+    if (node?.component === undefined) node?.children.forEach(visit);
   };
   if (pageId) scene.getNode(pageId)?.children.forEach(visit);
   return found;

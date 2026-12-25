@@ -1,3 +1,4 @@
+import { isInsideInstance } from '@design-studio/document';
 import type { SceneNode } from '@design-studio/scene';
 import {
   memo,
@@ -37,6 +38,7 @@ const ICONS: Partial<Record<SceneNode['type'], IconName>> = {
   TEXT: 'type',
   STICKY: 'file',
   COMPONENT: 'component',
+  COMPONENT_SET: 'component',
   INSTANCE: 'diamond',
 };
 
@@ -158,6 +160,8 @@ export function LayersSection({ session }: { session: EditorSession }) {
     setDrop(undefined);
   };
 
+  /** The component names the layers of its instances. */
+  const rename = (id: string) => !isInsideInstance(id) && session.changeLayout({ renaming: id });
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey) return;
     const at = rows.findIndex((row) => row.id === (selection.anchor ?? selection.nodeIds[0]));
@@ -176,8 +180,8 @@ export function LayersSection({ session }: { session: EditorSession }) {
         if (row?.isExpanded) toggle(row.id);
         else controller.selectParent();
       },
-      Enter: () => row && session.changeLayout({ renaming: row.id }),
-      F2: () => row && session.changeLayout({ renaming: row.id }),
+      Enter: () => row && rename(row.id),
+      F2: () => row && rename(row.id),
     };
     if (!handled[event.key]) return;
     event.preventDefault();
@@ -199,7 +203,7 @@ export function LayersSection({ session }: { session: EditorSession }) {
       if (!selected.has(id)) controller.selection.set([id]);
       openMenuAt(event.clientX, event.clientY, layerItems(session));
     },
-    rename: (id) => session.changeLayout({ renaming: id }),
+    rename,
     finishRename: (id, name) => {
       if (name) commands.rename(id, name);
       session.changeLayout({ renaming: undefined });
@@ -312,11 +316,11 @@ const Row = memo(function Row(props: RowProps) {
       aria-selected={isSelected}
       aria-expanded={hasChildren ? isExpanded : undefined}
       aria-label={name}
-      data-type={props.type.toLowerCase()}
+      data-type={props.type.toLowerCase().replace('_', '-')}
       data-depth={depth}
       data-layer-id={id}
       style={style}
-      draggable={!props.isRenaming}
+      draggable={!props.isRenaming && !isInsideInstance(id)}
       onClick={(event) => {
         actions().pick(id, event);
         actions().focusCanvas();

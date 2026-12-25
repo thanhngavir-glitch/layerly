@@ -6,6 +6,7 @@ import { navigate } from '../../app/router.js';
 import type { EditorSession } from '../../editor/session.js';
 import { Icon } from '../../ui/Icon.js';
 import { useSignal } from '../../ui/use-signal.js';
+import { ComponentAssets } from '../components/index.js';
 import {
   counted,
   fileUrl,
@@ -26,7 +27,7 @@ type Named = { id: string; name: string };
 /** Where somebody was in the library. It stays when they look at something else for a while. */
 const place = new Signal<{ folder?: Named; file?: Named }>({});
 
-/** Pictures from outside of the design file. For now these are the layers of Photoshop files. */
+/** What can be put on the canvas: components of this file, and layers of Photoshop files. */
 export function AssetsPanel({ session }: { session: EditorSession }) {
   const { folder, file } = useSignal(place);
   const onPlace = (item: LibraryItem) => {
@@ -35,6 +36,8 @@ export function AssetsPanel({ session }: { session: EditorSession }) {
   };
   return (
     <section className="layers library" aria-label="Assets">
+      {/* Looking through the library needs all the room there is. */}
+      {!folder && <ComponentAssets session={session} />}
       <div className="sec-head">
         {folder && (
           <button

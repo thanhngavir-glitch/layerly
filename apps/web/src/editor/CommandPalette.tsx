@@ -20,6 +20,7 @@ const GROUP_ICONS: Record<ActionGroup, IconName> = {
   Edit: 'pen-line',
   Text: 'type',
   Vector: 'pen-tool',
+  Component: 'component',
   Arrange: 'layout-grid',
   File: 'file',
 };
@@ -40,6 +41,7 @@ const ACTION_ICONS: Record<string, IconName> = {
   'frame-selection': 'frame',
   'toggle-locked': 'lock',
   'lock-ratio': 'link-2',
+  'reset-instance': 'rotate-ccw',
   // The icon names say the axis, the actions say the direction.
   'flip-horizontal': 'flip-vertical-2',
   'flip-vertical': 'flip-horizontal-2',

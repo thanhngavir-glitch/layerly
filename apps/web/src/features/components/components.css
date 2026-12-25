@@ -1,0 +1,121 @@
+/* The components of the file in the left panel, and where one is chosen */
+.component-assets {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: 55%;
+  border-bottom: 1px solid var(--border);
+}
+.component-search {
+  flex: none;
+  margin: 0 var(--sp-5) var(--sp-3);
+}
+.asset-grid {
+  margin: 0;
+  overflow: auto;
+  list-style: none;
+}
+.asset-grid > li {
+  min-width: 0;
+}
+.asset {
+  width: 100%;
+}
+.asset__thumb {
+  padding: var(--sp-3);
+  overflow: hidden;
+  color: var(--component);
+}
+.asset__thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.asset[aria-current] .asset__thumb {
+  box-shadow: inset 0 0 0 1px var(--component-line);
+}
+.asset[aria-current] .asset__name {
+  color: var(--component);
+}
+.asset[aria-disabled] {
+  opacity: 0.45;
+}
+.component-picker {
+  display: flex;
+  flex-direction: column;
+  width: 264px;
+  height: 380px;
+}
+.component-picker__list {
+  flex: 1;
+  overflow: auto;
+}
+
+/* The section of an instance in the right panel */
+.comp-card > .i {
+  flex: none;
+}
+.comp-card__swap {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  height: 24px;
+  color: inherit;
+  font-weight: var(--fw-medium);
+  text-align: left;
+}
+.comp-card__swap > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.comp-warning {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: var(--sp-2) var(--sp-3);
+  margin: 0 var(--sp-5) var(--sp-3);
+  line-height: 1.45;
+}
+.comp-warning > .i {
+  margin-top: 1px;
+  color: var(--warning);
+}
+.comp-warning p {
+  margin: 0;
+}
+.comp-warning__actions {
+  display: flex;
+  grid-column: 2;
+  gap: var(--sp-3);
+}
+.changes {
+  margin: 0;
+  padding: 0 var(--sp-3) 0 var(--sp-5);
+  list-style: none;
+}
+.change {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 28px;
+}
+.change__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.change small {
+  margin-left: var(--sp-3);
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+
+.selection-name.is-component .selection-name__text {
+  color: var(--component);
+}

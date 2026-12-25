@@ -139,6 +139,12 @@ export class EditorSession {
     });
     presence.connect({ id: user.id, name: user.name }, (data) => this.client.sendPresence(data));
     controller.host = hostActions(this);
+    controller.commands.onPlainPaste = (count) =>
+      showToast(
+        count === 1
+          ? 'The component of this instance is in another file, so it was pasted as a frame.'
+          : `The components of ${count} instances are in another file, so they were pasted as frames.`,
+      );
     this.listen(user.id);
     this.client.start();
   }
@@ -187,8 +193,10 @@ export class EditorSession {
   };
 
   private reportMissingFonts({ upsert }: SceneDiff): void {
-    const missing = upsert
-      .flatMap(({ text }) => (text && this.controller.textShaper?.missingFonts(text)) || [])
+    // Instances of one component have most of their texts in common.
+    const texts = new Set(upsert.flatMap((node) => (node.content ?? [node]).map(({ text }) => text)));
+    const missing = [...texts]
+      .flatMap((text) => (text && this.controller.textShaper?.missingFonts(text)) || [])
       .filter((family) => !this.reportedFonts.has(family));
     if (missing.length === 0) return;
     const families = [...new Set(missing)];

@@ -1,6 +1,5 @@
-import type { NodeProperties, NodeType } from '@design-studio/document';
+import { isInsideInstance, type NodeProperties, type NodeType } from '@design-studio/document';
 import {
-  actionById,
   CommandBus,
   formatKeys,
   Signal,
@@ -11,7 +10,8 @@ import {
 import type { Size } from '@design-studio/geometry';
 import type { SceneNode } from '@design-studio/scene';
 import type { ReactNode } from 'react';
-import { Icon, type IconName } from '../ui/Icon.js';
+import { InnerLayerSection, InstanceSection } from '../features/components/index.js';
+import { Icon } from '../ui/Icon.js';
 import { toggleMenu } from '../ui/Menu.js';
 import { NumberField } from '../ui/NumberField.js';
 import { useSignal } from '../ui/use-signal.js';
@@ -22,8 +22,9 @@ import {
   TextResizing,
   TypographySection,
 } from './TextSection.js';
+import { ActionButton } from './ActionButton.js';
 import { ExportSection } from './export/ExportSection.js';
-import { layerItems, runAction } from './menus.js';
+import { layerItems, menuItems } from './menus.js';
 import { PaintRow } from './PaintRow.js';
 import type { EditorSession } from './session.js';
 import { VectorPointSection } from './VectorPointSection.js';
@@ -39,10 +40,18 @@ const TYPE_NAMES: Partial<Record<NodeType, string>> = {
   GROUP: 'Group',
   TEXT: 'Text',
   VECTOR: 'Vector',
+  COMPONENT: 'Component',
+  COMPONENT_SET: 'Component set',
+  INSTANCE: 'Instance',
 };
-const WITH_FILL = new Set<NodeType>(['FRAME', 'SECTION', 'RECTANGLE', 'ELLIPSE', 'POLYGON', 'STAR', 'VECTOR']);
+const FRAMES = ['FRAME', 'COMPONENT', 'COMPONENT_SET', 'INSTANCE'] as const;
+const WITH_FILL = new Set<NodeType>([
+  ...FRAMES,
+  ...(['SECTION', 'RECTANGLE', 'ELLIPSE', 'POLYGON', 'STAR', 'VECTOR'] as const),
+]);
+const WITH_CLIP = new Set<NodeType>(FRAMES);
 const WITH_TEXT = new Set<NodeType>(['TEXT']);
-const WITH_CORNERS = new Set<NodeType>(['FRAME', 'SECTION', 'RECTANGLE']);
+const WITH_CORNERS = new Set<NodeType>([...FRAMES, 'SECTION', 'RECTANGLE']);
 const STROKE_POSITIONS = [
   ['INSIDE', 'Inside'],
   ['CENTER', 'Center'],
@@ -75,17 +84,27 @@ export function DesignPanel({ session }: { session: EditorSession }) {
       </div>
     );
   const allHave = (types: ReadonlySet<NodeType>) => nodes.every(({ type }) => types.has(type));
-  const isFrame = nodes.every(({ type }) => type === 'FRAME');
+  /** Where these layers are, how large they are and what shape they have is up to the component. */
+  const isInner = nodes.some(({ id }) => isInsideInstance(id));
   return (
     // A new selection starts with fresh fields.
     <div key={nodes.map(({ id }) => id).join()}>
       <SelectionName session={session} nodes={nodes} />
-      <PositionSection session={session} nodes={nodes} />
-      <LayoutSection controller={controller} nodes={nodes} isFrame={isFrame} />
+      {isInner && <InnerLayerSection session={session} nodes={nodes} />}
+      {nodes.every(({ component }) => component !== undefined) && (
+        <InstanceSection session={session} nodes={nodes} />
+      )}
+      {!isInner && (
+        <>
+          <PositionSection session={session} nodes={nodes} />
+          <LayoutSection controller={controller} nodes={nodes} canClip={allHave(WITH_CLIP)} />
+        </>
+      )}
       <AppearanceSection
         session={session}
         nodes={nodes}
         hasCorners={allHave(WITH_CORNERS)}
+        isInner={isInner}
       />
       {allHave(WITH_TEXT) && <TypographySection controller={controller} nodes={nodes} />}
       {allHave(WITH_TEXT) && <TextFillSection controller={controller} nodes={nodes} />}
@@ -93,11 +112,13 @@ export function DesignPanel({ session }: { session: EditorSession }) {
       {nodes.every(({ type }) => WITH_FILL.has(type) || type === 'LINE') && (
         <StrokeSection controller={controller} nodes={nodes} />
       )}
-      <ExportSection
-        session={session}
-        nodes={nodes}
-        settings={common(nodes, (node) => node.properties.exportSettings)}
-      />
+      {!isInner && (
+        <ExportSection
+          session={session}
+          nodes={nodes}
+          settings={common(nodes, (node) => node.properties.exportSettings)}
+        />
+      )}
     </div>
   );
 }
@@ -144,11 +165,40 @@ function SelectionName({ session, nodes, editing }: SessionProps & { editing?: s
     (node) => node.type === 'LINE' && node.properties.strokes.some(({ cap }) => cap !== 'NONE'),
   );
   const name = isArrow ? 'Arrow' : ((type && TYPE_NAMES[type]) ?? 'Layer');
+  const canCreate = session.controller.commands.components.canCreate(nodes.map(({ id }) => id));
+  const isComponent = type === 'COMPONENT' || type === 'COMPONENT_SET' || type === 'INSTANCE';
   return (
-    <div className="selection-name">
+    <div className={`selection-name${isComponent ? ' is-component' : ''}`}>
       <span className="selection-name__text">
         {editing ?? (nodes.length === 1 ? name : `${nodes.length} layers`)}
       </span>
+      {canCreate && !editing && nodes.length === 1 && (
+        <ActionButton
+          session={session}
+          id="create-component"
+          icon="component"
+          className="icon-btn"
+        />
+      )}
+      {canCreate && nodes.length > 1 && (
+        <button
+          className="icon-btn"
+          type="button"
+          aria-label="Create component options"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          data-tip="Create component"
+          onClick={(event) =>
+            toggleMenu(
+              event.currentTarget,
+              menuItems(session, 'create-component', 'create-components'),
+              { placement: 'bottom-end' },
+            )
+          }
+        >
+          <Icon name="component" />
+        </button>
+      )}
       <button
         className="icon-btn"
         type="button"
@@ -163,33 +213,6 @@ function SelectionName({ session, nodes, editing }: SessionProps & { editing?: s
         <Icon name="ellipsis" />
       </button>
     </div>
-  );
-}
-
-function ActionButton({
-  session,
-  id,
-  icon,
-  className,
-}: {
-  session: EditorSession;
-  id: string;
-  icon: IconName;
-  className?: string;
-}) {
-  const action = actionById(id);
-  return (
-    <button
-      className={className}
-      type="button"
-      aria-label={action.label}
-      data-tip={action.label}
-      data-keys={action.keys[0] && formatKeys(action.keys[0], session.mac)}
-      disabled={action.isEnabled ? !action.isEnabled(session.controller) : false}
-      onClick={() => runAction(session, action)}
-    >
-      <Icon name={icon} />
-    </button>
   );
 }
 
@@ -274,7 +297,7 @@ function PositionSection({ session, nodes }: SessionProps) {
   );
 }
 
-function LayoutSection({ controller, nodes, isFrame }: SectionProps & { isFrame: boolean }) {
+function LayoutSection({ controller, nodes, canClip }: SectionProps & { canClip: boolean }) {
   const { commands } = controller;
   const ids = nodes.map((node) => node.id);
   const isLocked = nodes.every((node) => node.properties.lockAspectRatio);
@@ -319,7 +342,7 @@ function LayoutSection({ controller, nodes, isFrame }: SectionProps & { isFrame:
       {nodes.every(({ type }) => type === 'TEXT') && (
         <TextResizing controller={controller} nodes={nodes} />
       )}
-      {isFrame && (
+      {canClip && (
         <div className="ps__row ps__row--full">
           <label className="check">
             <input
@@ -338,14 +361,19 @@ function LayoutSection({ controller, nodes, isFrame }: SectionProps & { isFrame:
   );
 }
 
-function AppearanceSection({ session, nodes, hasCorners }: SessionProps & { hasCorners: boolean }) {
+function AppearanceSection({
+  session,
+  nodes,
+  hasCorners,
+  isInner,
+}: SessionProps & { hasCorners: boolean; isInner: boolean }) {
   const { controller } = session;
   const { commands } = controller;
   const ids = nodes.map((node) => node.id);
   const opacity = common(nodes, (node) => node.properties.opacity);
   const isHidden = nodes.every((node) => !node.properties.visible);
-  const hasPoints = nodes.every(({ type }) => type === 'POLYGON' || type === 'STAR');
-  const isStar = nodes.every(({ type }) => type === 'STAR');
+  const hasPoints = !isInner && nodes.every(({ type }) => type === 'POLYGON' || type === 'STAR');
+  const isStar = !isInner && nodes.every(({ type }) => type === 'STAR');
   const ratio = common(nodes, (node) => node.properties.innerRadiusRatio);
   let second: ReactNode = <span />;
   if (hasCorners)

@@ -138,9 +138,12 @@ export function MemoryDialog({ session, onClose }: DialogProps) {
       const heap = (performance as { memory?: { usedJSHeapSize: number } }).memory;
       if (!isActive) return;
       const layers = store.getNodeIds().length - controller.commands.pages().length;
+      const drawn = controller.scene
+        .getRenderTree()
+        .reduce((sum, { content }) => sum + (content?.length ?? 1), 0);
       setRows([
         ['Layers in this file', layers.toLocaleString('en')],
-        ['Layers drawn on this page', controller.scene.getRenderTree().length.toLocaleString('en')],
+        ['Layers drawn on this page', drawn.toLocaleString('en')],
         ['Document', formatBytes(store.snapshot().byteLength)],
         ...(canvasKit.HEAPU8
           ? [['Canvas engine', formatBytes(canvasKit.HEAPU8.byteLength)] as [string, ReactNode]]

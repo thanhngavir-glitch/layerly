@@ -1,3 +1,4 @@
+import { isInsideInstance } from '@design-studio/document';
 import { actionById, formatKeys, type EditorAction } from '@design-studio/editor-engine';
 import type { Point } from '@design-studio/geometry';
 import { accountItems, themeItems } from '../auth/account-menu.js';
@@ -29,7 +30,11 @@ function item(session: EditorSession, id: string, change: Change = {}): MenuItem
   };
 }
 
-function items(session: EditorSession, ...ids: (string | MenuItem)[]): MenuItem[] {
+export function runActionById(session: EditorSession, id: string): void {
+  runAction(session, actionById(id));
+}
+
+export function menuItems(session: EditorSession, ...ids: (string | MenuItem)[]): MenuItem[] {
   return ids.map((id) => {
     if (typeof id !== 'string' || id === 'separator') return id as MenuItem;
     return item(session, id);
@@ -58,20 +63,36 @@ function pasteHere(session: EditorSession, at?: Point): MenuItem {
   });
 }
 
+/** What can be done with the selected layers and components. Nothing for a component itself. */
+function componentItems(session: EditorSession): MenuItem[] {
+  const { controller } = session;
+  const { components } = controller.commands;
+  const nodes = controller.selectedNodes();
+  if (nodes.some(({ id, component }) => component !== undefined || isInsideInstance(id))) {
+    const ids = ['go-to-component', 'reset-instance', 'detach-instance'];
+    if (controller.canRestoreComponent()) ids.splice(1, 0, 'restore-component');
+    return [...menuItems(session, ...ids), 'separator'];
+  }
+  if (!components.canCreate(nodes.map(({ id }) => id))) return [];
+  const ids = nodes.length > 1 ? ['create-component', 'create-components'] : ['create-component'];
+  return [...menuItems(session, ...ids), 'separator'];
+}
+
 /** The menu of the selected layers. `at` is where on the canvas it was opened. */
 export function layerItems(session: EditorSession, at?: Point): MenuItem[] {
   return [
     item(session, 'copy'),
     pasteHere(session, at),
-    ...items(session, 'duplicate', 'copy-as-png', 'copy-as-svg', 'separator'),
-    ...items(session, 'bring-to-front', 'bring-forward', 'send-backward', 'send-to-back'),
+    ...menuItems(session, 'duplicate', 'copy-as-png', 'copy-as-svg', 'separator'),
+    ...menuItems(session, 'bring-to-front', 'bring-forward', 'send-backward', 'send-to-back'),
     'separator',
     item(session, 'group', { label: 'Group selection' }),
-    ...items(session, 'frame-selection', 'ungroup', 'edit-points', 'rename'),
+    ...menuItems(session, 'frame-selection', 'ungroup', 'edit-points', 'rename'),
     'separator',
+    ...componentItems(session),
     ...visibilityItems(session),
     'separator',
-    ...items(session, 'flip-horizontal', 'flip-vertical', 'separator', 'export', 'delete'),
+    ...menuItems(session, 'flip-horizontal', 'flip-vertical', 'separator', 'export', 'delete'),
   ];
 }
 
@@ -80,8 +101,8 @@ export function canvasItems(session: EditorSession, at: Point): MenuItem[] {
     pasteHere(session, at),
     item(session, 'select-all'),
     'separator',
-    ...items(session, 'zoom-fit', 'zoom-100', 'separator', 'toggle-ui'),
-    ...items(session, 'toggle-comments', 'multiplayer-cursors'),
+    ...menuItems(session, 'zoom-fit', 'zoom-100', 'separator', 'toggle-ui'),
+    ...menuItems(session, 'toggle-comments', 'multiplayer-cursors'),
   ];
 }
 
@@ -91,13 +112,13 @@ export function zoomItems(session: EditorSession): MenuItem[] {
     run: () => session.controller.zoomTo(percent / 100),
   });
   return [
-    ...items(session, 'zoom-in', 'zoom-out', 'zoom-fit', 'zoom-selection'),
+    ...menuItems(session, 'zoom-in', 'zoom-out', 'zoom-fit', 'zoom-selection'),
     zoomTo(50),
     item(session, 'zoom-100'),
     zoomTo(200),
     zoomTo(800),
     'separator',
-    ...items(session, 'toggle-comments', 'multiplayer-cursors'),
+    ...menuItems(session, 'toggle-comments', 'multiplayer-cursors'),
   ];
 }
 
@@ -170,7 +191,7 @@ export function mainMenuItems(session: EditorSession): MenuItem[] {
     },
     {
       label: 'Edit',
-      items: items(
+      items: menuItems(
         session,
         ...['undo', 'redo', 'separator', 'cut', 'copy', 'paste', 'duplicate', 'delete'],
         ...['separator', 'copy-as-png', 'copy-as-svg'],
@@ -181,12 +202,12 @@ export function mainMenuItems(session: EditorSession): MenuItem[] {
     {
       label: 'View',
       items: [
-        ...items(session, 'zoom-in', 'zoom-out', 'zoom-100', 'zoom-fit', 'zoom-selection'),
+        ...menuItems(session, 'zoom-in', 'zoom-out', 'zoom-100', 'zoom-fit', 'zoom-selection'),
         'separator',
-        ...items(session, 'zoom-previous-frame', 'zoom-next-frame'),
-        ...items(session, 'find-previous-frame', 'find-next-frame'),
-        ...items(session, 'previous-page', 'next-page', 'separator'),
-        ...items(
+        ...menuItems(session, 'zoom-previous-frame', 'zoom-next-frame'),
+        ...menuItems(session, 'find-previous-frame', 'find-next-frame'),
+        ...menuItems(session, 'previous-page', 'next-page', 'separator'),
+        ...menuItems(
           session,
           'toggle-comments',
           'multiplayer-cursors',
@@ -201,16 +222,19 @@ export function mainMenuItems(session: EditorSession): MenuItem[] {
       label: 'Object',
       items: [
         item(session, 'group', { label: 'Group selection' }),
-        ...items(session, 'ungroup', 'frame-selection', 'separator', 'edit-points', 'rename', 'lock-ratio'),
+        ...menuItems(session, 'ungroup', 'frame-selection', 'separator', 'edit-points', 'rename', 'lock-ratio'),
+        'separator',
+        ...menuItems(session, 'create-component', 'create-components', 'go-to-component'),
+        ...menuItems(session, 'restore-component', 'reset-instance', 'detach-instance', 'separator'),
         ...visibilityItems(session),
         'separator',
-        ...items(session, 'flip-horizontal', 'flip-vertical', 'rotate-90'),
-        ...items(session, 'rotate-clockwise', 'rotate-counterclockwise'),
+        ...menuItems(session, 'flip-horizontal', 'flip-vertical', 'rotate-90'),
+        ...menuItems(session, 'rotate-clockwise', 'rotate-counterclockwise'),
       ],
     },
     {
       label: 'Text',
-      items: items(
+      items: menuItems(
         session,
         ...['text-left', 'text-center', 'text-right', 'text-justify', 'separator'],
         ...['text-top', 'text-middle', 'text-bottom'],
@@ -218,7 +242,7 @@ export function mainMenuItems(session: EditorSession): MenuItem[] {
     },
     {
       label: 'Arrange',
-      items: items(
+      items: menuItems(
         session,
         ...['bring-to-front', 'bring-forward', 'send-backward', 'send-to-back', 'separator'],
         ...['align-left', 'align-center', 'align-right'],

@@ -1,3 +1,4 @@
+import { isInsideInstance } from '@design-studio/document';
 import type { AppActionId } from '@design-studio/editor-engine';
 import { navigate } from '../app/router.js';
 import { createFile } from '../files/create-file.js';
@@ -26,6 +27,8 @@ export function hostActions(session: EditorSession): Record<AppActionId, () => v
     'toggle-theme': toggleTheme,
     rename: () => {
       const [id] = session.controller.selection.value.nodeIds;
+      // The component names the layers of its instances.
+      if (id && isInsideInstance(id)) return;
       session.changeLayout({
         isUiHidden: false,
         isLeftCollapsed: false,
