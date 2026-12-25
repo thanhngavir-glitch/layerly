@@ -31,6 +31,7 @@ Layerly runs in the browser and on your own server. Several people can draw in t
 - **Components** with instances, variants, properties and overrides
 - **Comments** pinned to layers, with replies and mentions
 - **Export** to PNG, JPG, SVG and PDF
+- **Team roles** that decide who may comment, and who may save to the Photoshop library
 - Command palette, keyboard shortcuts, light and dark theme
 
 ### Photoshop library
@@ -41,6 +42,8 @@ Layerly runs in the browser and on your own server. Several people can draw in t
 - **Edit in Photoshop, update everyone.** Link a file on your computer once. Each save becomes a new version in the library and reaches the linked computers of your team
 - **Never overwrites unsaved work.** If two people change the same version, both are kept and you choose
 - **Version history** with previews, downloads and restore
+- **Feedback on every version**, pinned to the picture, without touching the file
+- **Pick the version to keep** and let the others be deleted a few days later
 - **Use PSD layers in a design** one by one, or open a whole PSD as a design file
 
 Layerly stores and passes on the exact bytes that Photoshop saved. It does not modify PSD files.
@@ -140,12 +143,6 @@ The published `loro-crdt` 1.21.2 names a file in its `exports` that is not in th
 Issues and pull requests are welcome. For larger changes, please open an issue first. Keep each pull request to one subject, add a test for changed behaviour, and use [conventional commits](https://www.conventionalcommits.org), such as `fix(psd): keep the layer order`.
 
 ## Roadmap
-
-**In progress**
-
-- Team roles, and comments on versions of PSD files
-
-**Later**
 
 - Auto layout and boolean operations
 - Shared styles and variables
