@@ -38,9 +38,14 @@ Người đăng ký đầu tiên là admin. Người đăng ký sau là Art cho 
 - `PSD_MEMORY_MB` (mặc định 2048) là RAM tối đa cho tiến trình đọc PSD. Server xử lý mỗi lần một file trong tiến trình riêng và dừng tiến trình đó khi nó vượt mức này; chỉ file đang đọc bị lỗi.
 - `APP_MEMORY_LIMIT` (mặc định `4g`) là giới hạn RAM của container `app`. Giá trị này phải lớn hơn `PSD_MEMORY_MB` cộng phần của server, nên tăng cả hai cùng lúc.
 - `PSD_VERSIONS_KEEP` (mặc định 20) và `PSD_VERSIONS_DAYS` (mặc định 90): mỗi file PSD giữ bao nhiêu phiên bản và trong bao nhiêu ngày.
+- `PSD_PICK_DAYS` (mặc định 3): khi có người chọn một phiên bản, các phiên bản khác còn được giữ bao nhiêu ngày. Đổi số này chỉ có tác dụng với những lần chọn sau.
 - `PSD_EDIT_MINUTES` (mặc định 120): dấu "is editing" tự tắt sau bao nhiêu phút không có lần Save nào.
 
-App tự dọn phiên bản cũ sau mỗi lần có bản mới và mỗi giờ một lần. Một phiên bản bị xóa khi nó quá số ngày, hoặc khi nó nằm ngoài số bản được giữ và đã hơn 24 giờ. Ba loại không bị xóa: phiên bản đang dùng; phiên bản còn góp ý chưa xong; và phiên bản mà file trên máy của ai đó vẫn đang giữ, miễn là máy đó còn mở app trong số ngày trên. Phiên bản chỉ còn góp ý đã xong thì bị xóa như thường, cùng các góp ý đó. Nội dung chỉ bị xóa khỏi nơi lưu trữ khi không còn file hay phiên bản nào dùng nó. Mỗi phiên bản là một file PSD đầy đủ, nên file 150 MB với 20 phiên bản chiếm khoảng 3 GB.
+App tự dọn phiên bản cũ sau mỗi lần có bản mới và mỗi giờ một lần. Một phiên bản bị xóa khi nó quá số ngày, hoặc khi nó nằm ngoài số bản được giữ và đã hơn 24 giờ. Ba loại không bị xóa: phiên bản đang dùng; phiên bản còn góp ý chưa xong; và phiên bản mà file trên máy của ai đó vẫn đang giữ, miễn là máy đó còn mở app trong số ngày trên. Phiên bản chỉ còn góp ý đã xong thì bị xóa như thường, cùng các góp ý đó.
+
+Khi có người chọn một phiên bản (**Pick this version**), mọi phiên bản khác có lúc đó bị xóa sau `PSD_PICK_DAYS` ngày, kể cả bản còn góp ý chưa xong và bản mà một máy đã nối vẫn đang giữ. Bản được chọn thì không bao giờ bị xóa. Phiên bản lưu sau đó, và mọi file chưa ai chọn, vẫn theo giới hạn ở trên. App chỉ nhớ mã SHA-256 của nội dung đã xóa, cùng một bản mô tả nhỏ về các layer nếu có máy đã nối file, để máy tắt lâu ngày không gửi lại bản cũ.
+
+Nội dung chỉ bị xóa khỏi nơi lưu trữ khi không còn file hay phiên bản nào dùng nó, kể cả file trong thùng rác. App ghi lại việc cần xóa trước khi xóa, nên nếu bị tắt giữa chừng thì lần dọn sau làm tiếp. Mỗi phiên bản là một file PSD đầy đủ, nên file 150 MB với 20 phiên bản chiếm khoảng 3 GB.
 
 File gốc nằm trong `DATA_DIR/blobs`. Ảnh xem trước và PNG của layer nằm trong `DATA_DIR/derived/psd`, tạo lại được từ file gốc nên không có trong backup. Hai lệnh dưới đọc `DATABASE_URL` và `DATA_DIR` từ môi trường. Dừng app trước khi chạy, vì app cũng xử lý hàng đợi:
 

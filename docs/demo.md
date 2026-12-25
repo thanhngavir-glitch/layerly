@@ -45,6 +45,7 @@ Mỗi tài khoản có một vai trò. Admin chọn ở cột **Role** của tra
 | Xóa góp ý của người khác                                     | có              | có       | có       |         |         |
 | Tải lên, lưu bản mới, khôi phục, đổi tên, xóa trong kho PSD  | có              | có       | có       |         | có      |
 | Xem, tải về, xuất ảnh, đưa layer PSD vào file thiết kế       | có              | có       | có       | có      | có      |
+| Chọn phiên bản PSD để giữ, các bản khác bị xóa sau 3 ngày    | có              | có       | có       |         |         |
 | Trang **Reviews**                                            | có              | có       | có       |         |         |
 
 Ai cũng sửa và xóa được lời của chính mình. Không bỏ được vai trò Admin của admin cuối cùng.
@@ -155,6 +156,18 @@ Cần biết:
 
 Bấm **Versions** ở menu của file để xem ai lưu bản nào, lúc nào, so ảnh với bản mới nhất, tải về hoặc khôi phục. Khôi phục tạo một bản mới giống bản cũ, và cũng xuống máy của mọi người đã nối. Thay file bằng **Replace** cũng giữ bản trước. Kho giữ 20 bản gần nhất trong 90 ngày, và giữ thêm bản còn góp ý chưa xong; người vận hành đổi được, xem [infra/README.md](../infra/README.md#kho-psd).
 
+**Chọn một phiên bản, xóa các bản còn lại**
+
+Admin, Boss và Lead chọn một phiên bản trong hộp **Versions** (hoặc ở trang góp ý), rồi bấm **Pick this version**. App nói trước sẽ xóa bao nhiêu bản, lúc nào, trống thêm ít nhất bao nhiêu, còn bao nhiêu góp ý chưa xong, và có bản nào mới hơn bản được chọn không, của ai.
+
+- Bản được chọn có nhãn **Picked** cùng tên người chọn. Mọi bản khác có lúc đó, kể cả bản giữ lại từ xung đột, ghi **Deleted in 3 days** và bị xóa hẳn khi hết hạn, cùng mọi góp ý trên đó.
+- Chọn một bản cũ thì bản đó thành bản mới nhất trước, và xuống máy của mọi người đã nối. Mục cũ của chính bản đó cũng hết hạn sau 3 ngày; nội dung thì còn vì bản mới dùng nó. Góp ý trên mục cũ không được chuyển sang.
+- Trong 3 ngày đó vẫn xem, tải về, khôi phục hoặc chọn lại được. **Undo pick** hủy hẳn lịch xóa.
+- Bản lưu sau khi chọn không bị xóa theo lần chọn đó. Chúng chờ tới lần chọn sau, hoặc tới khi quá giới hạn 20 bản/90 ngày. Bản đang dùng và bản được chọn không bao giờ bị xóa.
+- Có người vừa lưu bản mới đúng lúc bấm chọn thì app không xóa gì và hỏi lại.
+- Máy tắt quá 3 ngày vẫn an toàn: file chưa sửa thì nhận bản mới nhất, file đã sửa thì được giữ lại như một xung đột. File thiết kế đã lấy layer từ bản bị xóa vẫn còn đủ hình.
+- Art và Dev thấy nhãn và ngày xóa, nhưng không chọn được.
+
 **Khi vai trò đổi thành Dev**
 
 Các file đã nối trên máy người đó chuyển sang **Paused**: app không gửi lên và cũng không ghi gì xuống, file trên máy giữ nguyên. Khi có lại quyền lưu, app so hai bên như thường lệ. Nếu cả hai bên đều có bản mới thì app hỏi chọn bản nào.
@@ -173,10 +186,10 @@ Bấm **Show comments** khi đang mở PSD, dòng **unresolved** trên thẻ c�
 
 - Góp ý gắn với đúng phiên bản được chọn và không đụng tới file: PSD không đổi, không có phiên bản mới, máy đã nối không tải lại gì.
 - Người đã lưu phiên bản đó, người đang trao đổi và người được nhắc bằng `@` nhận thông báo ở chuông. Góp ý đã xong không còn tính là chưa đọc.
-- Bản còn góp ý chưa xong không bị dọn khi quá hạn. Bản chỉ còn góp ý đã xong thì được dọn như thường, cùng các góp ý đó.
+- Bản còn góp ý chưa xong không bị dọn khi quá hạn 20 bản/90 ngày, nhưng vẫn bị xóa khi có người chọn bản khác. Bản chỉ còn góp ý đã xong thì được dọn như thường, cùng các góp ý đó.
 - Ảnh trên trang này là ảnh xem trước, cạnh dài tối đa 2048 pixel. Muốn soi từng pixel thì mở PSD.
 
-**Reviews** ở thanh trái (Admin, Boss, Lead) liệt kê các bản vừa được lưu trong toàn kho, mới nhất ở trên. Nhãn **New** là bản của người khác từ sau lần bạn xem trước. Tab **With unresolved comments** chỉ hiện bản còn việc phải sửa.
+**Reviews** ở thanh trái (Admin, Boss, Lead) liệt kê các bản vừa được lưu trong toàn kho, mới nhất ở trên. Nhãn **New** là bản của người khác từ sau lần bạn xem trước. Tab **With unresolved comments** chỉ hiện bản còn việc phải sửa. Tab **Waiting for a pick** liệt kê các file có bản cũ chưa ai chọn và dung lượng chúng chiếm, nặng nhất ở trên.
 
 ### Đưa PSD vào file thiết kế
 

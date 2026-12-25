@@ -42,7 +42,7 @@ Web app thiết kế cho team dùng nội bộ: vẽ, sửa cùng nhau realtime,
 | 16 | [Phase 16: Kho PSD tối thiểu](./phase-16-psd-vault.md) | Pending |
 | 17 | [Phase 17: Mở PSD để export](./phase-17-psd-export-viewer.md) | Pending |
 | 18 | [Phase 18: PSD tự đồng bộ giữa kho và máy mọi người](./phase-18-psd-two-way-sync.md) | Done |
-| 19 | [Phase 19: Vai trò và góp ý trên phiên bản PSD](./phase-19-roles-and-reviews.md) | Done |
+| 19 | [Phase 19: Vai trò, góp ý và chọn phiên bản PSD](./phase-19-roles-and-reviews.md) | Done |
 | 4 | [Phase 04: Fill, stroke, effect, mask](./phase-04-appearance.md) | Pending |
 | 5 | [Phase 05: Độ chính xác, constraints, sắp xếp](./phase-05-precision-arrange.md) | Pending |
 | 6 | [Phase 06: Vector network, pen, boolean](./phase-06-vector-boolean.md) | Pending |
@@ -159,7 +159,8 @@ AC1–AC5 lấy nguyên từ acceptance criteria ở mục 10 của báo cáo br
 ## Quyết định bổ sung (2026-12-25)
 
 1. Chia quyền theo vai trò: Admin, Boss, Lead, Dev, Art; mỗi tài khoản một vai trò. Bảng quyền nằm ở `apps/server/src/modules/permissions` và là nơi duy nhất quyết định. Tài khoản cũ và người mới là Art cho tới khi admin đổi. Thay ý "chế độ leader" chỉ có một công tắc.
-2. Góp ý gắn vào từng phiên bản PSD, tách khỏi file: không tạo phiên bản, không đổi hash, không làm máy ai tải lại. Phiên bản còn góp ý chưa xong thì không bị dọn.
+2. Góp ý gắn vào từng phiên bản PSD, tách khỏi file: không tạo phiên bản, không đổi hash, không làm máy ai tải lại. Phiên bản còn góp ý chưa xong thì không bị dọn theo giới hạn 20 bản/90 ngày.
 3. Góp ý đã xong mờ đi và xếp sau, ở cả file thiết kế và PSD. Bộ lọc mặc định hiện cả hai loại.
 4. Máy đã nối của người không còn quyền lưu thì ngừng đồng bộ ở cả hai chiều. Không bao giờ ghi đè phần việc trên máy mà không gửi lên được.
-5. Chưa làm: duyệt hoặc từ chối phiên bản, vẽ tay lên ảnh, quyền theo folder.
+5. Admin, Boss, Lead chọn một phiên bản để giữ. Các phiên bản khác có lúc đó bị xóa hẳn sau 3 ngày (`PSD_PICK_DAYS`), kể cả bản còn góp ý chưa xong. File chưa ai chọn vẫn giữ giới hạn 20 bản/90 ngày; người dùng đã xác nhận.
+6. Chưa làm: duyệt hoặc từ chối phiên bản, vẽ tay lên ảnh, quyền theo folder.
