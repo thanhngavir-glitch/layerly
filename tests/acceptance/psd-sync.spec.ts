@@ -8,11 +8,13 @@ import {
   BLUE,
   box,
   card,
+  clickAt,
   downloaded,
   expect,
   expectReady,
   goTo,
   GREEN,
+  layersAreDrawn,
   openFolder,
   RED,
   sha256,
@@ -394,6 +396,35 @@ test.describe('files on a computer and what people may do', () => {
     expect(requests).toEqual([]);
     expect(await look()).toEqual(before);
     await expect(chip(first)).toHaveText('Synced');
+
+    // The same with the file open, where people comment from now on.
+    await card(first, 'a.psd').dblclick();
+    await layersAreDrawn(first);
+    await page.waitForTimeout(1000);
+    requests.length = 0;
+    await first.press('c');
+    await clickAt(first, 200, 150);
+    await page.getByRole('textbox', { name: 'Add a comment' }).fill('Right here');
+    await first.press('Enter');
+    const thread = page.getByRole('dialog', { name: 'Comment thread' });
+    await expect(thread).toContainText('Right here');
+    await thread.getByRole('textbox', { name: 'Reply' }).fill('And there');
+    await first.press('Enter');
+    await expect(thread).toContainText('And there');
+    await thread.getByRole('button', { name: 'Resolve thread' }).click();
+    await expect(page.locator('.pin.is-resolved')).toHaveCount(1);
+    await page.locator('.pin.is-resolved').click();
+    await thread.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Delete thread…' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.locator('.pin')).toHaveCount(0);
+    await page.waitForTimeout(5000);
+    const about = new RegExp(`^/api/psds/${before.psd.id}/(versions/[^/]+/)?comments(/|$)`);
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests.filter((path) => !about.test(path) && !path.endsWith('/notices/read'))).toEqual(
+      [],
+    );
+    expect(await look()).toEqual(before);
   });
 
   test('a file stays as it is in both directions while its owner may not save to the library', async ({

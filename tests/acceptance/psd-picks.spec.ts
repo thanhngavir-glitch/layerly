@@ -5,6 +5,7 @@ import {
   card,
   expect,
   expectReady,
+  layersAreDrawn,
   openFolder,
   psd,
   test as base,
@@ -161,18 +162,29 @@ test('a version is picked while looking at its comments, and the page goes on wi
 }) => {
   await saved(artist, folder, 2);
   await openFolder(lead, folder);
-  await card(lead, 'a.psd')
-    .getByRole('button', { name: /More actions/ })
-    .click();
-  await lead.page.getByRole('menuitem', { name: 'Comments', exact: true }).click();
+  await card(lead, 'a.psd').dblclick();
+  await layersAreDrawn(lead);
+  const file = lead.page.url();
+  await button(lead, 'Versions').click();
+  await version(lead, 1).click();
+  await button(lead, 'Comments on version 1').click();
   const rows = lead.page.getByRole('list', { name: 'Versions' }).getByRole('button');
-  await rows.last().click();
+  await expect(rows.last()).toHaveAttribute('aria-pressed', 'true');
   await button(lead, 'Pick this version').click();
   await question(lead).getByRole('button', { name: 'Pick and delete 2 versions' }).click();
-  await expect(rows).toHaveCount(3);
-  await expect(rows.first()).toContainText('Picked');
-  await expect(rows.first()).toHaveAttribute('aria-pressed', 'true');
-  await expect(rows.last()).toContainText('Deleted in 3 days');
+  // What was picked is the file now, so there is nothing else to look at.
+  await expect(lead.page).toHaveURL(file);
+  await layersAreDrawn(lead);
+  await expect(lead.page.getByRole('tab', { name: 'Comments' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await lead.page.getByRole('tab', { name: 'Export' }).click();
+  await button(lead, 'Versions').click();
+  await expect(version(lead, 3)).toContainText('Picked');
+  await expect(version(lead, 3)).toContainText('Newest');
+  await expect(versions(lead).getByText('Deleted in 3 days')).toHaveCount(2);
+  await version(lead, 3).click();
   await button(lead, 'Undo pick').click();
-  await expect(rows.last()).not.toContainText('Deleted');
+  await expect(versions(lead)).not.toContainText('Deleted');
 });
