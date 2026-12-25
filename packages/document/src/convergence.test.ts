@@ -28,9 +28,10 @@ describe('collaboration convergence', () => {
           movable = store.createNode('RECTANGLE', frameA, { name: 'movable' });
         });
 
+        const start = seed.snapshot();
         const peers = [1, 2, 3, 4, 5].map((peerId) => {
           const store = new DocumentStore(peerId);
-          store.importRemote(seed.snapshot());
+          store.importRemote(start);
           return store;
         });
         const localIds = peers.map(() => [] as string[]);
@@ -56,18 +57,21 @@ describe('collaboration convergence', () => {
 
         const order = peers.map((_, index) => index).sort((a, b) => (operations[a % operations.length]!.index % 7) - (operations[b % operations.length]!.index % 7));
         for (const source of order) {
-          for (const target of order) {
-            if (source !== target) peers[target]!.importRemote(peers[source]!.exportUpdates());
-          }
+          // Sending does not change the sender, so everyone gets the same bytes.
+          const updates = peers[source]!.exportUpdates();
+          for (const target of order) if (source !== target) peers[target]!.importRemote(updates);
         }
 
         const json = normalizedJson(peers[0]!);
         for (const peer of peers.slice(1)) expect(normalizedJson(peer)).toBe(json);
         for (const node of peers[0]!.toJSON().nodes) expect(node.parentId).not.toBe(node.id);
+        // Documents live outside of the memory that JavaScript cleans up in time.
+        for (const store of [seed, ...peers]) store.dispose();
       }),
       { numRuns: 200 },
     );
-  }, 30_000);
+    // About 5 seconds on a laptop. The shared computers that check pull requests take over 30.
+  }, 120_000);
 
   it('merges a late-created nested map', () => {
     const store = new DocumentStore(1);
