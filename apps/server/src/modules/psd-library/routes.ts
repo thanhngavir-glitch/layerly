@@ -39,6 +39,8 @@ const KEPT_AT_ONCE = 8;
 const MAX_LIST = 2000;
 /** Older contents a computer may name. */
 const MAX_OLDER = 20;
+/** A SHA-256 in an address. */
+const HASH_LENGTH = 64;
 const VERSION = '/api/psds/:psdId/versions/:versionId';
 const FOREVER = 'private, max-age=31536000, immutable';
 
@@ -165,6 +167,22 @@ export async function registerPsdRoutes(
       .code(409)
       .send({ error: 'not_ready', message: 'This file has not been processed yet.' });
     return undefined;
+  };
+
+  /**
+   * The content whose pictures an address asks for. It names the one that the page knows, which may
+   * have been replaced a moment ago. Those pictures are still the right answer.
+   */
+  const requireShown = async (request: FastifyRequest, reply: FastifyReply, name: 'v' | 'of') => {
+    const query = request.query as Record<string, unknown>;
+    const wanted = String(query[name]).slice(0, HASH_LENGTH);
+    if (isBlobHash(wanted)) {
+      const access = await requireAsset(request, reply, 'viewer');
+      if (!access) return undefined;
+      const { id, hash } = access.found;
+      if (wanted !== hash && (await library.hasEarlierPictures(id, wanted))) return wanted;
+    }
+    return (await requirePictures(request, reply))?.hash;
   };
 
   const noContent = (reply: FastifyReply) =>
@@ -319,26 +337,26 @@ export async function registerPsdRoutes(
   });
 
   app.get('/api/psds/:psdId/manifest', async (request, reply) => {
-    const asset = await requirePictures(request, reply);
-    if (!asset) return reply;
-    const key = library.storage.manifest(asset.hash);
-    const version = `${asset.hash}-${MANIFEST_VERSION}`;
+    const hash = await requireShown(request, reply, 'v');
+    if (!hash) return reply;
+    const key = library.storage.manifest(hash);
+    const version = `${hash}-${MANIFEST_VERSION}`;
     return sendFile(request, reply, key, 'application/json', version);
   });
   for (const size of ['preview', 'thumbnail'] as const)
     app.get(`/api/psds/:psdId/${size}`, async (request, reply) => {
-      const asset = await requirePictures(request, reply);
-      if (!asset) return reply;
-      const key = library.storage.preview(asset.hash, size);
-      return sendFile(request, reply, key, 'image/webp', asset.hash);
+      const hash = await requireShown(request, reply, 'v');
+      if (!hash) return reply;
+      const key = library.storage.preview(hash, size);
+      return sendFile(request, reply, key, 'image/webp', hash);
     });
   /** The pictures layers are put together from. Which ones there are is written in the manifest. */
   app.get('/api/psds/:psdId/pictures/:picture', async (request, reply) => {
-    const asset = await requirePictures(request, reply);
-    if (!asset) return reply;
+    const hash = await requireShown(request, reply, 'of');
+    if (!hash) return reply;
     const { picture } = params(request);
     if (!isBlobHash(picture)) return notFound(reply);
-    const key = library.storage.picture(asset.hash, picture);
+    const key = library.storage.picture(hash, picture);
     return sendFile(request, reply, key, 'image/png', picture);
   });
   /**

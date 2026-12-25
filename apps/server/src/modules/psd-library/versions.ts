@@ -109,6 +109,11 @@ export class PsdVersions {
     return rows[0];
   }
 
+  async has(assetId: string, hash: string): Promise<boolean> {
+    const isMeant = and(eq(psdVersions.assetId, assetId), eq(psdVersions.hash, hash));
+    return (await this.db.$count(psdVersions, isMeant)) > 0;
+  }
+
   /**
    * Runs a change that refers to stored content. It cannot be cleaned up in the meantime. Large
    * files take a while to arrive, so whether this person may still save them is asked again here,

@@ -122,7 +122,7 @@ function useViewer({ id, hash, status }: PsdFile, onReload: () => void) {
         if (!isActive) return;
         opened = new PsdViewer(
           manifest,
-          (picture) => `/api/psds/${id}/pictures/${picture}?v=${picture}`,
+          (picture) => `/api/psds/${id}/pictures/${picture}?v=${picture}&of=${hash}`,
         );
         setViewer(opened);
       })

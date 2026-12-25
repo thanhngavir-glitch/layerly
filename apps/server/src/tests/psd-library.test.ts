@@ -232,6 +232,38 @@ describe('files', () => {
   });
 });
 
+describe('pictures of a file that was just replaced', () => {
+  it('are still there for a page that knows the content before', async () => {
+    const old = await addAndWait('a.psd', makeFile(26));
+    const picture = (await manifestOf(old.id)).children[0]!.picture!.hash;
+    const other = await addAndWait('other.psd', makeFile(27));
+    // The new content has no pictures yet, and with this one there will never be any.
+    const next = (await add('a.psd', makeHeader(300_000, 300_002), 'replace')).json<Asset>();
+    expect(next.id).toBe(old.id);
+    const status = async (path: string, cookie = ann) =>
+      (await call('GET', `/psds/${old.id}/${path}`, undefined, cookie)).statusCode;
+
+    const manifest = await call(
+      'GET',
+      `/psds/${old.id}/manifest?v=${old.hash}-${MANIFEST_VERSION}`,
+    );
+    expect(manifest.statusCode).toBe(200);
+    expect(manifest.json<PsdManifest>().children[0]!.picture!.hash).toBe(picture);
+    expect(await status(`preview?v=${old.hash}`)).toBe(200);
+    expect(await status(`thumbnail?v=${old.hash}`)).toBe(200);
+    expect(await status(`pictures/${picture}?v=${picture}&of=${old.hash}`)).toBe(200);
+
+    // Whoever asks for the new content, or for that of another file, hears that it is not there.
+    for (const hash of [next.hash, other.hash]) {
+      expect(await status(`manifest?v=${hash}-${MANIFEST_VERSION}`)).toBe(409);
+      expect(await status(`thumbnail?v=${hash}`)).toBe(409);
+    }
+    expect(await status('thumbnail')).toBe(409);
+    roleOfBen = null;
+    expect(await status(`thumbnail?v=${old.hash}`, ben)).toBe(403);
+  });
+});
+
 describe('pictures of layers', () => {
   it('are the same for the viewer and for a download', async () => {
     const { id } = await addAndWait('a.psd', makeFile(9));

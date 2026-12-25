@@ -358,6 +358,11 @@ export class PsdLibrary {
     return false;
   }
 
+  /** Whether there are pictures of content that this file had in one of its versions. */
+  async hasEarlierPictures(assetId: string, hash: string): Promise<boolean> {
+    return (await this.versions.has(assetId, hash)) && this.storage.hasPictures(hash);
+  }
+
   /** Makes the pictures of an earlier version when somebody wants to see it. */
   async makePictures(hash: string): Promise<void> {
     if (await this.storage.hasPictures(hash)) return;
