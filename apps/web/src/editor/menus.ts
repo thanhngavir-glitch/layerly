@@ -63,7 +63,7 @@ function pasteHere(session: EditorSession, at?: Point): MenuItem {
   });
 }
 
-/** What can be done with the selected layers and components. Nothing for a component itself. */
+/** What can be done with the selected layers as components, or as instances. */
 function componentItems(session: EditorSession): MenuItem[] {
   const { controller } = session;
   const { components } = controller.commands;
@@ -73,9 +73,15 @@ function componentItems(session: EditorSession): MenuItem[] {
     if (controller.canRestoreComponent()) ids.splice(1, 0, 'restore-component');
     return [...menuItems(session, ...ids), 'separator'];
   }
-  if (!components.canCreate(nodes.map(({ id }) => id))) return [];
-  const ids = nodes.length > 1 ? ['create-component', 'create-components'] : ['create-component'];
-  return [...menuItems(session, ...ids), 'separator'];
+  const ids = nodes.map(({ id }) => id);
+  const { properties } = controller.commands;
+  const actions = [
+    ...(components.canCreate(ids) ? ['create-component'] : []),
+    ...(components.canCreate(ids) && ids.length > 1 ? ['create-components'] : []),
+    ...(properties.canCombine(ids) ? ['combine-variants'] : []),
+    ...(ids.length === 1 && /^COMPONENT/.test(nodes[0]!.type) ? ['add-variant'] : []),
+  ];
+  return actions.length > 0 ? [...menuItems(session, ...actions), 'separator'] : [];
 }
 
 /** The menu of the selected layers. `at` is where on the canvas it was opened. */
@@ -224,7 +230,8 @@ export function mainMenuItems(session: EditorSession): MenuItem[] {
         item(session, 'group', { label: 'Group selection' }),
         ...menuItems(session, 'ungroup', 'frame-selection', 'separator', 'edit-points', 'rename', 'lock-ratio'),
         'separator',
-        ...menuItems(session, 'create-component', 'create-components', 'go-to-component'),
+        ...menuItems(session, 'create-component', 'create-components', 'combine-variants', 'add-variant'),
+        ...menuItems(session, 'go-to-component'),
         ...menuItems(session, 'restore-component', 'reset-instance', 'detach-instance', 'separator'),
         ...visibilityItems(session),
         'separator',

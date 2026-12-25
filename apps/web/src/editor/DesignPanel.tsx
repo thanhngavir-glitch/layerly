@@ -10,7 +10,14 @@ import {
 import type { Size } from '@design-studio/geometry';
 import type { SceneNode } from '@design-studio/scene';
 import type { ReactNode } from 'react';
-import { InnerLayerSection, InstanceSection } from '../features/components/index.js';
+import {
+  ConstraintsSection,
+  InnerLayerSection,
+  InstanceSection,
+  LayerPropertySection,
+  PropertiesSection,
+  VariantSection,
+} from '../features/components/index.js';
 import { Icon } from '../ui/Icon.js';
 import { toggleMenu } from '../ui/Menu.js';
 import { NumberField } from '../ui/NumberField.js';
@@ -86,6 +93,8 @@ export function DesignPanel({ session }: { session: EditorSession }) {
   const allHave = (types: ReadonlySet<NodeType>) => nodes.every(({ type }) => types.has(type));
   /** Where these layers are, how large they are and what shape they have is up to the component. */
   const isInner = nodes.some(({ id }) => isInsideInstance(id));
+  const only = nodes.length === 1 ? nodes[0] : undefined;
+  const variantSet = only && controller.commands.properties.setOf(only.id);
   return (
     // A new selection starts with fresh fields.
     <div key={nodes.map(({ id }) => id).join()}>
@@ -94,9 +103,15 @@ export function DesignPanel({ session }: { session: EditorSession }) {
       {nodes.every(({ component }) => component !== undefined) && (
         <InstanceSection session={session} nodes={nodes} />
       )}
+      {only && variantSet && <VariantSection session={session} node={only} />}
+      {only && !variantSet && (only.type === 'COMPONENT' || only.type === 'COMPONENT_SET') && (
+        <PropertiesSection session={session} node={only} />
+      )}
+      {only && !isInner && <LayerPropertySection session={session} node={only} />}
       {!isInner && (
         <>
           <PositionSection session={session} nodes={nodes} />
+          <ConstraintsSection controller={controller} nodes={nodes} />
           <LayoutSection controller={controller} nodes={nodes} canClip={allHave(WITH_CLIP)} />
         </>
       )}
@@ -164,8 +179,13 @@ function SelectionName({ session, nodes, editing }: SessionProps & { editing?: s
   const isArrow = nodes.every(
     (node) => node.type === 'LINE' && node.properties.strokes.some(({ cap }) => cap !== 'NONE'),
   );
-  const name = isArrow ? 'Arrow' : ((type && TYPE_NAMES[type]) ?? 'Layer');
-  const canCreate = session.controller.commands.components.canCreate(nodes.map(({ id }) => id));
+  const ownName = isArrow ? 'Arrow' : ((type && TYPE_NAMES[type]) ?? 'Layer');
+  const { components, properties } = session.controller.commands;
+  const ids = nodes.map(({ id }) => id);
+  const canCreate = components.canCreate(ids);
+  const canCombine = properties.canCombine(ids);
+  const isVariant = nodes.every(({ id }) => properties.setOf(id) !== undefined);
+  const name = isVariant ? 'Variant' : ownName;
   const isComponent = type === 'COMPONENT' || type === 'COMPONENT_SET' || type === 'INSTANCE';
   return (
     <div className={`selection-name${isComponent ? ' is-component' : ''}`}>
@@ -180,7 +200,7 @@ function SelectionName({ session, nodes, editing }: SessionProps & { editing?: s
           className="icon-btn"
         />
       )}
-      {canCreate && nodes.length > 1 && (
+      {(canCreate || canCombine) && nodes.length > 1 && (
         <button
           className="icon-btn"
           type="button"
@@ -191,7 +211,11 @@ function SelectionName({ session, nodes, editing }: SessionProps & { editing?: s
           onClick={(event) =>
             toggleMenu(
               event.currentTarget,
-              menuItems(session, 'create-component', 'create-components'),
+              menuItems(
+                session,
+                ...(canCreate ? ['create-component', 'create-components'] : []),
+                ...(canCombine ? ['combine-variants'] : []),
+              ),
               { placement: 'bottom-end' },
             )
           }

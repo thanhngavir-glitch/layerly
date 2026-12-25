@@ -39,7 +39,16 @@ export function describeChanges(
       unused.push(key);
       continue;
     }
-    const label = kind === 'component' ? 'Property' : (LABELS[name.split('.')[0]!] ?? name);
+    const property =
+      kind === 'component' && node.component !== undefined
+        ? commands.properties.of(node.component).find((each) => each.id === name)
+        : undefined;
+    // What was chosen for a property that this component does not have is kept for the ones that do.
+    if (kind === 'component' && !property) {
+      unused.push(key);
+      continue;
+    }
+    const label = property?.name ?? LABELS[name.split('.')[0]!] ?? name;
     const place = `${path}\n${label}`;
     const known = found.get(place);
     if (known) known.keys.push(key);

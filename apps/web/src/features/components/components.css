@@ -119,3 +119,28 @@
 .selection-name.is-component .selection-name__text {
   color: var(--component);
 }
+
+/* The properties of components, and what instances choose */
+.prop-row .select,
+.constraints .select {
+  width: 100%;
+}
+.prop {
+  padding-bottom: var(--sp-3);
+}
+.prop__head {
+  display: grid;
+  grid-template-columns: 14px 1fr 24px;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--row-h);
+  padding: 0 var(--sp-3) 0 var(--sp-5);
+}
+.prop__head > .i {
+  width: 12px;
+  height: 12px;
+  color: var(--component);
+}
+.prop__value {
+  padding: 0 calc(var(--sp-3) * 2 + 24px) var(--sp-2) calc(var(--sp-5) + var(--sp-3) + 14px);
+}

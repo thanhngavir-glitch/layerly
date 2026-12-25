@@ -8,6 +8,7 @@ import { Icon } from '../../ui/Icon.js';
 import { toggleMenu } from '../../ui/Menu.js';
 import { describeChanges } from './component-changes.js';
 import { ComponentPicker } from './ComponentPicker.js';
+import { InstanceProperties } from './InstanceProperties.js';
 import './components.css';
 
 type SectionProps = { session: EditorSession; nodes: SceneNode[] };
@@ -104,6 +105,7 @@ export function InstanceSection({ session, nodes }: SectionProps) {
           )}
         </div>
       )}
+      <InstanceProperties session={session} nodes={nodes} />
       <ChangeList session={session} nodes={nodes} />
     </section>
   );
