@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { watchAccount } from './app/account.js';
 import { errorMessage } from './app/api.js';
 import { closeDialog, openDialog } from './app/dialogs.js';
 import { nextPath } from './app/links.js';
@@ -58,6 +59,7 @@ function App() {
     startSession()
       .catch((error) => setFailure(errorMessage(error)))
       .finally(() => setReady(true));
+    return watchAccount();
   }, []);
   if (failure)
     return (

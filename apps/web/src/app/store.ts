@@ -1,6 +1,13 @@
 import { create } from 'zustand';
+import type { Capabilities, Role } from './roles.js';
 
-export type User = { id: string; email: string; name: string; isAdmin: boolean };
+export type User = {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  capabilities: Capabilities;
+};
 export type AppConfig = {
   allowSignup: boolean;
   needsSignupCode?: boolean;

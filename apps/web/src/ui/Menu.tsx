@@ -16,6 +16,8 @@ export type MenuItem =
   | { heading: string }
   | {
       label: string;
+      /** A second line that says what it means. */
+      detail?: string;
       keys?: string;
       icon?: IconName;
       checked?: boolean;
@@ -194,9 +196,10 @@ function MenuList({ items, anchor, placement, compact, takesFocus, isSub, onLeav
                 {item.heading}
               </div>
             );
-          const { label, keys, icon, checked, disabled, danger } = item;
+          const { label, detail, keys, icon, checked, disabled, danger } = item;
           const classes = ['menu__item'];
           if (item.items) classes.push('has-sub');
+          if (detail) classes.push('has-detail');
           if (danger) classes.push('is-danger');
           if (submenu?.index === index) classes.push('is-active');
           return (
@@ -227,7 +230,10 @@ function MenuList({ items, anchor, placement, compact, takesFocus, isSub, onLeav
                   <Icon name={icon} />
                 </span>
               )}
-              <span className="label">{label}</span>
+              <span className="label">
+                {label}
+                {detail && <small>{detail}</small>}
+              </span>
               {keys && (
                 <span className="kbd-hint" aria-hidden="true">
                   {keys}

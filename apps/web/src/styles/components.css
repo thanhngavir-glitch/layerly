@@ -183,6 +183,9 @@ body.is-scrubbing, body.is-scrubbing * { cursor: ew-resize !important; user-sele
   border-radius: var(--r-sm); text-align: left; white-space: nowrap;
 }
 .menu__item > .label { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.menu__item.has-detail { height: auto; padding-top: var(--sp-3); padding-bottom: var(--sp-3); line-height: 1.4; }
+.menu__item small { display: block; color: var(--text-on-menu-secondary); font-size: var(--fs-11); }
+.menu__item:is(:hover, .is-active, :focus-visible) small { color: rgba(255,255,255,0.85); }
 .menu__item .kbd-hint { color: var(--text-on-menu-secondary); font-size: var(--fs-11); font-variant-numeric: tabular-nums; }
 .menu__item > .lead { position: absolute; left: var(--sp-2); width: 16px; display: grid; place-items: center; }
 .menu__item > .lead .i { width: 14px; height: 14px; }

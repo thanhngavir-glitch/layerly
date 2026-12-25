@@ -20,6 +20,10 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+export function useSearch(): URLSearchParams {
+  return new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search));
+}
+
 export function usePath(): string {
   return useSyncExternalStore(subscribe, () => window.location.pathname);
 }

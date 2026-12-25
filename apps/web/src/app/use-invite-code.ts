@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, errorMessage } from './api.js';
-import { useAppStore } from './store.js';
+import { useMay } from './roles.js';
 
 /** `code` is empty when none is needed. `isAdminOnly` means that somebody else has to be asked. */
 export type Invite = { code?: string; isAdminOnly?: boolean; failure?: string };
@@ -10,7 +10,7 @@ export type Invite = { code?: string; isAdminOnly?: boolean; failure?: string };
  * page copy something right after the click.
  */
 export function useInviteCode(isNeeded: boolean): Invite {
-  const isAdmin = useAppStore(({ user }) => user?.isAdmin === true);
+  const isAdmin = useMay('manageAccounts');
   const [invite, setInvite] = useState<Invite>({});
   useEffect(() => {
     if (!isNeeded || !isAdmin) return undefined;

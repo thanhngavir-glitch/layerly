@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import { navigate } from '../app/router.js';
+import { roleLabel } from '../app/roles.js';
 import { useAppStore } from '../app/store.js';
 import { accountItems } from '../auth/account-menu.js';
 import { Avatar, personColor } from '../ui/Avatar.js';
 import { Icon, Logo, type IconName } from '../ui/Icon.js';
 import { toggleMenu } from '../ui/Menu.js';
+import { REVIEWS_PATH } from '../features/psd-library/library.js';
 import { FilesButton } from '../features/psd-sync/index.js';
 import { NotificationBell } from './NotificationBell.js';
 import { usePage } from '../ui/use-page.js';
@@ -23,7 +25,7 @@ export function Workspace({
   parent?: { label: string; path: string };
   actions?: ReactNode;
   search?: { value: string; onChange: (value: string) => void };
-  page: 'files' | 'psd' | 'accounts';
+  page: 'files' | 'psd' | 'reviews' | 'accounts';
   children: ReactNode;
 }) {
   const user = useAppStore((state) => state.user)!;
@@ -60,7 +62,8 @@ export function Workspace({
         )}
         {item('files', '/files', 'clock', 'Recents')}
         {item('psd', '/psd', 'layers', 'PSD Library')}
-        {user.isAdmin && item('accounts', '/admin', 'users', 'Accounts')}
+        {user.capabilities.review && item('reviews', REVIEWS_PATH, 'message-circle', 'Reviews')}
+        {user.capabilities.manageAccounts && item('accounts', '/admin', 'users', 'Accounts')}
         <div className="spacer" />
         <button
           className="me-row"
@@ -72,7 +75,9 @@ export function Workspace({
           <Avatar name={user.name} color={personColor(user.id)} />
           <span className="who">
             {user.name}
-            <small>{user.email}</small>
+            <small>
+              {roleLabel(user.role)} · {user.email}
+            </small>
           </span>
           <Icon name="chevrons-up-down" className="i--sm" />
         </button>

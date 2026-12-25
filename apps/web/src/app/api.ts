@@ -1,3 +1,4 @@
+import { refreshAccount } from './account.js';
 import { useAppStore } from './store.js';
 
 export type FileRecord = {
@@ -27,6 +28,8 @@ export function reportFailure(path: string, status: number, body?: FailureBody):
   if (status === 0)
     return new ApiError(0, 'network', 'The server cannot be reached. Check your connection.');
   if (status === 401 && path !== '/api/auth/login') useAppStore.getState().setUser(null);
+  // The page offered something that this person may not do any more.
+  if (status === 403 && useAppStore.getState().user) void refreshAccount();
   return new ApiError(
     status,
     body?.error ?? 'unknown',
