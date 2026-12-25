@@ -1,5 +1,6 @@
 import { Signal, type EditorController } from '@design-studio/editor-engine';
 import { applyMatrix, invertMatrix, type Point } from '@design-studio/geometry';
+import { refreshAccount } from '../app/account.js';
 import { errorMessage } from '../app/api.js';
 import {
   commentsApi,
@@ -9,6 +10,7 @@ import {
   type PersonRef,
 } from '../app/comments-api.js';
 import { describeNotification, loadNotifications, markRead } from '../app/notifications.js';
+import { may, NO_NEW_COMMENTS } from '../app/roles.js';
 import type { User } from '../app/store.js';
 import { showToast } from '../ui/Toast.js';
 import { mentionedIn } from './mentions.js';
@@ -23,13 +25,16 @@ const VIEW_MARGIN = 40;
 /** The server takes no longer ones. They only occur for layers deep inside of several instances. */
 const MAX_LAYER_ID = 100;
 
+const newestFirst = (threads: readonly CommentThread[]) =>
+  [...threads].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
 /** The threads of the open file. They are stored next to the document, not in it. */
 export class Comments {
   readonly threads = new Signal<readonly CommentThread[]>([]);
   readonly people = new Signal<readonly PersonRef[]>([]);
   readonly failure = new Signal<string | undefined>(undefined);
   readonly opened = new Signal<OpenComment | undefined>(undefined);
-  readonly filter = new Signal<CommentFilter>({ state: 'open', onlyOwn: false });
+  readonly filter = new Signal<CommentFilter>({ state: 'all', onlyOwn: false });
   /** What was typed but not sent, for each thread and for a new one. */
   readonly drafts = new Map<string, string>();
   readonly api: ReturnType<typeof commentsApi>;
@@ -88,7 +93,7 @@ export class Comments {
       const { missed } = this;
       this.missed = undefined;
       this.people.publish(people);
-      this.threads.publish(threads.filter(({ id }) => !this.deleted.has(id)));
+      this.threads.publish(newestFirst(threads.filter(({ id }) => !this.deleted.has(id))));
       for (const thread of missed) this.accept(thread);
       this.failure.publish(undefined);
       this.isLoaded = true;
@@ -108,9 +113,7 @@ export class Comments {
     const known = this.thread(thread.id);
     if (known && known.revision >= thread.revision) return;
     const others = this.threads.value.filter(({ id }) => id !== thread.id);
-    this.threads.publish(
-      [...others, thread].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    );
+    this.threads.publish(newestFirst([...others, thread]));
     this.followLayers();
   }
 
@@ -126,6 +129,7 @@ export class Comments {
     const { thread, threadId } = (payload ?? {}) as { thread?: CommentThread; threadId?: string };
     if (event === 'comment_thread' && thread) this.accept(thread);
     if (event === 'comment_thread_deleted' && threadId) this.forget(threadId);
+    if (event === 'account') void refreshAccount();
     if (event === 'notification') void this.notify().catch(() => undefined);
   }
 
@@ -215,6 +219,7 @@ export class Comments {
   private placeAt(at: Point, nodeId?: string): void {
     const { value: opened } = this.opened;
     if (opened && 'threadId' in opened) return this.close();
+    if (!may('startComments')) return showToast(NO_NEW_COMMENTS);
     const { scene, pageId } = this.controller;
     const layer = nodeId && scene.pathTo(nodeId).filter((id) => id.length <= MAX_LAYER_ID).at(-1);
     const node = layer ? scene.getNode(layer) : undefined;

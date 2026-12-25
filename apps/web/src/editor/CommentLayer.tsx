@@ -3,6 +3,7 @@ import type { CommentThread } from '../app/comments-api.js';
 import { useAppStore } from '../app/store.js';
 import { Avatar, personColor } from '../ui/Avatar.js';
 import { useSignal } from '../ui/use-signal.js';
+import { CommentPin } from './CommentPin.js';
 import { CommentWindow } from './CommentWindow.js';
 import type { EditorSession } from './session.js';
 
@@ -39,24 +40,15 @@ function Pins({ session }: { session: EditorSession }) {
   const pin = (thread: CommentThread) => {
     const style = styleOf(thread);
     if (!style || !(comments.isListed(thread) || thread.id === openId)) return null;
-    const { author } = thread.comments[0]!;
-    const classes = ['pin'];
-    if (thread.resolved) classes.push('is-resolved');
-    if (thread.id === openId) classes.push('is-active');
+    const isOpen = thread.id === openId;
     return (
-      <button
+      <CommentPin
         key={thread.id}
-        className={classes.join(' ')}
-        type="button"
+        thread={thread}
         style={style}
-        aria-label={`Comment by ${author.name}`}
-        aria-expanded={thread.id === openId}
-        data-thread={thread.id}
-        onClick={() => (thread.id === openId ? comments.close() : comments.show(thread.id))}
-      >
-        <Avatar name={author.name} color={personColor(author.id)} />
-        {thread.comments.length > 1 && <span className="count">{thread.comments.length}</span>}
-      </button>
+        isOpen={isOpen}
+        onClick={() => (isOpen ? comments.close() : comments.show(thread.id))}
+      />
     );
   };
   return (

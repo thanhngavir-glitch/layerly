@@ -51,7 +51,7 @@ export function Toolbar({ session }: { session: EditorSession }) {
   lastUsed.current.set(toolById(active).group, active);
   useSignal(controller.modes);
   const hasNews = useSignal(notifications).some(
-    ({ read, fileId }) => !read && fileId === session.fileId,
+    ({ read, resolved, fileId }) => !read && !resolved && fileId === session.fileId,
   );
   const { vectorEditing } = controller;
   if (vectorEditing) return <VectorToolbar session={session} editing={vectorEditing} />;

@@ -13,6 +13,7 @@ body.login > #root { display: grid; place-items: center; width: 100%; height: au
 .flist .mini .thumb { display: block; width: 100%; height: 100%; object-fit: cover; }
 .account-name { line-height: 1.35; }
 .account-name small { display: block; color: var(--text-secondary); font-size: var(--fs-12); }
+.role-select { width: 88px; }
 .account-actions .btn + .btn { margin-left: var(--sp-2); }
 .copy-row { display: flex; gap: var(--sp-3); }
 .copy-row .input { flex: 1; min-width: 0; }
@@ -91,9 +92,17 @@ body.login > #root { display: grid; place-items: center; width: 100%; height: au
 .mention-list { left: 0; right: auto; }
 .comment-item > div { min-width: 0; }
 .comment-item .body { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; }
+.comment-item .note { color: var(--text-secondary); font-size: var(--fs-11); }
 .comment-item.is-unread .who::before, .tool.has-unread::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: var(--sp-2); border-radius: 50%; background: var(--mp-1); }
 .tool.has-unread { position: relative; }
 .tool.has-unread::after { position: absolute; right: 5px; top: 5px; margin: 0; }
+.comment-item.is-resolved .avatar { opacity: 0.45; filter: grayscale(1); }
+.comment-item.is-resolved .who, .comment-item.is-resolved .body { color: var(--text-secondary); font-weight: var(--fw-regular); }
+.comment-item.is-resolved .replies, .comment-item.is-resolved .mention { color: inherit; }
+.comment-item.is-resolved:is(:hover, :focus-visible, .is-active) .avatar { opacity: 1; filter: none; }
+.comment-item.is-resolved:is(:hover, :focus-visible, .is-active) :is(.who, .body) { color: var(--text); }
+.resolved-mark { display: inline-flex; align-items: center; vertical-align: text-bottom; gap: var(--sp-1); margin-left: var(--sp-3); color: var(--text-secondary); font-size: var(--fs-11); font-weight: var(--fw-regular); }
+.resolved-mark .i { width: 12px; height: 12px; }
 .comment-search { display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-5) var(--sp-3); }
 .comment-search input { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-3); border: 1px solid var(--border-input); border-radius: var(--r-sm); background: var(--bg-field); }
 

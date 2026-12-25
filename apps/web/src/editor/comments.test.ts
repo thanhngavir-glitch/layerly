@@ -2,9 +2,17 @@ import { DocumentStore } from '@design-studio/document';
 import { EditorController } from '@design-studio/editor-engine';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { CommentThread } from '../app/comments-api.js';
+import { useAppStore, type User } from '../app/store.js';
+import { openFirst } from './CommentMessage.js';
 import { Comments } from './comments.js';
 
-const user = { id: 'me', email: '', name: 'Me', isAdmin: false };
+const user: User = {
+  ...{ id: 'me', email: '', name: 'Me', role: 'dev' },
+  capabilities: {
+    ...{ manageAccounts: false, startComments: true, writeLibrary: false, review: false },
+    ...{ deleteAnyComment: false, editAnyComment: false },
+  },
+};
 let controller: EditorController;
 let comments: Comments;
 
@@ -29,6 +37,7 @@ function thread(id: string, change: Partial<CommentThread> = {}): CommentThread 
 const ids = () => comments.threads.value.map(({ id }) => id);
 
 beforeEach(() => {
+  useAppStore.getState().setUser(user);
   const store = new DocumentStore();
   store.createNode('PAGE');
   store.doc.commit();
@@ -99,11 +108,46 @@ describe('comments in the editor', () => {
   it('lists threads by whether they are resolved and who takes part', () => {
     const open = thread('1');
     const done = thread('2', { resolved: true });
+    expect([open, done].map((item) => comments.isListed(item))).toEqual([true, true]);
+    comments.filter.publish({ state: 'open', onlyOwn: false });
     expect([open, done].map((item) => comments.isListed(item))).toEqual([true, false]);
     comments.filter.publish({ state: 'resolved', onlyOwn: false });
     expect([open, done].map((item) => comments.isListed(item))).toEqual([false, true]);
     comments.filter.publish({ state: 'all', onlyOwn: true });
     expect([open, done].map((item) => comments.isListed(item))).toEqual([false, false]);
+  });
+
+  it('puts what is resolved after the rest, and back where it was when it is opened again', () => {
+    for (const id of ['1', '2', '3']) comments.accept(thread(id));
+    const listed = () => openFirst(comments.threads.value).map(({ id }) => id);
+    expect(listed()).toEqual(['3', '2', '1']);
+    comments.show('3');
+    comments.accept(thread('3', { revision: 2, resolved: true }));
+    expect(listed()).toEqual(['2', '1', '3']);
+    // Whoever is reading it goes on.
+    expect(comments.opened.value).toEqual({ threadId: '3' });
+    comments.accept(thread('3', { revision: 3 }));
+    expect(listed()).toEqual(['3', '2', '1']);
+  });
+
+  it('starts nothing for people who may only answer, from the moment their role changes', () => {
+    const click = () => {
+      controller.pointerDown({ x: 300, y: 300 });
+      controller.pointerUp({ x: 300, y: 300 });
+    };
+    comments.accept(thread('1'));
+    controller.setTool('comment');
+    const capabilities = { ...user.capabilities, startComments: false };
+    useAppStore.getState().setUser({ ...user, role: 'art', capabilities });
+    click();
+    expect(comments.opened.value).toBeUndefined();
+    comments.show('1');
+    expect(comments.opened.value).toEqual({ threadId: '1' });
+    click();
+    expect(comments.opened.value).toBeUndefined();
+    useAppStore.getState().setUser(user);
+    click();
+    expect(comments.opened.value).toHaveProperty('place');
   });
 
   it('puts an open thread away before a new one is started, and when the tool changes', () => {

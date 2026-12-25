@@ -177,7 +177,12 @@ body.hide-cursors .mp-cursor { display: none; }
 .pin { position: absolute; z-index: calc(var(--z-canvas-overlay) + 2); width: 28px; height: 28px; transform: translate(0, -100%); border-radius: 14px 14px 14px 2px; background: var(--bg-elevated); box-shadow: var(--shadow-2); display: grid; place-items: center; pointer-events: auto; }
 .pin .avatar { width: 22px; height: 22px; box-shadow: none; }
 .pin.is-active { box-shadow: 0 0 0 2px var(--sel), var(--shadow-2); }
-.pin.is-resolved { opacity: 0.5; }
+.pin.is-resolved { z-index: calc(var(--z-canvas-overlay) + 1); background: var(--bg-panel); }
+.pin.is-resolved .avatar { transition: opacity var(--dur-fast), filter var(--dur-fast); }
+.pin.is-resolved:not(:hover, :focus-visible, .is-active) { box-shadow: 0 0 0 1px var(--border-strong); }
+.pin.is-resolved:not(:hover, :focus-visible, .is-active) .avatar { opacity: 0.4; filter: grayscale(1); }
+.pin .done { position: absolute; right: -5px; top: -5px; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--bg-pressed); color: var(--text); }
+.pin .done .i { width: 10px; height: 10px; }
 .pin .count { position: absolute; right: -6px; top: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 9px; line-height: 16px; font-weight: 700; text-align: center; }
 body:not(.mode-comment):not(.show-comments) .pin { display: none; }
 
