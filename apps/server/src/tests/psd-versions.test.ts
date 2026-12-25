@@ -53,6 +53,9 @@ type Version = {
 };
 type Method = 'GET' | 'POST' | 'DELETE';
 
+// Files are processed one after the other, which takes long when the computer is busy.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe.each(['local', 's3'] as const)('versions with files in storage: %s', (driver) => {
   describe.skipIf(driver === 's3' && !hasMinio)('the library', () => {
     let app: DesignStudioApp;

@@ -1,6 +1,6 @@
 ---
 title: "Phase 18: PSD tự đồng bộ giữa kho và máy mọi người"
-status: review
+status: done
 effort: 4pw
 depends_on: [phase-02, phase-16, phase-17]
 ---
