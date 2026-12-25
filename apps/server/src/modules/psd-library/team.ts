@@ -7,6 +7,7 @@ import {
   psdEdits,
   psdLinks,
   psdNotices,
+  psdPastContents,
   psdVersions,
   type NoticeKind,
   type PsdAsset,
@@ -21,7 +22,7 @@ export type LinkedPsd = {
   asset: PsdAsset;
   folder: string;
   versionId: string;
-  /** Whether what the computer has is in the history. */
+  /** Whether what the computer has is in the history, or was before it was deleted. */
   isKnown: boolean;
 };
 export type Notice = {
@@ -151,17 +152,19 @@ export class PsdTeam {
         set: { assetId: sql`excluded.asset_id`, hash: sql`excluded.hash`, seenAt },
         setWhere: eq(psdLinks.userId, userId),
       });
-    const known = await this.db
-      .select({ assetId: psdVersions.assetId, hash: psdVersions.hash })
-      .from(psdVersions)
-      .where(
-        or(
-          ...followed.flatMap(({ psdId, hash }) =>
-            hash ? [and(eq(psdVersions.assetId, psdId), eq(psdVersions.hash, hash))] : [],
+    const knownIn = (table: typeof psdVersions | typeof psdPastContents) =>
+      this.db
+        .select({ assetId: table.assetId, hash: table.hash })
+        .from(table)
+        .where(
+          or(
+            ...followed.flatMap(({ psdId, hash }) =>
+              hash ? [and(eq(table.assetId, psdId), eq(table.hash, hash))] : [],
+            ),
+            sql`false`,
           ),
-          sql`false`,
-        ),
-      );
+        );
+    const known = [...(await knownIn(psdVersions)), ...(await knownIn(psdPastContents))];
     const isKnown = new Set(known.map(({ assetId, hash }) => `${assetId} ${hash}`));
     return new Map(
       followed.map(({ id, psdId, hash }) => [
@@ -193,21 +196,26 @@ export class PsdTeam {
     hashes: readonly string[],
   ): Promise<{ asset: PsdAsset; folder: string; hashes: string[] }[]> {
     if (names.length === 0) return [];
-    const isMatch = or(
-      inArray(psdAssets.name, [...names]),
+    const hadOne = (table: typeof psdVersions | typeof psdPastContents) =>
       inArray(
         psdAssets.id,
         this.db
-          .select({ id: psdVersions.assetId })
-          .from(psdVersions)
-          .where(inArray(psdVersions.hash, [...hashes, ''])),
-      ),
+          .select({ id: table.assetId })
+          .from(table)
+          .where(inArray(table.hash, [...hashes, ''])),
+      );
+    const isMatch = or(
+      inArray(psdAssets.name, [...names]),
+      hadOne(psdVersions),
+      hadOne(psdPastContents),
     );
     return this.db
       .select({
         asset: psdAssets,
         folder: projects.name,
-        hashes: sql<string[]>`array_agg(${psdVersions.hash})`,
+        hashes: sql<string[]>`array_agg(${psdVersions.hash}) || ARRAY(
+          SELECT past.hash FROM ${psdPastContents} past WHERE past.asset_id = ${psdAssets.id}
+        )`,
       })
       .from(psdAssets)
       .innerJoin(projects, eq(projects.id, psdAssets.projectId))

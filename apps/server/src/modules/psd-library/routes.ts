@@ -414,7 +414,9 @@ export async function registerPsdRoutes(
   const publicVersions = async (
     saved: readonly { asset: PsdAsset; version: PsdVersion }[],
   ) => {
-    const names = await library.team.names(saved.map(({ version }) => version.createdBy));
+    const names = await library.team.names(
+      saved.flatMap(({ version }) => [version.createdBy, version.pickedBy]),
+    );
     const threads = await library.reviews.countInVersions(saved.map(({ version }) => version.id));
     return saved.map(({ asset, version }) => ({
       id: version.id,
@@ -427,6 +429,10 @@ export async function registerPsdRoutes(
       isCurrent: version.number === asset.version,
       createdAt: version.createdAt,
       author: names.get(version.createdBy ?? '') ?? null,
+      isPicked: version.pickedAt !== null,
+      pickedAt: version.pickedAt,
+      pickedBy: names.get(version.pickedBy ?? '') ?? null,
+      expiresAt: version.expiresAt,
       openComments: threads.get(version.id)?.open ?? 0,
       resolvedComments: threads.get(version.id)?.resolved ?? 0,
     }));
@@ -481,6 +487,58 @@ export async function registerPsdRoutes(
       throw error;
     }
   });
+
+  /** Only for those who may pick, because it says what that would delete. */
+  const assertPicker = ({ user, role }: { user: User; role: Role }) => {
+    assertMay(user, 'pickVersions');
+    if (role !== 'editor') throw new NotAllowedError('writeLibrary');
+  };
+  const requirePicker = async (request: FastifyRequest, reply: FastifyReply) => {
+    const access = await requireVersion(request, reply, 'viewer');
+    if (access) assertPicker(access);
+    return access;
+  };
+  app.get(`${VERSION}/pick`, async (request, reply) => {
+    const access = await requirePicker(request, reply);
+    if (!access) return reply;
+    const { found: asset, version } = access;
+    const { others, ...plan } = await library.versions.planPick(asset, version);
+    const newer = others.filter(
+      ({ number, hash }) => number > version.number && hash !== version.hash,
+    );
+    const names = await library.team.names(newer.map(({ createdBy }) => createdBy));
+    const threads = await library.reviews.countInVersions(others.map(({ id }) => id));
+    return {
+      ...plan,
+      count: others.length,
+      openComments: [...threads.values()].reduce((sum, { open }) => sum + open, 0),
+      newer: newer.map(({ number, createdBy }) => ({
+        number,
+        author: names.get(createdBy ?? '') ?? null,
+      })),
+    };
+  });
+  app.post(`${VERSION}/pick`, async (request, reply) => {
+    const access = await requirePicker(request, reply);
+    if (!access) return reply;
+    const { found: asset, version, user, role } = access;
+    try {
+      const picked = await library.pickVersion(asset, version, textOf(request, 'newestId'), user.id);
+      return picked ? await presentOne(picked.asset, role) : await notFound(reply);
+    } catch (error) {
+      if (error instanceof ChangedMeanwhileError) return changedMeanwhile(reply);
+      if (error instanceof MissingContentError) return notFound(reply);
+      throw error;
+    }
+  });
+  app.delete('/api/psds/:psdId/pick', async (request, reply) => {
+    const access = await requireAsset(request, reply, 'viewer');
+    if (!access) return reply;
+    assertPicker(access);
+    await library.unpickVersion(access.found, access.user.id);
+    return { ok: true };
+  });
+
   app.get(`${VERSION}/original`, async (request, reply) => {
     const access = await requireVersion(request, reply, 'viewer');
     if (!access) return reply;

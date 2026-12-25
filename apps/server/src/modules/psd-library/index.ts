@@ -12,9 +12,16 @@ export const PROCESSING_TIMEOUT_MS = 10 * 60_000;
 
 /** What the settings say about versions, for the server and for the maintenance script. */
 export const psdVersionSettings = (
-  config: Pick<ServerConfig, 'PSD_VERSIONS_KEEP' | 'PSD_VERSIONS_DAYS' | 'PSD_EDIT_MINUTES'>,
+  config: Pick<
+    ServerConfig,
+    'PSD_VERSIONS_KEEP' | 'PSD_VERSIONS_DAYS' | 'PSD_PICK_DAYS' | 'PSD_EDIT_MINUTES'
+  >,
 ) => ({
-  versions: { keep: config.PSD_VERSIONS_KEEP, days: config.PSD_VERSIONS_DAYS },
+  versions: {
+    keep: config.PSD_VERSIONS_KEEP,
+    days: config.PSD_VERSIONS_DAYS,
+    pickDays: config.PSD_PICK_DAYS,
+  },
   editMinutes: config.PSD_EDIT_MINUTES,
 });
 

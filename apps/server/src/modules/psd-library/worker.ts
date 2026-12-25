@@ -7,6 +7,7 @@ import {
   fingerprint,
   originOf,
   walkNodes,
+  type Fingerprint,
   type Pixels,
   type PsdManifest,
   type PsdNode,
@@ -20,7 +21,17 @@ import { MANIFEST_FILE } from './storage.js';
 export type WorkerTask =
   | { type: 'convert'; source: string; folder: string; limits: PsdLimits }
   | { type: 'group'; folder: string; nodeId: number; target: string }
-  | { type: 'origin'; folder: string; saved: string; current: string; older: string[] };
+  | { type: 'fingerprint'; source: string }
+  | {
+      type: 'origin';
+      folder: string;
+      saved: string;
+      current: string;
+      older: string[];
+      /** Of older versions whose content is gone. */
+      remembered: StoredFingerprint[];
+    };
+export type StoredFingerprint = Pick<Fingerprint, 'states'> & { facts: Record<string, string> };
 export type WorkerLayer = {
   nodeId: number;
   parentId: number | null;
@@ -149,23 +160,37 @@ async function composeGroup(task: WorkerTask & { type: 'group' }): Promise<Compo
   return { isEmpty: false };
 }
 
+async function readFingerprint(path: string): Promise<Fingerprint> {
+  const digest = (part: Uint8Array) => createHash('sha1').update(part).digest('base64');
+  const file = await readFile(path);
+  return fingerprint(new Uint8Array(file.buffer, file.byteOffset, file.byteLength), digest);
+}
+
+/** What is left of a version when its content is deleted, for `findOrigin`. */
+async function storeFingerprint(
+  task: WorkerTask & { type: 'fingerprint' },
+): Promise<StoredFingerprint> {
+  const { states, facts } = await readFingerprint(task.source);
+  return { states, facts: Object.fromEntries(facts) };
+}
+
 /** Whether a file was made from the current version, and from none of the older ones. */
 async function findOrigin(task: WorkerTask & { type: 'origin' }): Promise<FoundOrigin> {
-  const digest = (part: Uint8Array) => createHash('sha1').update(part).digest('base64');
   // One after the other, so that only one file is in memory at a time.
-  const read = async (name: string) => {
-    const file = await readFile(join(task.folder, name));
-    return fingerprint(new Uint8Array(file.buffer, file.byteOffset, file.byteLength), digest);
-  };
+  const read = (name: string) => readFingerprint(join(task.folder, name));
   const saved = await read(task.saved);
   const current = await read(task.current);
-  for (const name of task.older)
-    if (originOf(saved, current, await read(name)) !== 'current') return { isCurrent: false };
+  const isFromCurrent = (older: Fingerprint) => originOf(saved, current, older) === 'current';
+  for (const { states, facts } of task.remembered)
+    if (!isFromCurrent({ states, facts: new Map(Object.entries(facts)) }))
+      return { isCurrent: false };
+  for (const name of task.older) if (!isFromCurrent(await read(name))) return { isCurrent: false };
   return { isCurrent: true };
 }
 
 const start = (task: WorkerTask): Promise<unknown> => {
   if (task.type === 'convert') return convert(task);
+  if (task.type === 'fingerprint') return storeFingerprint(task);
   return task.type === 'group' ? composeGroup(task) : findOrigin(task);
 };
 

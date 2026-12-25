@@ -138,6 +138,17 @@ export async function registerReviewRoutes(
       seenAt: user.reviewsSeenAt,
     };
   });
+  /** Files with old versions that would go when somebody picks one. */
+  app.get('/api/psds/reviews/waiting', async (request, reply) => {
+    const user = await requireReviewer(request, reply);
+    if (!user) return reply;
+    return (await library.waitingForPick())
+      .filter(({ asset }) => options.roleFor(user, { id: asset.projectId }))
+      .map(({ asset: { id, projectId, name, hash, status }, ...rest }) => ({
+        psd: { id, projectId, name, hash, status },
+        ...rest,
+      }));
+  });
   app.post('/api/psds/reviews/seen', async (request, reply) => {
     const user = await requireReviewer(request, reply);
     if (!user) return reply;

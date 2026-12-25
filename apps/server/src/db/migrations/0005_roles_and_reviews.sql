@@ -34,3 +34,16 @@ CREATE TABLE IF NOT EXISTS "psd_comment_notices" (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "psd_comment_notices_user_comment_unique" ON "psd_comment_notices" ("user_id", "comment_id");
 CREATE INDEX IF NOT EXISTS "psd_comment_notices_user_idx" ON "psd_comment_notices" ("user_id", "created_at");
+ALTER TABLE "psd_versions" ADD COLUMN IF NOT EXISTS "picked_at" timestamp with time zone;
+ALTER TABLE "psd_versions" ADD COLUMN IF NOT EXISTS "picked_by" uuid REFERENCES "users"("id") ON DELETE set null;
+ALTER TABLE "psd_versions" ADD COLUMN IF NOT EXISTS "expires_at" timestamp with time zone;
+CREATE UNIQUE INDEX IF NOT EXISTS "psd_versions_picked_unique" ON "psd_versions" ("asset_id") WHERE "picked_at" IS NOT NULL;
+CREATE TABLE IF NOT EXISTS "psd_past_contents" (
+  "asset_id" uuid NOT NULL REFERENCES "psd_assets"("id") ON DELETE cascade,
+  "hash" text NOT NULL,
+  "fingerprint" jsonb,
+  PRIMARY KEY ("asset_id", "hash")
+);
+CREATE TABLE IF NOT EXISTS "psd_unused_contents" (
+  "hash" text PRIMARY KEY NOT NULL
+);

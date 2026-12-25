@@ -36,6 +36,8 @@ export type PsdLibraryOptions = {
   /** How long somebody counts as editing after they saved last. */
   editMinutes: number;
   log: QueueLog;
+  /** The clock of this computer, unless a test has its own. */
+  now?: () => Date;
 };
 export type NewPsd = {
   projectId: string;
@@ -218,6 +220,24 @@ export class PsdLibrary {
     return rows[0];
   }
 
+  /** Files with old versions that nobody has decided about, with the names of their folders. */
+  async waitingForPick(): Promise<
+    { asset: PsdAsset; folder: string; versions: number; bytes: number }[]
+  > {
+    const waiting = await this.versions.waitingForPick();
+    if (waiting.length === 0) return [];
+    const rows = await this.db
+      .select({ asset: psdAssets, folder: projects.name })
+      .from(psdAssets)
+      .innerJoin(projects, eq(projects.id, psdAssets.projectId))
+      .where(inArray(psdAssets.id, waiting.map(({ assetId }) => assetId)));
+    const files = new Map(rows.map((row) => [row.asset.id, row]));
+    return waiting.flatMap(({ assetId, versions, bytes }) => {
+      const file = files.get(assetId);
+      return file ? [{ ...file, versions, bytes }] : [];
+    });
+  }
+
   // ---- Changing
 
   /**
@@ -263,6 +283,23 @@ export class PsdLibrary {
     userId: string,
   ): Promise<SavedVersion | undefined> {
     return this.publish(await this.versions.restore(asset, version, userId), userId);
+  }
+
+  /** Computers that follow the file get the picked version when it was not the current one. */
+  async pickVersion(
+    asset: PsdAsset,
+    version: PsdVersion,
+    newestId: string,
+    userId: string,
+  ): Promise<SavedVersion | undefined> {
+    const picked = await this.versions.pick(asset, version, newestId, userId);
+    if (picked && !picked.isNew) this.changed(asset.projectId);
+    return this.publish(picked, userId);
+  }
+
+  async unpickVersion(asset: PsdAsset, userId: string): Promise<void> {
+    await this.versions.unpick(asset, userId);
+    this.changed(asset.projectId);
   }
 
   private async publish(
@@ -324,7 +361,11 @@ export class PsdLibrary {
     if (await this.storage.hasPictures(hash)) return;
     const running = this.pictures.get(hash);
     if (running) return void (await running);
-    const work = this.lastGroup.then(() => this.queue.convert({ hash }));
+    const work = this.lastGroup.then(async () => {
+      await this.queue.convert({ hash });
+      // The version may have been deleted in the meantime. The next cleanup finds out.
+      await this.versions.leave(this.db, [hash]);
+    });
     this.lastGroup = work.catch(() => undefined);
     this.pictures.set(hash, work);
     await work.finally(() => this.pictures.delete(hash));
@@ -400,21 +441,18 @@ export class PsdLibrary {
       .from(projects)
       .where(lt(projects.deletedAt, before));
     const isOld = or(lt(psdAssets.deletedAt, before), inArray(psdAssets.projectId, oldFolders));
-    const { gone, versions } = await this.db.transaction(async (tx) => {
+    const entries = await this.db.transaction(async (tx) => {
       const old = tx.select({ id: psdAssets.id }).from(psdAssets).where(isOld);
-      return {
-        versions: await tx
-          .select({ hash: psdVersions.hash })
-          .from(psdVersions)
-          .where(inArray(psdVersions.assetId, old)),
-        gone: await tx.delete(psdAssets).where(isOld).returning({ hash: psdAssets.hash }),
-      };
+      const versions = await tx
+        .select({ hash: psdVersions.hash })
+        .from(psdVersions)
+        .where(inArray(psdVersions.assetId, old));
+      const gone = await tx.delete(psdAssets).where(isOld).returning({ hash: psdAssets.hash });
+      await this.versions.leave(tx, [...gone, ...versions].map(({ hash }) => hash));
+      return gone.length;
     });
     await this.db.delete(projects).where(lt(projects.deletedAt, before));
-    const originals = await this.versions.removeUnused(
-      [...gone, ...versions].map(({ hash }) => hash),
-    );
-    return { entries: gone.length, originals };
+    return { entries, originals: await this.versions.removeUnused() };
   }
 
   // ---- Helpers

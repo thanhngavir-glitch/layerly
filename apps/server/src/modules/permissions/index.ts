@@ -12,6 +12,7 @@ const CAPABILITIES = [
   'deleteAnyComment',
   'editAnyComment',
   'writeLibrary',
+  'pickVersions',
   'review',
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
@@ -19,8 +20,8 @@ export type Capabilities = Record<Capability, boolean>;
 
 const BY_ROLE: Record<AccountRole, readonly Capability[]> = {
   admin: CAPABILITIES,
-  boss: ['startComments', 'deleteAnyComment', 'writeLibrary', 'review'],
-  lead: ['startComments', 'deleteAnyComment', 'writeLibrary', 'review'],
+  boss: ['startComments', 'deleteAnyComment', 'writeLibrary', 'pickVersions', 'review'],
+  lead: ['startComments', 'deleteAnyComment', 'writeLibrary', 'pickVersions', 'review'],
   dev: ['startComments'],
   art: ['writeLibrary'],
 };
@@ -41,6 +42,10 @@ const REFUSALS: Record<Capability, { error: string; message: string }> = {
   writeLibrary: {
     error: 'cannot_write_library',
     message: 'Your role can look at the PSD library, but not change anything in it.',
+  },
+  pickVersions: {
+    error: 'cannot_pick_versions',
+    message: 'Your role can see which version was picked, but not pick one.',
   },
   review: { error: 'cannot_review', message: 'Your role cannot see this list.' },
 };

@@ -5,6 +5,7 @@ import {
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -15,6 +16,7 @@ import {
 import { commentNoticesTable, commentsTable } from '../../db/comment-tables.js';
 import { users } from '../../db/schema.js';
 import { projects } from '../projects/tables.js';
+import type { StoredFingerprint } from './worker.js';
 
 export type PsdStatus = 'queued' | 'processing' | 'ready' | 'failed';
 
@@ -91,12 +93,42 @@ export const psdVersions = pgTable(
     isConflict: boolean('is_conflict').notNull().default(false),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Set on the one version of a file that somebody picked last. */
+    pickedAt: timestamp('picked_at', { withTimezone: true }),
+    pickedBy: uuid('picked_by').references(() => users.id, { onDelete: 'set null' }),
+    /** Another version was picked, so this one is deleted then. */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
   },
   (table) => ({
     numberUnique: uniqueIndex('psd_versions_number_unique').on(table.assetId, table.number),
+    pickedUnique: uniqueIndex('psd_versions_picked_unique')
+      .on(table.assetId)
+      .where(sql`${table.pickedAt} IS NOT NULL`),
     byHash: index('psd_versions_hash_idx').on(table.hash),
   }),
 );
+
+/**
+ * What a file had in versions that are deleted, without the content. A computer that was off for
+ * long may still have one of them, and what it has is not new then.
+ */
+export const psdPastContents = pgTable(
+  'psd_past_contents',
+  {
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => psdAssets.id, { onDelete: 'cascade' }),
+    hash: text('hash').notNull(),
+    /** Tells whether a file was made from it. Only there when computers follow the file. */
+    fingerprint: jsonb('fingerprint').$type<StoredFingerprint>(),
+  },
+  (table) => ({ key: primaryKey({ columns: [table.assetId, table.hash] }) }),
+);
+
+/** Content that may have to leave the storage. It stays here until that is done. */
+export const psdUnusedContents = pgTable('psd_unused_contents', {
+  hash: text('hash').primaryKey(),
+});
 
 /** Files on computers that follow a file of the library. Where they are is never sent here. */
 export const psdLinks = pgTable(
@@ -160,7 +192,8 @@ export const psdNotices = pgTable(
 
 /**
  * What people want to have changed in a version. It lives next to the version and never in the
- * file. It goes away with the version, and one that is not resolved keeps the version.
+ * file. It goes away with the version. One that is not resolved keeps the version, as long as no
+ * other version was picked.
  */
 export const psdCommentThreads = pgTable(
   'psd_comment_threads',
