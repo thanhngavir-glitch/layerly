@@ -1,6 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { CommentError, type Actor, type Change, type CommentService, type ThreadView } from './service.js';
+import {
+  CommentError,
+  type Actor,
+  type CommentView,
+  type Discussions,
+} from './discussions.js';
+import type { CommentService } from './service.js';
 
 export type CommentRouteOptions = {
   service: CommentService;
@@ -15,7 +21,7 @@ export type CommentRouteOptions = {
 
 const MAX_BODY = 5000;
 const position = z.number().finite();
-const input = {
+export const commentInput = {
   body: z.string().trim().min(1).max(MAX_BODY),
   mentions: z.array(z.string().uuid()).max(50).default([]),
 };
@@ -27,107 +33,145 @@ const place = z.object({
   nodeX: position.nullish(),
   nodeY: position.nullish(),
 });
-const startSchema = place.extend(input);
-const replySchema = z.object(input);
+const startSchema = place.extend(commentInput);
+const replySchema = z.object(commentInput);
 const changeSchema = z.object({ resolved: z.boolean().optional(), place: place.optional() });
 const idSchema = z.string().uuid();
+/** Without a thread it is about all of them. */
+export const readSchema = z.object({ threadId: idSchema.optional() });
 
-type Params = { fileId: string; threadId: string; commentId: string };
+type Params = { threadId?: string; commentId?: string };
+
+/** Answers for what can go wrong with a comment, in all routes of this part of the server. */
+export function answerCommentErrors(scope: FastifyInstance): void {
+  scope.setErrorHandler(async (error, _request, reply) => {
+    if (error instanceof z.ZodError)
+      return reply
+        .code(400)
+        .send({ error: 'invalid_comment', message: 'Write something first, up to 5,000 characters.' });
+    if (!(error instanceof CommentError)) throw error;
+    return error.code === 'forbidden'
+      ? reply.code(403).send({ error: 'forbidden', message: 'Only the person who wrote it can change this.' })
+      : reply.code(404).send({ error: 'not_found', message: 'This comment no longer exists.' });
+  });
+}
+
+/** The thread and the comment in an address. */
+export function threadOf(request: FastifyRequest): { threadId: string; commentId: string } {
+  const { threadId, commentId } = request.params as Params;
+  for (const id of [threadId, commentId])
+    if (id !== undefined && !idSchema.safeParse(id).success) throw new CommentError('not_found');
+  return { threadId: threadId!, commentId: commentId! };
+}
+
+export type ThreadRouteOptions<Owner extends { id: string }, View extends { comments: CommentView[] }> = {
+  /** The address of the threads of one owner. */
+  path: string;
+  service: Discussions<View>;
+  /** Checks who asks and for what. Answers the request itself and returns nothing when refused. */
+  enter(
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<{ actor: Actor; owner: Owner } | undefined>;
+  /** Tells others about a change. There is no thread when it was deleted. */
+  announce(owner: Owner, threadId: string, thread?: View, notified?: readonly string[]): void;
+};
+
+/** Replying, and changing or deleting what was written. It works the same for every kind of thread. */
+export function registerThreadRoutes<
+  Owner extends { id: string },
+  View extends { comments: CommentView[] },
+>(scope: FastifyInstance, options: ThreadRouteOptions<Owner, View>): void {
+  const { path, service, enter, announce } = options;
+  scope.delete(`${path}/:threadId`, async (request, reply) => {
+    const context = await enter(request, reply);
+    if (!context) return reply;
+    const { owner, actor } = context;
+    const { threadId } = threadOf(request);
+    await service.removeThread(owner.id, threadId, actor);
+    announce(owner, threadId);
+    return reply.send({ ok: true });
+  });
+  scope.post(`${path}/:threadId/replies`, async (request, reply) => {
+    const context = await enter(request, reply);
+    if (!context) return reply;
+    const { owner, actor } = context;
+    const { threadId } = threadOf(request);
+    const text = replySchema.parse(request.body);
+    const { thread, notified } = await service.reply(owner.id, threadId, actor, text);
+    announce(owner, threadId, thread, notified);
+    return reply.code(201).send(thread);
+  });
+  scope.patch(`${path}/:threadId/replies/:commentId`, async (request, reply) => {
+    const context = await enter(request, reply);
+    if (!context) return reply;
+    const { owner, actor } = context;
+    const { threadId, commentId } = threadOf(request);
+    const text = replySchema.parse(request.body);
+    const { thread, notified } = await service.edit(owner.id, threadId, commentId, actor, text);
+    announce(owner, threadId, thread, notified);
+    return reply.send(thread);
+  });
+  scope.delete(`${path}/:threadId/replies/:commentId`, async (request, reply) => {
+    const context = await enter(request, reply);
+    if (!context) return reply;
+    const { owner, actor } = context;
+    const { threadId, commentId } = threadOf(request);
+    announce(owner, threadId, await service.remove(owner.id, threadId, commentId, actor));
+    return reply.send({ ok: true });
+  });
+}
 
 /** Comments are not part of the document, so undo and copying layers never touch them. */
 export async function registerCommentRoutes(
   app: FastifyInstance,
   { service, requireUser, requireFile, announce, tell }: CommentRouteOptions,
 ): Promise<void> {
+  const path = '/api/files/:fileId/comments';
   await app.register(async (scope) => {
-    scope.setErrorHandler(async (error, _request, reply) => {
-      if (error instanceof z.ZodError)
-        return reply
-          .code(400)
-          .send({ error: 'invalid_comment', message: 'Write something first, up to 5,000 characters.' });
-      if (!(error instanceof CommentError)) throw error;
-      return error.code === 'forbidden'
-        ? reply.code(403).send({ error: 'forbidden', message: 'Only the person who wrote it can change this.' })
-        : reply.code(404).send({ error: 'not_found', message: 'This comment no longer exists.' });
-    });
-
-    /** Checks who asks and for which file before anything else is looked at. */
+    answerCommentErrors(scope);
     const enter = async (request: FastifyRequest, reply: FastifyReply) => {
       const actor = await requireUser(request, reply);
-      if (!actor) return undefined;
-      const file = await requireFile(request, reply);
-      if (!file) return undefined;
-      const { threadId, commentId } = request.params as Partial<Params>;
-      for (const id of [threadId, commentId])
-        if (id !== undefined && !idSchema.safeParse(id).success) throw new CommentError('not_found');
-      return { actor, fileId: file.id, threadId: threadId!, commentId: commentId! };
+      const owner = actor && (await requireFile(request, reply));
+      return owner && { actor, owner };
     };
-    const publish = (fileId: string, thread: ThreadView) => {
-      announce(fileId, 'comment_thread', { thread });
-      return thread;
-    };
-    const publishChange = (fileId: string, { thread, notified }: Change) => {
+    const publish = (
+      file: { id: string },
+      threadId: string,
+      thread?: object,
+      notified: readonly string[] = [],
+    ) => {
       for (const userId of notified) tell(userId, 'notification');
-      return publish(fileId, thread);
+      if (thread) announce(file.id, 'comment_thread', { thread });
+      else announce(file.id, 'comment_thread_deleted', { threadId });
     };
 
-    scope.get('/api/files/:fileId/comments', async (request, reply) => {
+    scope.get(path, async (request, reply) => {
       const context = await enter(request, reply);
       if (!context) return reply;
-      const [threads, people] = await Promise.all([service.list(context.fileId), service.people()]);
+      const [threads, people] = await Promise.all([service.list(context.owner.id), service.people()]);
       return reply.send({ threads, people });
     });
-    scope.post('/api/files/:fileId/comments', async (request, reply) => {
+    scope.post(path, async (request, reply) => {
       const context = await enter(request, reply);
       if (!context) return reply;
+      const { owner, actor } = context;
       const { body, mentions, ...at } = startSchema.parse(request.body);
-      const change = await service.start(context.fileId, context.actor, at, { body, mentions });
-      return reply.code(201).send(publishChange(context.fileId, change));
+      const { thread, notified } = await service.start(owner.id, actor, at, { body, mentions });
+      publish(owner, thread.id, thread, notified);
+      return reply.code(201).send(thread);
     });
-    scope.patch('/api/files/:fileId/comments/:threadId', async (request, reply) => {
+    scope.patch(`${path}/:threadId`, async (request, reply) => {
       const context = await enter(request, reply);
       if (!context) return reply;
-      const { fileId, threadId, actor } = context;
+      const { owner, actor } = context;
+      const { threadId } = threadOf(request);
       const change = changeSchema.parse(request.body);
-      return reply.send(publish(fileId, await service.change(fileId, threadId, actor, change)));
+      const thread = await service.change(owner.id, threadId, actor, change);
+      publish(owner, threadId, thread);
+      return reply.send(thread);
     });
-    scope.delete('/api/files/:fileId/comments/:threadId', async (request, reply) => {
-      const context = await enter(request, reply);
-      if (!context) return reply;
-      await service.removeThread(context.fileId, context.threadId, context.actor);
-      announce(context.fileId, 'comment_thread_deleted', { threadId: context.threadId });
-      return reply.send({ ok: true });
-    });
-    scope.post('/api/files/:fileId/comments/:threadId/replies', async (request, reply) => {
-      const context = await enter(request, reply);
-      if (!context) return reply;
-      const change = await service.reply(
-        context.fileId,
-        context.threadId,
-        context.actor,
-        replySchema.parse(request.body),
-      );
-      return reply.code(201).send(publishChange(context.fileId, change));
-    });
-    const ONE = '/api/files/:fileId/comments/:threadId/replies/:commentId';
-    scope.patch(ONE, async (request, reply) => {
-      const context = await enter(request, reply);
-      if (!context) return reply;
-      const { fileId, threadId, commentId, actor } = context;
-      const text = replySchema.parse(request.body);
-      return reply.send(
-        publishChange(fileId, await service.edit(fileId, threadId, commentId, actor, text)),
-      );
-    });
-    scope.delete(ONE, async (request, reply) => {
-      const context = await enter(request, reply);
-      if (!context) return reply;
-      const { fileId, threadId, commentId, actor } = context;
-      const thread = await service.remove(fileId, threadId, commentId, actor);
-      if (thread) publish(fileId, thread);
-      else announce(fileId, 'comment_thread_deleted', { threadId });
-      return reply.send({ ok: true });
-    });
+    registerThreadRoutes(scope, { path, service, enter, announce: publish });
 
     scope.get('/api/notifications', async (request, reply) => {
       const user = await requireUser(request, reply);
@@ -136,8 +180,7 @@ export async function registerCommentRoutes(
     scope.post('/api/notifications/read', async (request, reply) => {
       const user = await requireUser(request, reply);
       if (!user) return reply;
-      const { threadId } = z.object({ threadId: z.string().uuid().optional() }).parse(request.body ?? {});
-      await service.markRead(user.id, threadId);
+      await service.markRead(user.id, readSchema.parse(request.body ?? {}).threadId);
       return reply.send({ ok: true });
     });
   });

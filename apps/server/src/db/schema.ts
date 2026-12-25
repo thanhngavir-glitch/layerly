@@ -3,7 +3,6 @@ import {
   customType,
   doublePrecision,
   integer,
-  jsonb,
   pgTable,
   text,
   timestamp,
@@ -13,6 +12,8 @@ import {
   index,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { commentNoticesTable, commentsTable } from './comment-tables.js';
+
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 
 export const users = pgTable(
@@ -130,47 +131,10 @@ export const commentThreads = pgTable(
   (table) => ({ fileIndex: index('comment_threads_file_idx').on(table.fileId, table.createdAt) }),
 );
 
-export type Mention = { id: string; name: string };
-export const comments = pgTable(
-  'comments',
-  {
-    id: uuid('id').defaultRandom().primaryKey(),
-    threadId: uuid('thread_id')
-      .notNull()
-      .references(() => commentThreads.id, { onDelete: 'cascade' }),
-    authorId: uuid('author_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    body: text('body').notNull(),
-    mentions: jsonb('mentions').$type<Mention[]>().notNull().default([]),
-    editedAt: timestamp('edited_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => ({ threadIndex: index('comments_thread_idx').on(table.threadId, table.createdAt) }),
-);
-
-export const notifications = pgTable(
-  'notifications',
-  {
-    id: uuid('id').defaultRandom().primaryKey(),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    commentId: uuid('comment_id')
-      .notNull()
-      .references(() => comments.id, { onDelete: 'cascade' }),
-    kind: text('kind').$type<'mention' | 'reply'>().notNull(),
-    readAt: timestamp('read_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => ({
-    onePerComment: uniqueIndex('notifications_user_comment_unique').on(
-      table.userId,
-      table.commentId,
-    ),
-    userIndex: index('notifications_user_idx').on(table.userId, table.createdAt),
-  }),
-);
+export type { Mention } from './comment-tables.js';
+const userId = () => users.id;
+export const comments = commentsTable('comments', () => commentThreads.id, userId);
+export const notifications = commentNoticesTable('notifications', () => comments.id, userId);
 
 export type User = typeof users.$inferSelect;
 export type FileRecord = typeof files.$inferSelect;
