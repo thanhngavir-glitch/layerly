@@ -78,6 +78,18 @@ Lệnh chạy là `pnpm bench:components`. Script tạo 2.000 instance của m�
 
 Đo ngày 2026-12-25 trên máy dev Apple M5. Khi máy bận, p95 của cột bên phải lên tới 50 ms.
 
+File không có component không chậm đi. Đo xen kẽ ba lượt với bản trước khi có component, trên file 10.000 layer, trung vị của lượt tốt nhất
+
+| Thao tác | Trước | Sau |
+|---|---:|---:|
+| Tạo 10.000 layer | 2.083 ms | 1.554 ms |
+| Tính lần đầu khi mở | 530 ms | 368 ms |
+| Kéo một layer | 0,037 ms | 0,036 ms |
+| Kéo một frame có 99 layer | 0,188 ms | 0,161 ms |
+| Kéo 20 frame có 99 layer | 5,0 ms | 3,6 ms |
+
+Máy có tiến trình khác chạy cùng lúc nên chênh lệch nhỏ là nhiễu. `pnpm bench:render` và `pnpm bench:layers` chạy lại cùng ngày: hai ca render vẫn đạt cổng trên cả ba trình duyệt, còn cuộn Layers rớt 0,33% frame trên Chromium, 0,67% trên Firefox và 0% trên WebKit.
+
 ## Kho PSD và trang xem PSD
 
 Đo ngày 2026-12-24 trên máy dev Apple M5 với 8 file PSD thật của team (mã F01–F48), app và trình duyệt chạy trên cùng máy. File không nằm trong repo. Test tự động đọc chúng qua biến môi trường `PSD_SAMPLES_DIR` và `PSD_SAMPLES_MAP`, và bỏ qua phần này khi thiếu.
