@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, type ReadStream } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import {
   mkdir,
   open,
@@ -12,6 +12,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
+import { collect, StorageError, type ObjectStorage } from '../../storage/index.js';
 import { HEAD_BYTES, type BlobKind } from './kinds.js';
 
 export type BlobInfo = { hash: string; size: number; type: string };
@@ -36,6 +37,8 @@ export class BlobError extends Error {
 }
 
 export type BlobStoreOptions = {
+  storage: ObjectStorage;
+  /** Files are put together here, and stored when they are complete and right. */
   dataDir: string;
   kinds: BlobKind[];
   /** Proxies often refuse requests above 100 MB, so large files arrive in parts of this size. */
@@ -50,18 +53,19 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const MANIFEST = 'upload.json';
 const MAX_OPEN_UPLOADS = 20;
 
+export const blobKey = (hash: string) => `blobs/${hash}`;
+
 export function isBlobHash(value: unknown): value is string {
   return typeof value === 'string' && HASH.test(value);
 }
 
 /**
  * Keeps files under the SHA-256 of their content, so the same file is stored once and never
- * changes. Everything lives in the data folder; no database is involved.
+ * changes. No database is involved.
  */
 export class BlobStore {
   readonly partSize: number;
   readonly maxBytes: number;
-  private readonly directory: string;
   private readonly unfinished: string;
   private readonly uploadTtlMs: number;
   private readonly completing = new Map<string, Promise<BlobInfo>>();
@@ -70,12 +74,11 @@ export class BlobStore {
     this.partSize = options.partSize ?? 32 * 1024 * 1024;
     this.uploadTtlMs = options.uploadTtlMs ?? 24 * 3_600_000;
     this.maxBytes = Math.max(...options.kinds.map((kind) => kind.maxBytes));
-    this.directory = join(options.dataDir, 'blobs');
     // Backups skip `derived`, and moving a finished file inside one volume is instant.
     this.unfinished = join(options.dataDir, 'derived', 'uploads');
   }
 
-  /** Reads the content once: checks its kind and size, hashes it and writes it to disk. */
+  /** Reads the content once: checks its kind and size, hashes it and stores it. */
   async save(content: AsyncIterable<Uint8Array>, expectedHash?: string): Promise<BlobInfo> {
     await mkdir(this.unfinished, { recursive: true });
     const draft = join(this.unfinished, `${randomUUID()}.tmp`);
@@ -105,9 +108,9 @@ export class BlobStore {
         throw new BlobError('hash_mismatch', 'The file was damaged on the way. Upload it again.');
       await file.sync();
       await file.close();
-      const target = this.pathOf(digest);
-      await mkdir(this.directory, { recursive: true });
-      if (!(await stat(target).catch(() => undefined))) await rename(draft, target);
+      const { storage } = this.options;
+      const known = await storage.head(blobKey(digest));
+      if (known?.size !== size) await storage.adopt(blobKey(digest), draft);
       return { hash: digest, size, type: kind!.type };
     } finally {
       await file.close().catch(() => undefined);
@@ -115,23 +118,17 @@ export class BlobStore {
     }
   }
 
-  async find(hash: string): Promise<StoredBlob | undefined> {
+  /**
+   * Describes a stored file. For showing it, `mayBeCached` is good enough. Whoever relies on it
+   * being stored has to ask the storage itself.
+   */
+  async find(hash: string, mayBeCached = false): Promise<StoredBlob | undefined> {
     if (!isBlobHash(hash)) return undefined;
-    const file = await open(this.pathOf(hash), 'r').catch(() => undefined);
-    if (!file) return undefined;
-    try {
-      const { size } = await file.stat();
-      const { buffer, bytesRead } = await file.read(Buffer.alloc(HEAD_BYTES), 0, HEAD_BYTES, 0);
-      const kind = this.kindOf(buffer.subarray(0, bytesRead));
-      return kind && { hash, size, type: kind.type, inline: kind.inline };
-    } finally {
-      await file.close();
-    }
-  }
-
-  read(hash: string): ReadStream {
-    if (!isBlobHash(hash)) throw notFound();
-    return createReadStream(this.pathOf(hash));
+    const { storage } = this.options;
+    if (!mayBeCached && !(await storage.head(blobKey(hash)))) return undefined;
+    const start = await storage.read(blobKey(hash), { start: 0, end: HEAD_BYTES - 1 });
+    const kind = start && this.kindOf(await collect(start.stream));
+    return kind && { hash, size: start.size, type: kind.type, inline: kind.inline };
   }
 
   // ---- Uploads in parts
@@ -216,9 +213,20 @@ export class BlobStore {
     const joined = async function* () {
       for (let part = 0; part < count; part += 1) yield* createReadStream(join(folder, `${part}.part`));
     };
+    const drop = () => rm(folder, { recursive: true, force: true });
     const completion = this.save(joined(), manifest.sha256)
-      // Joined parts that are wrong stay wrong, so they are dropped as well.
-      .finally(() => rm(folder, { recursive: true, force: true }))
+      .then(
+        async (blob) => {
+          await drop();
+          return blob;
+        },
+        async (error: unknown) => {
+          // Joined parts that are wrong stay wrong. When only the storage is away, they are kept,
+          // and nobody has to send them again.
+          if (!(error instanceof StorageError)) await drop();
+          throw error;
+        },
+      )
       .finally(() => this.completing.delete(id));
     this.completing.set(id, completion);
     return completion;
@@ -248,10 +256,6 @@ export class BlobStore {
 
   private kindOf(head: Buffer): BlobKind | undefined {
     return this.options.kinds.find((kind) => kind.matches(head));
-  }
-
-  private pathOf(hash: string): string {
-    return join(this.directory, hash);
   }
 
   private async uploadIds(): Promise<string[]> {

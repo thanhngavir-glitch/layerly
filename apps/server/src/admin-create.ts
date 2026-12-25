@@ -1,3 +1,4 @@
+import { loadEnv } from '../env.mjs';
 import { createDatabase, closeDatabase, migrateDatabase } from './db/index.js';
 import { users } from './db/schema.js';
 import { eq } from 'drizzle-orm';
@@ -8,6 +9,7 @@ if (!email) {
   console.error('Usage: pnpm admin:create <email>');
   process.exit(1);
 }
+loadEnv();
 const config = loadConfig({ ...process.env, NODE_ENV: 'development' });
 const { db, sql } = createDatabase(config.DATABASE_URL);
 try {

@@ -1,6 +1,8 @@
+import { loadEnv } from '../env.mjs';
 import { loadConfig } from './config.js';
 import { closeDatabase, createDatabase, migrateDatabase } from './db/index.js';
 import { PROCESSING_TIMEOUT_MS, PsdLibrary } from './modules/psd-library/index.js';
+import { openStorage } from './storage/index.js';
 
 const USAGE = `Usage:
   psd-admin rebuild        Makes all previews and layer pictures again from the original files
@@ -14,12 +16,16 @@ if (command !== 'rebuild' && !isPurge) {
   process.exit(1);
 }
 
+loadEnv();
 const config = loadConfig({ ...process.env, NODE_ENV: 'development' });
 const { db, sql } = createDatabase(config.DATABASE_URL);
 try {
+  const storage = openStorage(config);
+  await storage.check();
   await migrateDatabase(db);
   const library = new PsdLibrary({
     db,
+    storage,
     dataDir: config.DATA_DIR,
     limits: { memory: config.PSD_MEMORY_MB * 1024 * 1024, timeoutMs: PROCESSING_TIMEOUT_MS },
     log: { error: (entry: unknown) => console.error(entry) },

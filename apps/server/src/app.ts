@@ -1,4 +1,3 @@
-import { mkdir } from 'node:fs/promises';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
@@ -21,6 +20,7 @@ import { ThumbnailStore } from './modules/files/thumbnails.js';
 import { roleFor } from './modules/permissions/index.js';
 import { psdKind, registerPsdLibrary } from './modules/psd-library/index.js';
 import { isAllowedOrigin, registerSecurity } from './security.js';
+import { openStorage, StorageError, type ObjectStorage } from './storage/index.js';
 import { RoomManager } from './sync/room-manager.js';
 import { decodeBytes, syncMessageSchema } from './sync/protocol.js';
 
@@ -38,12 +38,14 @@ export type AppOptions = {
 export type DesignStudioApp = FastifyInstance & {
   auth: AuthService;
   rooms: RoomManager;
+  storage: ObjectStorage;
   /** Everything that answers requests, so that access can be checked for all of it. */
   routes: { method: string; url: string }[];
 };
 
 const LIVENESS_INTERVAL_MS = 5000;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const CLEANUP_INTERVAL_MS = 3_600_000;
 const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 /** What a new file may start with. Its pictures are stored before and only named here. */
 const MAX_CONTENT_BYTES = 16 * 1024 * 1024;
@@ -81,32 +83,43 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     fastify.log as unknown as { error: (...args: any[]) => void },
   );
   const fileService = new FileService(options.db);
-  const thumbnails = new ThumbnailStore(options.config.DATA_DIR);
+  const storage = openStorage(options.config);
+  const thumbnails = new ThumbnailStore(storage);
   const maxImageBytes = options.config.MAX_IMAGE_MB * 1024 * 1024;
   const maxPsdBytes = options.config.MAX_PSD_MB * 1024 * 1024;
   const blobs = new BlobStore({
+    storage,
     dataDir: options.config.DATA_DIR,
     kinds: [...imageKinds(maxImageBytes), psdKind(maxPsdBytes)],
   });
   const rooms = new RoomManager(
     options.db,
-    options.config.DATA_DIR,
+    storage,
     options.appVersion ?? '0.1.0',
     fastify.log as unknown as { error: (...args: any[]) => void },
     options.config.SNAPSHOT_RETENTION_HOURS * 3_600_000,
   );
   fastify.auth = auth;
   fastify.rooms = rooms;
+  fastify.storage = storage;
   fastify.routes = [];
   fastify.addHook('onRoute', ({ method, url }) => {
     for (const each of [method].flat()) fastify.routes.push({ method: each, url });
+  });
+  // Browsers try again after this answer, and none of them takes it for a missing file.
+  fastify.setErrorHandler(async (error, request, reply) => {
+    if (!(error instanceof StorageError)) throw error;
+    request.log.error({ event: 'storage_failed', error: error.message });
+    return reply.code(503).header('cache-control', 'no-store').send({
+      error: 'storage_unavailable',
+      message: 'Files cannot be reached right now. Try again in a moment.',
+    });
   });
   registerSecurity(fastify, options.config.origins);
   await fastify.register(fastifyCookie);
   await fastify.register(fastifyWebsocket);
   const staticDir = options.staticDir ?? options.config.STATIC_DIR;
   if (staticDir) await fastify.register(fastifyStatic, { root: staticDir, prefix: '/', wildcard: true });
-  await mkdir(options.config.DATA_DIR, { recursive: true });
 
   const sessionCookie = 'design_studio_session';
   const currentUser = async (request: FastifyRequest) =>
@@ -326,7 +339,10 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     if (!file || file.ownerId !== user.id) return reply.code(404).send({ error: 'not_found' });
     await fileService.remove(file.id);
     await rooms.closeFile(file.id);
-    await thumbnails.remove(file.id);
+    // The file is gone already, also when its picture has to stay for now.
+    await thumbnails.remove(file.id).catch((error: unknown) => {
+      request.log.error({ event: 'thumbnail_not_removed', error: String(error) });
+    });
     return reply.send({ ok: true });
   });
   fastify.addContentTypeParser(
@@ -365,7 +381,7 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     const { origins } = options.config;
     return origin ? isAllowedOrigin(origin, origins, host) : origins.length === 0;
   };
-  await registerBlobRoutes(fastify, { store: blobs, requireUser });
+  await registerBlobRoutes(fastify, { storage, store: blobs, requireUser });
   await registerCommentRoutes(fastify, {
     service: new CommentService(options.db),
     requireUser,
@@ -375,6 +391,7 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
   });
   await registerPsdLibrary(fastify, {
     db: options.db,
+    storage,
     dataDir: options.config.DATA_DIR,
     memory: options.config.PSD_MEMORY_MB * 1024 * 1024,
     maxBytes: maxPsdBytes,
@@ -421,6 +438,8 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
           },
           'Invalid sync message',
         );
+        // The file cannot be opened now. The browser connects again by itself.
+        if (error instanceof StorageError) return socket.close(1013, 'storage unavailable');
         socket.send(
           JSON.stringify({
             type: 'error',
@@ -462,11 +481,20 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
       ? reply.sendFile('index.html')
       : reply.code(404).send({ error: 'not_found' }),
   );
+  const cleanUp = () =>
+    void storage.cleanUp().catch((error: unknown) => {
+      fastify.log.error({ event: 'storage_cleanup_failed', error: String(error) });
+    });
+  let cleaning: ReturnType<typeof setInterval> | undefined;
   fastify.addHook('onReady', async () => {
+    cleanUp();
+    cleaning = setInterval(cleanUp, CLEANUP_INTERVAL_MS);
+    cleaning.unref();
     const { DEMO_AUTO_LOGIN, DEMO_PASSWORD } = options.config;
     if (DEMO_AUTO_LOGIN === '1' && DEMO_PASSWORD) await auth.setDemoPassword(DEMO_PASSWORD);
   });
   fastify.addHook('onClose', async () => {
+    clearInterval(cleaning);
     await rooms.close();
     if (options.sql) await options.sql.end({ timeout: 5 });
   });

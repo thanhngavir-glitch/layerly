@@ -2,13 +2,16 @@ import { EventEmitter } from 'node:events';
 import { and, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
 import { projects } from '../projects/tables.js';
+import { StorageError, type ObjectStorage } from '../../storage/index.js';
 import { PsdQueue, type QueueLog } from './queue.js';
-import { runWorker, type WorkerLimits } from './run-worker.js';
-import { exists, PsdStorage } from './storage.js';
+import { ProcessingError, runWorker, type WorkerLimits } from './run-worker.js';
+import { PsdStorage } from './storage.js';
 import { psdAssets, psdLayers, type PsdAsset, type PsdLayer } from './tables.js';
 
 export type PsdLibraryOptions = {
   db: Database;
+  storage: ObjectStorage;
+  /** Where files in progress are. */
   dataDir: string;
   limits: WorkerLimits;
   log: QueueLog;
@@ -55,7 +58,7 @@ export class PsdLibrary {
 
   constructor(private readonly options: PsdLibraryOptions) {
     this.db = options.db;
-    this.storage = new PsdStorage(options.dataDir);
+    this.storage = new PsdStorage(options.storage, options.dataDir);
     this.queue = new PsdQueue({
       ...options,
       storage: this.storage,
@@ -204,32 +207,45 @@ export class PsdLibrary {
   /** Whether the pictures are there. After restoring a backup they have to be made again. */
   async hasPictures(asset: PsdAsset): Promise<boolean> {
     if (asset.status !== 'ready') return false;
-    if (await exists(this.storage.manifest(asset.hash))) return true;
+    if (await this.storage.hasPictures(asset.hash)) return true;
     await this.process(asset);
     return false;
   }
 
   /**
-   * The PNG of a layer, or of a group as it looks in the file. Returns nothing when there is
-   * nothing to see. Groups are put together once and kept.
+   * Where the PNG of a layer is stored, or of a group as it looks in the file. Returns nothing
+   * when there is nothing to see. Groups are put together once and kept.
    */
   async nodePicture({ hash }: PsdAsset, layer: PsdLayer): Promise<string | undefined> {
     if (layer.kind !== 'group')
       return layer.pictureHash ? this.storage.picture(hash, layer.pictureHash) : undefined;
     const target = this.storage.group(hash, layer.nodeId);
-    if (await exists(target)) return target;
+    if (await this.storage.objects.head(target, true)) return target;
     const running = this.groups.get(target);
     if (running) return running;
-    const folder = this.storage.folder(hash);
-    const task = { type: 'group', folder, nodeId: layer.nodeId, target } as const;
     // One at a time, because each of them may need a lot of memory.
-    const work = this.lastGroup.then(async () => {
-      const { isEmpty } = await runWorker(task, this.options.limits);
-      return isEmpty ? undefined : target;
-    });
+    const work = this.lastGroup.then(() => this.composeGroup(hash, layer.nodeId, target));
     this.lastGroup = work.catch(() => undefined);
     this.groups.set(target, work);
     return work.finally(() => this.groups.delete(target));
+  }
+
+  private async composeGroup(
+    hash: string,
+    nodeId: number,
+    target: string,
+  ): Promise<string | undefined> {
+    const work = await this.storage.openGroup(hash, nodeId);
+    if (!work) throw new ProcessingError('Some pictures of this file are missing');
+    try {
+      const task = { type: 'group', folder: work.path, nodeId, target: work.draft } as const;
+      const { isEmpty } = await runWorker(task, this.options.limits);
+      if (isEmpty) return undefined;
+      await this.storage.objects.adopt(target, work.draft);
+      return target;
+    } finally {
+      await work.release();
+    }
   }
 
   // ---- Maintenance
@@ -245,6 +261,10 @@ export class PsdLibrary {
     await this.db.update(psdAssets).set({ status: 'queued', error: null, attempts: 0 });
     this.queue.wake();
     await this.queue.idle();
+    if (this.queue.isPaused) {
+      await this.queue.stop();
+      throw new StorageError('The storage went away. Start again when it is back');
+    }
     const failed = await findFailed();
     return {
       ready: await this.db.$count(psdAssets, eq(psdAssets.status, 'ready')),
@@ -253,7 +273,7 @@ export class PsdLibrary {
   }
 
   /**
-   * Forgets files that were deleted before this time. An original leaves the disk only when no
+   * Forgets files that were deleted before this time. An original leaves the storage only when no
    * entry uses it any more, deleted or not.
    */
   async purge(before: Date): Promise<{ entries: number; originals: number }> {

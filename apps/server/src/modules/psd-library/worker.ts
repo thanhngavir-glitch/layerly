@@ -53,6 +53,7 @@ async function withPictures<T>(
 ): Promise<T> {
   const images = new Map<string, any>();
   const load = async (node: PsdNode): Promise<void> => {
+    // `picturesOf` lists the same ones for whoever has to fetch them first.
     for (const picture of [node.picture, node.shape, node.mask?.picture]) {
       if (!picture || images.has(picture.hash)) continue;
       const png = sharp(join(folder, 'pictures', `${picture.hash}.png`))

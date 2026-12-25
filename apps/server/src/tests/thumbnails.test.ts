@@ -43,7 +43,11 @@ beforeAll(async () => {
   sql = database.sql;
   await sql`TRUNCATE users, sessions, password_reset_tokens, files CASCADE`;
   const dataDir = mkdtempSync(join(tmpdir(), 'design-studio-thumbnails-'));
-  const config = loadConfig({ NODE_ENV: 'development', DATA_DIR: dataDir });
+  const config = loadConfig({
+    NODE_ENV: 'development',
+    DATABASE_URL: database.url,
+    DATA_DIR: dataDir,
+  });
   app = await buildApp({ config, db: database.db });
   owner = await signup('owner@example.com');
   other = await signup('other@example.com');

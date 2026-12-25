@@ -17,6 +17,7 @@ let sql: SqlClient;
 let auth: AuthService;
 const config = loadConfig({
   NODE_ENV: 'development',
+  DATABASE_URL: SERVER_URL,
   ALLOWED_EMAIL_DOMAINS: '',
   LOGIN_EMAIL_MAX: '20',
   LOGIN_IP_MAX: '100',

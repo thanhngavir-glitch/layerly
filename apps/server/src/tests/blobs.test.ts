@@ -10,6 +10,7 @@ import { buildApp, type DesignStudioApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { closeDatabase, type SqlClient } from '../db/index.js';
 import { BlobStore, imageKinds, registerBlobRoutes, type BlobKind } from '../modules/blobs/index.js';
+import { LocalStorage } from '../storage/index.js';
 import { openTestDatabase } from './test-database.js';
 
 const sha256 = (content: Buffer) => createHash('sha256').update(content).digest('hex');
@@ -61,9 +62,11 @@ const sendPart = (id: string, content: Buffer, part: number, user?: string) =>
 beforeEach(async () => {
   await server?.close();
   dataDir = mkdtempSync(join(tmpdir(), 'design-studio-blobs-'));
-  store = new BlobStore({ dataDir, kinds: [...imageKinds(LIMIT), archive], partSize: PART });
+  const storage = new LocalStorage(dataDir);
+  store = new BlobStore({ storage, dataDir, kinds: [...imageKinds(LIMIT), archive], partSize: PART });
   server = Fastify();
   await registerBlobRoutes(server, {
+    storage,
     store,
     requireUser: async (request, reply) => {
       const id = request.headers['x-user'];
@@ -295,6 +298,7 @@ describe('inside the app', () => {
     sql = database.sql;
     const config = loadConfig({
       NODE_ENV: 'development',
+      DATABASE_URL: database.url,
       DATA_DIR: mkdtempSync(join(tmpdir(), 'design-studio-blobs-app-')),
       MAX_IMAGE_MB: '1',
     });

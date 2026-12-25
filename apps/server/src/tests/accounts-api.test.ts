@@ -10,7 +10,7 @@ import { buildApp, type DesignStudioApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
 import { files, passwordResetTokens, users } from '../db/schema.js';
-import { openTestDatabase } from './test-database.js';
+import { openTestDatabase, SERVER_URL } from './test-database.js';
 
 let db: Database;
 let sql: SqlClient;
@@ -20,7 +20,12 @@ const dataDir = mkdtempSync(join(tmpdir(), 'design-studio-accounts-'));
 
 async function start(settings: Record<string, string> = {}): Promise<void> {
   if (app) await app.close();
-  const config = loadConfig({ NODE_ENV: 'development', DATA_DIR: dataDir, ...settings });
+  const config = loadConfig({
+    NODE_ENV: 'development',
+    DATABASE_URL: SERVER_URL,
+    DATA_DIR: dataDir,
+    ...settings,
+  });
   app = await buildApp({ config, db });
 }
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';

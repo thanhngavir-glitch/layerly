@@ -164,6 +164,7 @@ export class AuthService {
   private async demoUser(index: number): Promise<typeof users.$inferSelect> {
     const email = `demo${index}@example.com`;
     const isAdmin = index === 1;
+    await this.renameDemoUser(index, email);
     await this.db
       .insert(users)
       .values({ email, name: `Demo ${index}`, isAdmin })
@@ -173,6 +174,15 @@ export class AuthService {
     const user = (await this.db.select().from(users).where(eq(users.email, email)).limit(1))[0];
     if (!user) throw new Error('User creation failed');
     return user;
+  }
+  /** Demos used other addresses before. The same person goes on, with all of their files. */
+  private async renameDemoUser(index: number, email: string): Promise<void> {
+    const known = sql`EXISTS (SELECT 1 FROM ${users} WHERE ${users.email} = ${email})`;
+    const old = sql`(SELECT ${users.id} FROM ${users} WHERE ${users.name} = ${`Demo ${index}`} AND ${users.email} LIKE ${`demo${index}@%`} ORDER BY ${users.createdAt} LIMIT 1)`;
+    await this.db
+      .update(users)
+      .set({ email })
+      .where(and(sql`NOT ${known}`, sql`${users.id} = ${old}`));
   }
   async getSession(token: string | undefined): Promise<typeof users.$inferSelect | undefined> {
     if (!token) return undefined;

@@ -3,6 +3,7 @@ export { registerBlobRoutes, type BlobRouteOptions } from './routes.js';
 export {
   BlobError,
   BlobStore,
+  blobKey,
   isBlobHash,
   type BlobErrorCode,
   type BlobInfo,

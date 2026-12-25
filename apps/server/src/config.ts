@@ -1,16 +1,25 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import type { S3Settings } from './storage/s3.js';
 
 const MIN_CODE_LENGTH = 8;
 const isOn = (value: string | undefined) => value === '1' || value === 'true';
+/** Files with settings often have the name of a variable and nothing after it. */
+const orEmpty = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema);
+const FOLDERS = /^[\w-][\w.-]*(\/[\w-][\w.-]*)*\/?$/;
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().default('0.0.0.0'),
   PORT: z.coerce.number().int().positive().default(4322),
-  DATABASE_URL: z
-    .string()
-    .default('postgres://design_studio:design_studio@localhost:5433/design_studio'),
+  DATABASE_URL: orEmpty(
+    z
+      .string('is required, for example in .env')
+      .refine((value) => /^postgres(ql)?:/.test(value) && URL.canParse(value), {
+        message: 'is not an address like postgres://name@host:5432/database',
+      }),
+  ),
   DATA_DIR: z.string().default('./data'),
   TLS_CERT_FILE: z.string().optional(),
   TLS_KEY_FILE: z.string().optional(),
@@ -22,6 +31,20 @@ const envSchema = z.object({
   LOGIN_WINDOW_MINUTES: z.coerce.number().positive().default(15),
   FEATURE_FLAGS: z.string().default(''),
   STATIC_DIR: z.string().optional(),
+  /** Where files are kept: `local` is the data folder, `s3` is a bucket. */
+  STORAGE_DRIVER: orEmpty(z.enum(['local', 's3']).default('local')),
+  /** The address of a service that works like S3. Empty for AWS itself. */
+  S3_ENDPOINT: orEmpty(z.url({ protocol: /^https?$/, error: 'is not an http address' }).optional()),
+  S3_REGION: orEmpty(z.string().default('us-east-1')),
+  S3_BUCKET: orEmpty(z.string().optional()),
+  /** A folder in the bucket, so that several apps can share one. */
+  S3_PREFIX: orEmpty(z.string().regex(FOLDERS, 'is not the name of a folder').optional()),
+  S3_ACCESS_KEY_ID: orEmpty(z.string().optional()),
+  S3_SECRET_ACCESS_KEY: orEmpty(z.string().optional()),
+  /** For MinIO and others that do not give every bucket an address of its own. */
+  S3_FORCE_PATH_STYLE: z.string().default('false'),
+  /** How much of the disk copies of files from S3 may take. */
+  S3_CACHE_MB: orEmpty(z.coerce.number().nonnegative().default(2048)),
   /** The largest picture that can be placed on the canvas. */
   MAX_IMAGE_MB: z.coerce.number().positive().default(100),
   /** The largest PSD or PSB that can be uploaded. */
@@ -39,7 +62,7 @@ const envSchema = z.object({
     .trim()
     .default('')
     .refine((code) => !code || code.length >= MIN_CODE_LENGTH, {
-      message: `SIGNUP_CODE needs at least ${MIN_CODE_LENGTH} characters`,
+      message: `needs at least ${MIN_CODE_LENGTH} characters`,
     }),
   /** Take the address of visitors from a proxy on this computer. Never set it without a proxy. */
   TRUST_PROXY: z.string().default('false'),
@@ -47,7 +70,8 @@ const envSchema = z.object({
   /** Set on the demo people at every start. Ignored without DEMO_AUTO_LOGIN. */
   DEMO_PASSWORD: z.string().min(8).optional(),
 });
-export type ServerConfig = z.infer<typeof envSchema> & {
+type Settings = z.infer<typeof envSchema>;
+export type ServerConfig = Settings & {
   allowedDomains: string[];
   featureFlags: string[];
   /** Every address the app may be opened at. Empty means any. */
@@ -55,9 +79,14 @@ export type ServerConfig = z.infer<typeof envSchema> & {
   /** The address in links for other people: the public one if there is one. */
   shareOrigin?: string;
   trustProxy: boolean;
+  /** Only there when files are kept in S3. */
+  s3?: S3Settings;
 };
 
-function originList(text: string): string[] {
+/** Settings that do not work. The message names them and never repeats their values. */
+export class ConfigError extends Error {}
+
+function originList(name: string, text: string): string[] {
   return text
     .split(',')
     .map((value) => value.trim())
@@ -65,12 +94,37 @@ function originList(text: string): string[] {
     .map((value) => {
       const url = URL.canParse(value) ? new URL(value) : undefined;
       if (!url || !/^https?:$/.test(url.protocol) || url.pathname !== '/' || url.search)
-        throw new Error(`"${value}" is not an address like https://design.example.com`);
+        throw new ConfigError(
+          `${name}: has something that is not an address like https://design.example.com`,
+        );
       return url.origin;
     });
 }
+
+function s3Settings(settings: Settings): S3Settings | undefined {
+  if (settings.STORAGE_DRIVER !== 's3') return undefined;
+  const { S3_BUCKET: bucket, S3_ACCESS_KEY_ID: accessKeyId, S3_PREFIX: folder } = settings;
+  const secretAccessKey = settings.S3_SECRET_ACCESS_KEY;
+  if (!bucket) throw new ConfigError('S3_BUCKET: is required when STORAGE_DRIVER is s3');
+  if (!accessKeyId !== !secretAccessKey)
+    throw new ConfigError('S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY: set both or none of them');
+  return {
+    endpoint: settings.S3_ENDPOINT,
+    region: settings.S3_REGION,
+    bucket,
+    prefix: folder ? `${folder.replace(/\/$/, '')}/` : '',
+    credentials: accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined,
+    forcePathStyle: isOn(settings.S3_FORCE_PATH_STYLE),
+  };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
-  const parsed = envSchema.parse(env);
+  const result = envSchema.safeParse(env);
+  if (!result.success)
+    throw new ConfigError(
+      result.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`).join('\n'),
+    );
+  const parsed = result.data;
   const allowedDomains = parsed.ALLOWED_EMAIL_DOMAINS.split(',')
     .map((value: string) => value.trim().toLowerCase())
     .filter(Boolean);
@@ -78,12 +132,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     .map((value: string) => value.trim())
     .filter(Boolean);
   const demoAutoLogin = isOn(parsed.DEMO_AUTO_LOGIN);
-  const ownOrigins = originList(parsed.APP_ORIGIN ?? '');
-  const publicOrigins = originList(parsed.PUBLIC_ORIGIN);
+  const ownOrigins = originList('APP_ORIGIN', parsed.APP_ORIGIN ?? '');
+  const publicOrigins = originList('PUBLIC_ORIGIN', parsed.PUBLIC_ORIGIN);
   if (demoAutoLogin && parsed.NODE_ENV !== 'development')
-    throw new Error('DEMO_AUTO_LOGIN=1 is only allowed when NODE_ENV=development');
+    throw new ConfigError('DEMO_AUTO_LOGIN=1 is only allowed when NODE_ENV=development');
   if (parsed.NODE_ENV !== 'development' && (!parsed.TLS_CERT_FILE || !parsed.TLS_KEY_FILE))
-    throw new Error('TLS_CERT_FILE and TLS_KEY_FILE are required outside development');
+    throw new ConfigError('TLS_CERT_FILE and TLS_KEY_FILE are required outside development');
   return {
     ...parsed,
     ALLOW_SIGNUP: parsed.ALLOW_SIGNUP === 'false' || parsed.ALLOW_SIGNUP === '0' ? 'false' : 'true',
@@ -94,6 +148,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     // The demo can only be opened on this computer, where each browser keeps to its own address.
     shareOrigin: demoAutoLogin ? undefined : (publicOrigins[0] ?? ownOrigins[0]),
     trustProxy: isOn(parsed.TRUST_PROXY),
+    s3: s3Settings(parsed),
   };
 }
 export function tlsOptions(config: ServerConfig): { cert: Buffer; key: Buffer } | undefined {

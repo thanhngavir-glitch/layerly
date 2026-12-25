@@ -25,6 +25,7 @@ beforeAll(async () => {
   sql = database.sql;
   const config = loadConfig({
     NODE_ENV: 'development',
+    DATABASE_URL: database.url,
     DATA_DIR: mkdtempSync(join(tmpdir(), 'design-studio-network-')),
   });
   app = await buildApp({ config, db: database.db, logStream: { write: () => {} } });

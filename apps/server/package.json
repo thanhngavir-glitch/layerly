@@ -13,6 +13,8 @@
     "db:migrate": "tsx src/db/migrate.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1197.0",
+    "@aws-sdk/lib-storage": "3.1197.0",
     "@design-studio/document": "workspace:*",
     "@design-studio/psd-io": "workspace:*",
     "@design-studio/psd-render": "workspace:*",

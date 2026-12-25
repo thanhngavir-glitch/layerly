@@ -1,8 +1,9 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
 import { projects } from '../projects/tables.js';
+import { StorageError } from '../../storage/index.js';
 import { ProcessingError, runWorker, type WorkerLimits } from './run-worker.js';
-import { exists, type PsdStorage } from './storage.js';
+import type { PsdStorage } from './storage.js';
 import { psdAssets, psdLayers, type PsdAsset } from './tables.js';
 import type { Converted } from './worker.js';
 
@@ -19,6 +20,8 @@ export type QueueOptions = {
 const MAX_ATTEMPTS = 3;
 const MAX_LAYERS = 20_000;
 const LAYERS_PER_INSERT = 1000;
+const FIRST_PAUSE_MS = 2000;
+const LONGEST_PAUSE_MS = 60_000;
 /** Files are refused by what they declare a bit before the process would be stopped. */
 const SHARE_FOR_PIXELS = 0.9;
 
@@ -26,6 +29,9 @@ const SHARE_FOR_PIXELS = 0.9;
 export class PsdQueue {
   private running: Promise<void> | undefined;
   private isAskedAgain = false;
+  /** Set while the storage cannot be reached. */
+  private pause?: ReturnType<typeof setTimeout>;
+  private pauseMs = FIRST_PAUSE_MS;
   private readonly stopping = new AbortController();
 
   constructor(private readonly options: QueueOptions) {}
@@ -42,9 +48,14 @@ export class PsdQueue {
     await storage.removeOldDrafts();
   }
 
+  /** Whether files are waiting for the storage to come back. */
+  get isPaused(): boolean {
+    return this.pause !== undefined;
+  }
+
   /** Starts working if there is something to do. Never waits. */
   wake(): void {
-    if (this.stopping.signal.aborted) return;
+    if (this.stopping.signal.aborted || this.pause) return;
     if (this.running) {
       this.isAskedAgain = true;
       return;
@@ -68,6 +79,7 @@ export class PsdQueue {
 
   async stop(): Promise<void> {
     this.stopping.abort();
+    clearTimeout(this.pause);
     await this.running;
   }
 
@@ -76,8 +88,18 @@ export class PsdQueue {
       const asset = await this.takeNext();
       if (!asset) return;
       this.options.onChange(asset);
-      await this.process(asset);
+      if (!(await this.process(asset))) return this.waitForStorage();
+      this.pauseMs = FIRST_PAUSE_MS;
     }
+  }
+
+  private waitForStorage(): void {
+    if (this.stopping.signal.aborted) return;
+    this.pause = setTimeout(() => {
+      this.pause = undefined;
+      this.wake();
+    }, this.pauseMs);
+    this.pauseMs = Math.min(this.pauseMs * 2, LONGEST_PAUSE_MS);
   }
 
   private async takeNext(): Promise<PsdAsset | undefined> {
@@ -106,13 +128,18 @@ export class PsdQueue {
     });
   }
 
-  private async process(asset: PsdAsset): Promise<void> {
+  /** Returns false when the file has to wait because the storage is away. */
+  private async process(asset: PsdAsset): Promise<boolean> {
     const { log, onChange } = this.options;
     let changed: PsdAsset | undefined;
+    let isDone = true;
     try {
       changed = await this.save(asset, await this.convert(asset));
     } catch (error) {
-      if (this.stopping.signal.aborted) {
+      isDone = !(error instanceof StorageError);
+      if (!isDone) log.error({ event: 'psd_waits_for_storage', error: (error as Error).message });
+      if (this.stopping.signal.aborted || !isDone) {
+        // Nothing is wrong with the file, so this does not count as an attempt.
         [changed] = await this.finish(asset, { status: 'queued', attempts: asset.attempts - 1 });
       } else {
         const { message, cause } = error as Error;
@@ -123,13 +150,14 @@ export class PsdQueue {
       }
     }
     if (changed) onChange(changed);
+    return isDone;
   }
 
   private async convert({ hash }: PsdAsset): Promise<Converted> {
     const { storage, limits } = this.options;
-    const source = storage.original(hash);
-    if (!(await exists(source))) throw new ProcessingError('The original file is missing');
-    const folder = await storage.startDraft(hash);
+    const work = await storage.openOriginal(hash);
+    if (!work) throw new ProcessingError('The original file is missing');
+    const { path: source, draft: folder } = work;
     try {
       const memory = limits.memory * SHARE_FOR_PIXELS;
       const result = await runWorker(
@@ -139,9 +167,8 @@ export class PsdQueue {
       );
       await storage.finishDraft(folder, hash);
       return result;
-    } catch (error) {
-      await storage.removeDraft(folder);
-      throw error;
+    } finally {
+      await work.release();
     }
   }
 

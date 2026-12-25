@@ -1,6 +1,6 @@
-import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { BlobError, isBlobHash, type BlobErrorCode, type BlobStore } from './store.js';
+import { sendObject, type ObjectStorage } from '../../storage/index.js';
+import { blobKey, BlobError, isBlobHash, type BlobErrorCode, type BlobStore } from './store.js';
 
 const STATUS: Record<BlobErrorCode, number> = {
   too_large: 413,
@@ -14,6 +14,7 @@ const STATUS: Record<BlobErrorCode, number> = {
 const CLEANUP_INTERVAL_MS = 3_600_000;
 
 export type BlobRouteOptions = {
+  storage: ObjectStorage;
   store: BlobStore;
   /** Answers the request itself and returns nothing when nobody is signed in. */
   requireUser(request: FastifyRequest, reply: FastifyReply): Promise<{ id: string } | undefined>;
@@ -24,7 +25,7 @@ type PartParams = { Params: { id: string; part: string } };
 /** Uploading and reading files. Content is always sent as `application/octet-stream`. */
 export async function registerBlobRoutes(
   app: FastifyInstance,
-  { store, requireUser }: BlobRouteOptions,
+  { storage, store, requireUser }: BlobRouteOptions,
 ): Promise<void> {
   await app.register(async (scope) => {
     // Content goes to disk while it arrives, so it is never held in memory as a whole.
@@ -55,21 +56,18 @@ export async function registerBlobRoutes(
     // Fastify answers HEAD requests from the same route.
     scope.get<{ Params: { hash: string } }>('/api/blobs/:hash', async (request, reply) => {
       if (!(await requireUser(request, reply))) return reply;
-      const blob = await store.find(request.params.hash);
+      const blob = await store.find(request.params.hash, true);
       if (!blob) return reply.code(404).send({ error: 'not_found' });
-      const etag = `"${blob.hash}"`;
       reply
-        .header('etag', etag)
-        .header('cache-control', 'private, max-age=31536000, immutable')
-        .header('x-content-type-options', 'nosniff')
-        .header('content-security-policy', "default-src 'none'; sandbox");
-      if (request.headers['if-none-match'] === etag) return reply.code(304).send();
-      return reply
-        .header('content-type', blob.type)
-        .header('content-length', blob.size)
-        .header('content-disposition', blob.inline ? 'inline' : 'attachment')
-        // An empty stream keeps the announced length.
-        .send(request.method === 'HEAD' ? Readable.from([]) : store.read(blob.hash));
+        .header('content-security-policy', "default-src 'none'; sandbox")
+        .header('content-disposition', blob.inline ? 'inline' : 'attachment');
+      return sendObject(request, reply, {
+        storage,
+        key: blobKey(blob.hash),
+        type: blob.type,
+        version: blob.hash,
+        cacheControl: 'private, max-age=31536000, immutable',
+      });
     });
 
     scope.post('/api/blobs/uploads', async (request, reply) => {

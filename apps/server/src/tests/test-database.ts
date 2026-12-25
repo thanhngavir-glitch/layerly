@@ -1,8 +1,20 @@
 import postgres from 'postgres';
+import { loadEnv } from '../../env.mjs';
 import { createDatabase, migrateDatabase, type Database, type SqlClient } from '../db/index.js';
 
-export const SERVER_URL =
-  process.env.TEST_POSTGRES_URL ?? 'postgres://design_studio@localhost:5433';
+/** The tests make databases of their own next to the one the app uses on this computer. */
+function findServer(): string {
+  loadEnv();
+  const { TEST_POSTGRES_URL, DATABASE_URL } = process.env;
+  const address = TEST_POSTGRES_URL || DATABASE_URL;
+  if (!address)
+    throw new Error(
+      'TEST_POSTGRES_URL: is required, for example in .env. `pnpm demo` writes DATABASE_URL there, which works as well.',
+    );
+  const { protocol, username, password, host } = new URL(address);
+  return `${protocol}//${username}${password ? `:${password}` : ''}@${host}`;
+}
+export const SERVER_URL = findServer();
 
 /** Every suite owns a database, so running tests never touches the demo data. */
 export async function openTestDatabase(

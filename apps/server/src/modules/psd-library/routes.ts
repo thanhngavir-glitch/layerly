@@ -1,15 +1,13 @@
-import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
 import type { WebSocket } from '@fastify/websocket';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { MANIFEST_VERSION, safeFileName } from '@design-studio/psd-io';
 import type { User } from '../../db/schema.js';
+import { sendObject } from '../../storage/index.js';
 import { BlobError, isBlobHash, type BlobKind, type BlobStore } from '../blobs/index.js';
 import type { Role, roleFor } from '../permissions/index.js';
 import type { Project, ProjectService } from '../projects/index.js';
 import { ProcessingError } from './run-worker.js';
 import type { PsdLibrary } from './service.js';
-import { exists } from './storage.js';
 import type { PsdAsset } from './tables.js';
 
 export type PsdRouteOptions = {
@@ -142,23 +140,14 @@ export async function registerPsdRoutes(
   const sendFile = async (
     request: FastifyRequest,
     reply: FastifyReply,
-    path: string,
+    key: string,
     type: string,
     version: string,
   ) => {
-    const info = await stat(path).catch(() => undefined);
-    if (!info) return notFound(reply);
-    const etag = `"${version}"`;
     const isFixed = (request.query as { v?: unknown }).v === version;
-    reply
-      .header('etag', etag)
-      .header('cache-control', isFixed ? FOREVER : 'private, no-cache')
-      .header('x-content-type-options', 'nosniff');
-    if (request.headers['if-none-match'] === etag) return reply.code(304).send();
-    return reply
-      .header('content-type', type)
-      .header('content-length', info.size)
-      .send(createReadStream(path));
+    const cacheControl = isFixed ? FOREVER : 'private, no-cache';
+    const { objects: storage } = library.storage;
+    return sendObject(request, reply, { storage, key, type, version, cacheControl });
   };
 
   // ---- Folders
@@ -281,16 +270,16 @@ export async function registerPsdRoutes(
   app.get('/api/psds/:psdId/manifest', async (request, reply) => {
     const asset = await requirePictures(request, reply);
     if (!asset) return reply;
-    const path = library.storage.manifest(asset.hash);
+    const key = library.storage.manifest(asset.hash);
     const version = `${asset.hash}-${MANIFEST_VERSION}`;
-    return sendFile(request, reply, path, 'application/json', version);
+    return sendFile(request, reply, key, 'application/json', version);
   });
   for (const size of ['preview', 'thumbnail'] as const)
     app.get(`/api/psds/:psdId/${size}`, async (request, reply) => {
       const asset = await requirePictures(request, reply);
       if (!asset) return reply;
-      const path = library.storage.preview(asset.hash, size);
-      return sendFile(request, reply, path, 'image/webp', asset.hash);
+      const key = library.storage.preview(asset.hash, size);
+      return sendFile(request, reply, key, 'image/webp', asset.hash);
     });
   /** The pictures layers are put together from. Which ones there are is written in the manifest. */
   app.get('/api/psds/:psdId/pictures/:picture', async (request, reply) => {
@@ -298,8 +287,8 @@ export async function registerPsdRoutes(
     if (!asset) return reply;
     const { picture } = params(request);
     if (!isBlobHash(picture)) return notFound(reply);
-    const path = library.storage.picture(asset.hash, picture);
-    return sendFile(request, reply, path, 'image/png', picture);
+    const key = library.storage.picture(asset.hash, picture);
+    return sendFile(request, reply, key, 'image/png', picture);
   });
   /**
    * Gives pictures of layers to design files, which keep them even when this file is deleted for
@@ -315,9 +304,10 @@ export async function registerPsdRoutes(
     const missing: string[] = [];
     const keep = async (hash: string) => {
       if (await blobs.find(hash)) return true;
-      const path = library.storage.picture(asset.hash, hash);
-      if (!(await exists(path))) return false;
-      return blobs.save(createReadStream(path), hash).then(
+      const { objects } = library.storage;
+      const picture = await objects.read(library.storage.picture(asset.hash, hash));
+      if (!picture) return false;
+      return blobs.save(picture.stream, hash).then(
         () => true,
         (error: unknown) => {
           if (error instanceof BlobError) return false;
@@ -340,14 +330,14 @@ export async function registerPsdRoutes(
     const layer = NODE_ID.test(nodeId) ? await library.layer(asset.id, Number(nodeId)) : undefined;
     if (!layer) return notFound(reply);
     try {
-      const path = await library.nodePicture(asset, layer);
-      if (!path)
+      const key = await library.nodePicture(asset, layer);
+      if (!key)
         return reply
           .code(404)
           .send({ error: 'empty', message: 'There is nothing to see in this layer.' });
       reply.header('content-disposition', attachment(`${safeFileName(layer.name)}.png`));
       const version = layer.pictureHash ?? `${asset.hash}-${layer.nodeId}`;
-      return await sendFile(request, reply, path, 'image/png', version);
+      return await sendFile(request, reply, key, 'image/png', version);
     } catch (error) {
       if (!(error instanceof ProcessingError)) throw error;
       app.log.error({ event: 'psd_group_failed', error: error.message, cause: error.cause });

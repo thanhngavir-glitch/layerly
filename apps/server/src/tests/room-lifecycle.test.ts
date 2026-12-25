@@ -8,6 +8,7 @@ import { DocumentStore } from '@design-studio/document';
 import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
 import { files, users, type User } from '../db/schema.js';
 import { RoomManager } from '../sync/room-manager.js';
+import { LocalStorage } from '../storage/index.js';
 import { openTestDatabase } from './test-database.js';
 
 let db: Database;
@@ -57,7 +58,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   logged = [];
   fileId = (await db.insert(files).values({ ownerId: user.id, name: 'Room' }).returning())[0]!.id;
-  rooms = new RoomManager(db, mkdtempSync(join(tmpdir(), 'design-studio-rooms-')), '0.1.0', {
+  const storage = new LocalStorage(mkdtempSync(join(tmpdir(), 'design-studio-rooms-')));
+  rooms = new RoomManager(db, storage, '0.1.0', {
     error: (...args: unknown[]) => logged.push(args),
   });
 });

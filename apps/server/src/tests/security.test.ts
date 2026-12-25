@@ -7,7 +7,7 @@ import WebSocket from 'ws';
 import { buildApp, type DesignStudioApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
-import { openTestDatabase } from './test-database.js';
+import { openTestDatabase, SERVER_URL } from './test-database.js';
 
 let db: Database;
 let sql: SqlClient;
@@ -16,7 +16,12 @@ const dataDir = mkdtempSync(join(tmpdir(), 'design-studio-security-'));
 const staticDir = join(dataDir, 'web');
 
 async function start(settings: Record<string, string> = {}): Promise<void> {
-  const config = loadConfig({ NODE_ENV: 'development', DATA_DIR: dataDir, ...settings });
+  const config = loadConfig({
+    NODE_ENV: 'development',
+    DATABASE_URL: SERVER_URL,
+    DATA_DIR: dataDir,
+    ...settings,
+  });
   app = await buildApp({ config, db, staticDir });
 }
 beforeAll(async () => {
@@ -69,7 +74,9 @@ describe('requests from other sites', () => {
   });
   it('refuses addresses that are not origins', () => {
     for (const value of ['design.example.com', 'https://a.example.com/path', 'javascript:alert(1)'])
-      expect(() => loadConfig({ PUBLIC_ORIGIN: value })).toThrow(value);
+      expect(() => loadConfig({ DATABASE_URL: SERVER_URL, PUBLIC_ORIGIN: value })).toThrow(
+        /^PUBLIC_ORIGIN: (?!.*(a\.example|alert))/,
+      );
   });
 });
 

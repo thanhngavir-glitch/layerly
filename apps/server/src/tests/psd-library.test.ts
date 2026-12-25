@@ -18,6 +18,7 @@ import { roleFor, type Role } from '../modules/permissions/index.js';
 import { PsdLibrary } from '../modules/psd-library/index.js';
 import { ProcessingError, runWorker } from '../modules/psd-library/run-worker.js';
 import { MANIFEST_FILE, PsdStorage } from '../modules/psd-library/storage.js';
+import { LocalStorage } from '../storage/index.js';
 import { openTestDatabase } from './test-database.js';
 
 const LIMITS = { memory: 2 * 1024 ** 3, timeoutMs: 60_000 };
@@ -96,7 +97,7 @@ const manifestOf = async (id: string) =>
   (await call('GET', `/psds/${id}/manifest`)).json<PsdManifest>();
 
 async function open(): Promise<void> {
-  const config = loadConfig({ NODE_ENV: 'development', DATA_DIR: dataDir });
+  const config = loadConfig({ NODE_ENV: 'development', DATABASE_URL: url, DATA_DIR: dataDir });
   app = await buildApp({
     config,
     db,
@@ -267,7 +268,7 @@ describe('pictures of layers', () => {
     const { id, hash } = await addAndWait('a.psd', makeFile(24));
     const { children } = await manifestOf(id);
     await call('GET', `/psds/${id}/nodes/${children[1]!.id}`);
-    const storage = new PsdStorage(dataDir);
+    const storage = new PsdStorage(new LocalStorage(dataDir), dataDir);
     const paths = [
       storage.manifest(hash),
       storage.preview(hash, 'preview'),
@@ -276,7 +277,7 @@ describe('pictures of layers', () => {
     let isAlwaysThere = true;
     let isWatching = true;
     const watch = () => {
-      isAlwaysThere &&= paths.every((path) => existsSync(path));
+      isAlwaysThere &&= paths.every((path) => existsSync(join(dataDir, path)));
       if (isWatching) setImmediate(watch);
     };
     watch();
@@ -521,7 +522,8 @@ describe('design files with pictures of layers', () => {
     expect(doc.getNode(doc.getChildren(frame)[0]!)!.properties.fills[0]!.imageHash).toBe(hashes[0]);
 
     await call('DELETE', `/psds/${id}`);
-    const library = new PsdLibrary({ db, dataDir, limits: LIMITS, log: { error: () => {} } });
+    const storage = new LocalStorage(dataDir);
+    const library = new PsdLibrary({ db, storage, dataDir, limits: LIMITS, log: { error: () => {} } });
     await library.purge(new Date(Date.now() + 1000));
     expect((await call('GET', `/blobs/${hash}`)).statusCode).toBe(404);
     for (const each of hashes) {
@@ -563,7 +565,13 @@ describe('design files with pictures of layers', () => {
 
 describe('cleaning up and backups', () => {
   const library = () =>
-    new PsdLibrary({ db, dataDir, limits: LIMITS, log: { error: () => undefined } });
+    new PsdLibrary({
+      db,
+      storage: new LocalStorage(dataDir),
+      dataDir,
+      limits: LIMITS,
+      log: { error: () => undefined },
+    });
   const isStored = (hash: string) => existsSync(join(dataDir, 'blobs', hash));
 
   it('removes an original only when no entry uses it, deleted or not', async () => {

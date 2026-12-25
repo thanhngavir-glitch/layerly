@@ -1,12 +1,11 @@
-import { mkdir, open as openFile, readFile, rename, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { join as pathJoin } from 'node:path';
 import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
 import { CURRENT_SCHEMA_VERSION, DocumentStore, type NodeTree } from '@design-studio/document';
 import type { Database } from '../db/index.js';
 import { docSnapshots, docUpdates, files, type User } from '../db/schema.js';
 import { roleFor, type Role } from '../modules/permissions/index.js';
+import { readAll, StorageError, type ObjectStorage } from '../storage/index.js';
 import { encodeBytes, type ServerMessage } from './protocol.js';
 
 type SocketLike = {
@@ -28,16 +27,34 @@ type Room = {
   snapshotTimer?: ReturnType<typeof setTimeout>;
   lastUpdateId: number;
   persisting?: Promise<void>;
+  /** How often in a row the storage did not take a snapshot. */
+  failures: number;
 };
 type RoomLogger = { error: (...args: any[]) => void };
+
+const SNAPSHOT_AFTER_UPDATES = 500;
+const SNAPSHOT_AFTER_MS = 60_000;
+const FIRST_RETRY_MS = 2000;
+/** Stopping the server must not depend on the storage. Everything is in the database as well. */
+const CLOSE_LIMIT_MS = 6000;
+
+/**
+ * Where a snapshot is in the storage. The database remembers a place in the data folder or in a
+ * bucket. This finds the same snapshot after the files have moved from one to the other.
+ */
+export function snapshotKey(address: string): string | undefined {
+  return /(?:^|\/)(snapshots\/[\w-]+\/[\w.-]+)$/.exec(address)?.[1];
+}
 
 export class RoomManager {
   private readonly rooms = new Map<string, Room>();
   private readonly opening = new Map<string, Promise<Room>>();
   private readonly background = new Set<Promise<void>>();
+  private isClosing = false;
+
   constructor(
     private readonly db: Database,
-    private readonly dataDir: string,
+    private readonly storage: ObjectStorage,
     private readonly appVersion: string,
     private readonly logger: RoomLogger = { error: () => undefined },
     private readonly snapshotRetentionMs = 24 * 3_600_000,
@@ -58,7 +75,7 @@ export class RoomManager {
     const room = await this.open(fileId);
     const page = room.doc.getChildren()[0];
     if (!withSample || !page || room.doc.getNodeIds().length > 1) return;
-    room.doc.transact('demo-seed', (current) => {
+    await this.fill(room, 'demo-seed', (current) => {
       const frame = current.createNode('FRAME', page, {
         name: 'Welcome frame',
         bounds: { x: 160, y: 120, width: 520, height: 320 },
@@ -77,19 +94,29 @@ export class RoomManager {
         fills: [{ type: 'SOLID', color: { r: 0.63, g: 0.42, b: 0.9, a: 1 } }],
       });
     });
-    room.updateCount += 1;
-    await this.persistSnapshot(room);
   }
 
   /** Fills the first page of a file nobody has opened yet. */
   async fillFile(fileId: string, content: readonly NodeTree[]): Promise<void> {
     const room = await this.open(fileId);
     const page = room.doc.getChildren()[0];
-    room.doc.transact('fill', (doc) => {
+    await this.fill(room, 'fill', (doc) => {
       for (const tree of content) doc.createTree(tree, page);
     });
+  }
+
+  /** Stored like the changes of people, so that it does not depend on a snapshot. */
+  private async fill(room: Room, origin: string, change: (doc: DocumentStore) => void) {
+    const before = room.doc.version();
+    room.doc.transact(origin, change);
     room.updateCount += 1;
-    await this.persistSnapshot(room);
+    const bytes = Buffer.from(room.doc.exportUpdates(before));
+    const [stored] = await this.db
+      .insert(docUpdates)
+      .values({ fileId: room.fileId, clientSeq: 0, bytes })
+      .returning({ id: docUpdates.id });
+    room.lastUpdateId = Math.max(room.lastUpdateId, stored?.id ?? 0);
+    this.runInBackground(this.persistSnapshot(room));
   }
 
   private async loadRoom(fileId: string): Promise<Room> {
@@ -103,8 +130,13 @@ export class RoomManager {
     let doc: DocumentStore | undefined;
     let lastUpdateId = 0;
     for (const snapshot of snapshots) {
+      const key = snapshotKey(snapshot.path);
+      // Being unable to ask says nothing about the snapshot. An older one, or an empty document,
+      // would look like lost work, so then the file does not open for now.
+      const stored = key && (await readAll(this.storage, key));
       try {
-        doc = DocumentStore.fromSnapshot(gunzipSync(await readFile(snapshot.path)));
+        if (!stored) throw new Error('It is not in the storage');
+        doc = DocumentStore.fromSnapshot(gunzipSync(stored));
         lastUpdateId = snapshot.updateId;
         break;
       } catch (error) {
@@ -144,9 +176,10 @@ export class RoomManager {
       fileId,
       doc,
       clients: new Map(),
-      updateCount: normalized ? 1 : 0,
+      updateCount: updates.length + (normalized ? 1 : 0),
       writes: new Set(),
       lastUpdateId,
+      failures: 0,
     };
     this.rooms.set(fileId, room);
     return room;
@@ -297,8 +330,9 @@ export class RoomManager {
       client.socket.close(1008, 'file deleted');
     }
     room.clients.clear();
-    await Promise.allSettled([...room.writes, room.persisting]);
-    room.doc.dispose();
+    // A snapshot that is being saved may take long, and nobody has to wait for it.
+    const isFree = Promise.allSettled([...room.writes, room.persisting]);
+    this.runInBackground(isFree.then(() => room.doc.dispose()));
   }
 
   /** Disconnects a person whose sessions were revoked. A still valid session reconnects by itself. */
@@ -316,12 +350,42 @@ export class RoomManager {
     while (this.background.size > 0) await Promise.allSettled([...this.background]);
   }
 
-  async close(): Promise<void> {
-    await this.idle();
-    for (const room of [...this.rooms.values()]) {
-      room.clients.clear();
-      await this.releaseIfEmpty(room);
-    }
+  /** Saves what is open, unless the storage takes too long. Nothing is lost then. */
+  async close(limitMs = CLOSE_LIMIT_MS): Promise<void> {
+    this.isClosing = true;
+    const saveAll = async () => {
+      await this.idle();
+      for (const room of [...this.rooms.values()]) {
+        room.clients.clear();
+        await this.releaseIfEmpty(room);
+      }
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, limitMs);
+    });
+    await Promise.race([saveAll(), limit]);
+    clearTimeout(timer);
+    for (const room of this.rooms.values()) clearTimeout(room.snapshotTimer);
+    this.isClosing = false;
+  }
+
+  /**
+   * Finds out whether the files moved together with the settings. The newest snapshot is enough:
+   * without it the wrong place is configured, or nothing was copied there yet.
+   */
+  async checkStorage(): Promise<void> {
+    const [newest] = await this.db
+      .select({ path: docSnapshots.path })
+      .from(docSnapshots)
+      .orderBy(desc(docSnapshots.createdAt))
+      .limit(1);
+    const key = newest && snapshotKey(newest.path);
+    if (!key || newest.path === this.storage.address(key)) return;
+    if (!(await this.storage.head(key)))
+      throw new StorageError(
+        'The documents in the database are not in this storage. Copy the files first with: pnpm storage:migrate',
+      );
   }
 
   private roomOf(client: Client): Room | undefined {
@@ -336,7 +400,12 @@ export class RoomManager {
     await Promise.allSettled([...room.writes]);
     // A failed snapshot is only logged: the update rows it would have replaced are still stored.
     if (room.updateCount > 0) await this.persistSnapshot(room);
-    if (room.clients.size > 0 || this.rooms.get(room.fileId) !== room) return;
+    if (this.rooms.get(room.fileId) !== room) return;
+    // While the storage is away, a file can only be opened as long as it stays here.
+    if (room.clients.size > 0 || (room.failures > 0 && !this.isClosing)) {
+      if (room.updateCount > 0) this.scheduleSnapshot(room);
+      return;
+    }
     this.rooms.delete(room.fileId);
     room.doc.dispose();
   }
@@ -363,22 +432,37 @@ export class RoomManager {
     return doc.exportUpdates(before);
   }
   private scheduleSnapshot(room: Room): void {
-    if (room.updateCount >= 500) {
+    // After a failure the timer decides, and not everyone who draws in the meantime.
+    if (room.updateCount >= SNAPSHOT_AFTER_UPDATES && room.failures === 0) {
       this.runInBackground(this.persistSnapshot(room));
       return;
     }
+    const retry = FIRST_RETRY_MS * 2 ** (room.failures - 1);
+    const delay = room.failures > 0 ? Math.min(retry, SNAPSHOT_AFTER_MS) : SNAPSHOT_AFTER_MS;
     if (!room.snapshotTimer)
       room.snapshotTimer = setTimeout(() => {
         room.snapshotTimer = undefined;
-        this.runInBackground(this.persistSnapshot(room));
-      }, 60_000);
+        const isEmpty = room.clients.size === 0;
+        this.runInBackground(isEmpty ? this.releaseIfEmpty(room) : this.persistSnapshot(room));
+      }, delay);
   }
   /** Never rejects: a snapshot is an optimisation over the stored updates. */
   private async persistSnapshot(room: Room): Promise<void> {
     if (room.persisting) await room.persisting;
     if (room.persisting) return room.persisting;
     room.persisting = this.writeSnapshot(room)
+      .then(() => {
+        room.failures = 0;
+      })
       .catch((error: unknown) => {
+        // Other problems, like a file that was deleted, do not go away by waiting.
+        if (error instanceof StorageError) {
+          room.failures += 1;
+          clearTimeout(room.snapshotTimer);
+          room.snapshotTimer = undefined;
+          if (this.rooms.get(room.fileId) === room && room.clients.size > 0)
+            this.scheduleSnapshot(room);
+        }
         this.logger.error(
           {
             event: 'snapshot_write_failed',
@@ -399,18 +483,12 @@ export class RoomManager {
     const snapshot = gzipSync(room.doc.snapshot());
     const updateId = room.lastUpdateId;
     const covered = room.updateCount;
-    const dir = pathJoin(this.dataDir, 'snapshots', room.fileId);
-    await mkdir(dir, { recursive: true });
-    const path = pathJoin(dir, `${Date.now()}-${randomUUID()}.loro.gz`);
-    const tempPath = `${path}.tmp`;
-    const handle = await openFile(tempPath, 'w');
-    try {
-      await handle.write(snapshot);
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    await rename(tempPath, path);
+    const key = `snapshots/${room.fileId}/${Date.now()}-${randomUUID()}.loro.gz`;
+    await this.storage.write(key, snapshot);
+    // The updates are deleted because of this copy, so it is read back before that.
+    if (!(await readAll(this.storage, key))?.equals(snapshot))
+      throw new StorageError('The storage did not keep the snapshot as it was sent');
+    const path = this.storage.address(key);
     await this.db
       .insert(docSnapshots)
       .values({ fileId: room.fileId, path, updateId });
@@ -443,9 +521,11 @@ export class RoomManager {
     for (const snapshot of old) {
       if (snapshot.path === currentPath) continue;
       try {
-        await unlink(snapshot.path);
+        const key = snapshotKey(snapshot.path);
+        if (key) await this.storage.remove(key);
       } catch {
-        /* already absent */
+        // It is still known, so the next cleanup finds it again.
+        continue;
       }
       await this.db.delete(docSnapshots).where(eq(docSnapshots.id, snapshot.id));
     }

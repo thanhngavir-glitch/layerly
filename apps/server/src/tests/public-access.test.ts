@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { buildApp, type DesignStudioApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
-import { openTestDatabase } from './test-database.js';
+import { openTestDatabase, SERVER_URL } from './test-database.js';
 
 const CODE = 'fresh-mango-42';
 let db: Database;
@@ -18,7 +18,12 @@ const dataDir = mkdtempSync(join(tmpdir(), 'design-studio-public-'));
 const staticDir = join(dataDir, 'web');
 
 async function start(settings: Record<string, string> = {}): Promise<DesignStudioApp> {
-  const config = loadConfig({ NODE_ENV: 'development', DATA_DIR: dataDir, ...settings });
+  const config = loadConfig({
+    NODE_ENV: 'development',
+    DATABASE_URL: SERVER_URL,
+    DATA_DIR: dataDir,
+    ...settings,
+  });
   app = await buildApp({ config, db, staticDir, logStream: { write: (line) => void (log += line) } });
   return app;
 }

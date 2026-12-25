@@ -6,7 +6,7 @@ import { buildApp, type DesignStudioApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
 import type { ThreadView } from '../modules/comments/index.js';
-import { openTestDatabase } from './test-database.js';
+import { openTestDatabase, SERVER_URL } from './test-database.js';
 
 let db: Database;
 let sql: SqlClient;
@@ -46,7 +46,12 @@ const news = async (who: Person) => (await call(who, 'GET', '/api/notifications'
 beforeAll(async () => {
   ({ db, sql } = await openTestDatabase('design_studio_comments_test'));
   const dataDir = mkdtempSync(join(tmpdir(), 'design-studio-comments-'));
-  app = await buildApp({ config: loadConfig({ NODE_ENV: 'development', DATA_DIR: dataDir }), db });
+  const config = loadConfig({
+    NODE_ENV: 'development',
+    DATABASE_URL: SERVER_URL,
+    DATA_DIR: dataDir,
+  });
+  app = await buildApp({ config, db });
   admin = await join_('Admin');
   ann = await join_('Ann');
   bao = await join_('Bảo Trần');
