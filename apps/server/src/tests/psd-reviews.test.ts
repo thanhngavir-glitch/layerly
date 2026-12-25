@@ -534,6 +534,13 @@ describe.each(['local', 's3'] as const)('comments on versions, files in storage:
       it('takes everything along with a file that is deleted for good', async () => {
         const { psd, versions: [version] } = await history();
         await started(psd, version!);
+        // Files are read one after the other, so nothing is being made of earlier ones any more.
+        await vi.waitFor(
+          async () =>
+            expect((await call(ann, 'GET', `/psds/${psd.id}`)).body.status).toBe('ready'),
+          { timeout: 20_000 },
+        );
+        await libraryWith(1).versions.removeUnused();
         await call(ann, 'DELETE', `/psds/${psd.id}`);
         expect(await libraryWith(1).purge(new Date(Date.now() + 1000))).toEqual({ entries: 1, originals: 1 });
         const [{ left }] = await sql`SELECT count(*)::int AS left FROM psd_comment_threads` as any;
