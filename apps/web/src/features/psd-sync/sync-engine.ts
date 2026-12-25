@@ -14,6 +14,7 @@ import { LinkSync, type SyncEvent } from './link-sync.js';
 import {
   EMPTY,
   findFiles,
+  isSame,
   isUnchanged,
   LocalTrouble,
   readContent,
@@ -59,6 +60,11 @@ export class SyncEngine {
   private readonly running = new Set<string>();
   /** Something happened to them while they were being compared. */
   private readonly again = new Set<string>();
+  /**
+   * Files of linked folders that cannot be linked as they are, for example copies of a linked
+   * one. They are large, so they are read again only after a change.
+   */
+  private readonly skipped = new Map<string, File>();
 
   constructor(private readonly options: SyncEngineOptions) {
     const { store, server, timing, lock } = options;
@@ -229,6 +235,8 @@ export class SyncEngine {
   private async forget({ id }: Link): Promise<void> {
     const { store, server, lock } = this.options;
     await lock(`link ${id}`, () => store.removeLink(id));
+    // A copy of the file may take its place.
+    this.skipped.clear();
     // The library forgets it by itself after a while.
     await server.unfollow(id).catch(() => undefined);
   }
@@ -329,12 +337,18 @@ export class SyncEngine {
       if (ignored.includes(path.join('/'))) continue;
       if (links.some((link) => link.folderId === id && pathOf(link) === path.join('/'))) continue;
       if (await isLinked(links, file)) continue;
+      const key = `${id} ${path.join('/')}`;
+      const now = await file.getFile().catch(() => undefined);
+      if (!now || isSame(now, this.skipped.get(key))) continue;
       try {
         const { bytes, hash } = await readContent(file, timing);
         const here = ({ projectId: other }: Match) => other === projectId;
         const [matches = []] = await server.match([{ name: file.name, hash }]);
         const match = best(matches.filter(here), file.name);
-        if (match && links.some(({ psdId }) => psdId === match.psdId)) continue;
+        if (match && links.some(({ psdId }) => psdId === match.psdId)) {
+          this.skipped.set(key, now);
+          continue;
+        }
         const link = { handle: file, place, receives, root: handle, folderId: id };
         if (match) {
           const synced = match.isKnown ? hash : null;
@@ -349,6 +363,8 @@ export class SyncEngine {
       } catch (error) {
         // It is being written, or the connection is gone. The next look tries again.
         if (!(error instanceof LocalTrouble || error instanceof ApiError)) throw error;
+        if (error instanceof LocalTrouble && error.trouble === 'damaged')
+          this.skipped.set(key, now);
       }
     }
   }

@@ -48,6 +48,7 @@ export class TestFile implements LocalFile {
   /** Called when a new version is ready to take the place of the file. */
   beforeClose?: () => void;
   writes = 0;
+  reads = 0;
   private content?: { bytes: Uint8Array<ArrayBuffer>; modified: number };
 
   constructor(
@@ -83,6 +84,7 @@ export class TestFile implements LocalFile {
     file.arrayBuffer = async () => {
       // A file that changes after it was opened cannot be read any more.
       if (this.content !== content) throw problem('NotReadableError');
+      this.reads += 1;
       return read();
     };
     return file;

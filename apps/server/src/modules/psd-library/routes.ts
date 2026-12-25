@@ -459,6 +459,8 @@ export async function registerPsdRoutes(
       return saved ? await presentOne(saved.asset, role) : await notFound(reply);
     } catch (error) {
       if (error instanceof ChangedMeanwhileError) return changedMeanwhile(reply);
+      // The version was old enough to be cleaned up just now.
+      if (error instanceof MissingContentError) return notFound(reply);
       throw error;
     }
   });

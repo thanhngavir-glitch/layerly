@@ -65,8 +65,8 @@ export async function sha256(content: BufferSource): Promise<string> {
 export const EMPTY = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
 const nameOf = (error: unknown) => (error as { name?: string } | undefined)?.name;
-const isSame = (a: File, b: Pick<File, 'size' | 'lastModified'>) =>
-  a.size === b.size && a.lastModified === b.lastModified;
+export const isSame = (a: File, b: File | undefined) =>
+  b !== undefined && a.size === b.size && a.lastModified === b.lastModified;
 export const isUnchanged = ({ size, lastModified }: File, seen: Seen | undefined) =>
   seen !== undefined && seen.size === size && seen.modified === lastModified;
 
@@ -82,11 +82,14 @@ export async function readContent(
 ): Promise<Content> {
   let trouble: Trouble = 'busy';
   let missing = 0;
+  /** It was read and is not whole. Reading it again only helps after a change. */
+  let damaged: File | undefined;
   for (let step = 0; step < MAX_STEPS; step += 1) {
     if (step > 0) await timing.wait(STEP_MS);
     try {
       const before = await file.getFile();
       missing = 0;
+      if (damaged && isSame(before, damaged)) continue;
       trouble = 'busy';
       if (Math.abs(timing.now() - before.lastModified) < SETTLED_MS) {
         await timing.wait(STEP_MS);
@@ -96,6 +99,7 @@ export async function readContent(
       if (!isSame(await file.getFile(), before) || bytes.length !== before.size) continue;
       if (!isComplete(bytes) && !(mayBeEmpty && bytes.length === 0)) {
         trouble = 'damaged';
+        damaged = before;
         continue;
       }
       const { size, lastModified: modified } = before;

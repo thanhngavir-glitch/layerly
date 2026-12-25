@@ -41,8 +41,12 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }).catch(() => {
     throw reportFailure(path, 0);
   });
+  if (response.ok)
+    return response.json().catch(() => {
+      // The connection was lost in the middle of the answer.
+      throw reportFailure(path, 0);
+    });
   const body = (await response.json().catch(() => null)) as FailureBody;
-  if (response.ok) return body as T;
   throw reportFailure(path, response.status, body);
 }
 

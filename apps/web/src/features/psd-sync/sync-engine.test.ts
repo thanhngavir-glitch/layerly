@@ -263,6 +263,18 @@ describe('a linked folder', () => {
     expect(library.added).toHaveLength(1);
   });
 
+  it('reads files it cannot link only once, until they change', async () => {
+    const copy = new TestFile('b copy.psd', clock, first);
+    const half = new TestFile('half.psd', clock, newPsd().slice(0, 60));
+    await open(new TestFile('a.psd', clock, first), copy, half);
+    await engine.scanFolders();
+    expect([copy.reads, half.reads]).toEqual([1, 1]);
+    expect(await store.links()).toHaveLength(1);
+    copy.put(newPsd());
+    await engine.scanFolders();
+    expect(library.added).toMatchObject([{ name: 'b copy.psd' }]);
+  });
+
   it('does not link a file again that was taken out, or anything after it is not linked', async () => {
     const { folder, id } = await open(new TestFile('a.psd', clock, first));
     await engine.disconnect(engine.linkOf('psd')!.id);

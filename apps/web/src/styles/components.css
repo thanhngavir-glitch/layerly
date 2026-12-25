@@ -218,6 +218,7 @@ body.is-scrubbing, body.is-scrubbing * { cursor: ew-resize !important; user-sele
   font-size: var(--fs-13); line-height: var(--lh-body);
   animation: dialog-in var(--dur-slow) var(--ease-out);
 }
+.dialog--wide { width: min(760px, calc(100vw - 32px)); }
 .dialog__head { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-5) var(--sp-4) var(--sp-5) var(--sp-6); border-bottom: 1px solid var(--border); }
 .dialog__title { flex: 1; margin: 0; font-size: var(--fs-15); font-weight: var(--fw-semibold); line-height: 24px; }
 .dialog__body { padding: var(--sp-6); }

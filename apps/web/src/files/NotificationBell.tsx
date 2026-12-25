@@ -11,6 +11,7 @@ import {
   psdNotices,
 } from '../app/notifications.js';
 import { navigate } from '../app/router.js';
+import { watchLibrary } from '../features/psd-library/live-updates.js';
 import { openSyncDialog } from '../features/psd-sync/dialogs-state.js';
 import { Icon } from '../ui/Icon.js';
 import { toggleMenu, type MenuItem } from '../ui/Menu.js';
@@ -21,23 +22,25 @@ const REFRESH_MS = 30_000;
 const MAX_SHOWN = 12;
 
 /**
- * Mentions, replies and new versions of Photoshop files. There is no live connection on every
- * page, so it asks now and then.
+ * Mentions, replies and new versions of Photoshop files. The server tells when files change. It
+ * does not for comments, so the page asks for them now and then.
  */
 export function NotificationBell() {
   const comments = useSignal(notifications);
   const notices = useSignal(psdNotices);
   useEffect(() => {
+    const loadNotices = () => void loadPsdNotices().catch(() => undefined);
     const load = () => {
-      if (document.visibilityState === 'visible') {
-        void loadNotifications().catch(() => undefined);
-        void loadPsdNotices().catch(() => undefined);
-      }
+      if (document.visibilityState !== 'visible') return;
+      void loadNotifications().catch(() => undefined);
+      loadNotices();
     };
     load();
+    const unwatch = watchLibrary(loadNotices);
     const timer = setInterval(load, REFRESH_MS);
     window.addEventListener('focus', load);
     return () => {
+      unwatch();
       clearInterval(timer);
       window.removeEventListener('focus', load);
     };
