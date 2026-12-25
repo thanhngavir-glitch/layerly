@@ -37,4 +37,21 @@ describe('opening a document written by the previous version', () => {
     expect(exportSettings[0]?.format).toBe('SVG');
     expect(fills[0]).toMatchObject({ scaleMode: 'TILE', scale: 0.5, opacity: 1 });
   });
+
+  it('has nothing to upgrade for instances: what they need is only added', () => {
+    const store = DocumentStore.fromSnapshot(fixture('document-v2.loro'), 5);
+    const id = before.nodes.find(({ type }) => type === 'FRAME')!.id;
+    expect(store.getNode(id)!.properties).not.toHaveProperty('propertyReferences');
+    let instance = '';
+    store.transact('edit', () => {
+      store.setType(id, 'COMPONENT');
+      instance = store.createNode('INSTANCE', undefined, { componentRef: id });
+      store.setEntry(instance, 'overrides', `${id}:fills`, [{ type: 'SOLID', opacity: 0.5 }]);
+    });
+    expect(store.toJSON().schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    const node = store.toJSON().nodes.find((item) => item.id === instance);
+    expect(node?.properties.overrides).toEqual({
+      [`${id}:fills`]: [{ type: 'SOLID', opacity: 0.5 }],
+    });
+  });
 });

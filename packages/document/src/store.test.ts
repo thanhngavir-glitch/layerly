@@ -183,3 +183,39 @@ it('shares the colour profile with everyone who has the document', () => {
   expect(other.colorProfile).toBe('display-p3');
   expect(changed).toContain('colorProfile');
 });
+
+it('changes and forgets the entries of a map one by one', () => {
+  const [mine, theirs] = [new DocumentStore(1), DocumentStore.replica(2)];
+  let id = '';
+  mine.transact('create', () => {
+    id = mine.createNode('INSTANCE');
+  });
+  theirs.importRemote(mine.exportUpdates());
+  mine.transact('edit', () => mine.setEntry(id, 'overrides', 'a:visible', false));
+  theirs.transact('edit', () => theirs.setEntry(id, 'overrides', 'b:fills', [{ type: 'SOLID' }]));
+  mine.importRemote(theirs.exportUpdates());
+  expect(mine.getNode(id)!.properties.overrides).toEqual({ 'a:visible': false, 'b:fills': [{ type: 'SOLID' }] });
+  mine.transact('edit', () => mine.setEntry(id, 'overrides', 'a:visible', undefined));
+  expect(mine.getNode(id)!.properties.overrides).toEqual({ 'b:fills': [{ type: 'SOLID' }] });
+  expect(mine.undoLocal()).toBe(true);
+  expect(mine.getNode(id)!.properties.overrides).toHaveProperty(['a:visible'], false);
+});
+
+it('can still read layers after they were deleted, also from a stored file', () => {
+  const store = new DocumentStore(1);
+  const ids: string[] = [];
+  store.transact('create', () => {
+    ids.push(store.createNode('FRAME', undefined, { name: 'Frame' }));
+    ids.push(store.createNode('TEXT', ids[0], { name: 'Text', characters: 'Play' }));
+  });
+  store.transact('delete', () => store.deleteNode(ids[0]!));
+  for (const copy of [store, DocumentStore.fromSnapshot(store.snapshot(), 2)]) {
+    expect(ids.map((id) => copy.getNode(id))).toEqual([undefined, undefined]);
+    expect(ids.map((id) => copy.isDeleted(id))).toEqual([true, true]);
+    expect(copy.getChildren(ids[0])).toEqual([ids[1]]);
+    expect(copy.readNode(ids[1]!)).toMatchObject({ type: 'TEXT', properties: { characters: 'Play' } });
+    expect(copy.typeOf(ids[0]!)).toBe('FRAME');
+  }
+  expect(store.isDeleted('9@9')).toBe(false);
+  expect(store.readNode('9@9')).toBeUndefined();
+});

@@ -195,21 +195,45 @@ export class DocumentStore {
     return node?.parent()?.id ?? null;
   }
 
+  /** Quicker than reading the whole layer, and it also works after the layer was deleted. */
+  typeOf(nodeId: string): NodeType | undefined {
+    return this.tree.getNodeByID(nodeId as TreeID)?.data.get('type');
+  }
+
+  /** Whether the layer once existed and was deleted, by itself or with something around it. */
+  isDeleted(nodeId: string): boolean {
+    return this.tree.getNodeByID(nodeId as TreeID)?.isDeleted() ?? false;
+  }
+
+  /**
+   * What a layer looks like, also after it was deleted. Its content stays in the document, so
+   * whatever still refers to it can go on showing it.
+   */
+  readNode(nodeId: string): { id: string; type: NodeType; properties: NodeProperties } | undefined {
+    const node = this.tree.getNodeByID(nodeId as TreeID);
+    return node && this.read(nodeId, node.data as LoroMap, false);
+  }
+
   getNode(nodeId: string, validate = true): { id: string; type: NodeType; parentId: string | null; properties: NodeProperties } | undefined {
     const node = this.tree.getNodeByID(nodeId as TreeID);
     if (!node || node.isDeleted()) return undefined;
-    const raw = Object.fromEntries(node.data.entries()) as Record<string, unknown>;
-    const text = node.data.get('characters');
+    return { ...this.read(nodeId, node.data as LoroMap, validate), parentId: this.parentOf(nodeId) };
+  }
+
+  private read(id: string, data: LoroMap, validate: boolean) {
+    const raw = Object.fromEntries(data.entries()) as Record<string, unknown>;
+    const text = data.get('characters');
     if (text instanceof LoroText) {
       raw.characters = text.toString();
       if (raw.characters) raw.styledRanges = readRanges(text);
     }
     for (const key of ['overrides', 'componentProperties']) {
-      const value = node.data.get(key) as { toJSON?: () => unknown } | undefined;
+      const value = data.get(key) as { toJSON?: () => unknown } | undefined;
       if (value && typeof value.toJSON === 'function') raw[key] = value.toJSON();
     }
-    const properties = validate ? nodePropertiesSchema.parse(raw) : withDefaults(raw);
-    return { id: nodeId, type: (raw.type as NodeType) ?? 'FRAME', parentId: this.parentOf(nodeId), properties };
+    const { type = 'FRAME', ...own } = raw;
+    const properties = validate ? nodePropertiesSchema.parse(own) : withDefaults(own);
+    return { id, type: type as NodeType, properties };
   }
 
   getText(nodeId: string): LoroText {
@@ -258,6 +282,21 @@ export class DocumentStore {
     } else {
       node.data.set(key, value as Value);
     }
+  }
+
+  /** Forgets a property that a layer does not have to have. */
+  clearProperty(nodeId: string, key: keyof NodeProperties): void {
+    const data = this.tree.getNodeByID(nodeId as TreeID)?.data as LoroMap | undefined;
+    if (data?.get(key) !== undefined) data!.delete(key);
+  }
+
+  /** Writes one entry, so that people who change different ones do not get in each other's way. */
+  setEntry(nodeId: string, map: 'overrides' | 'componentProperties', key: string, value: unknown): void {
+    const node = this.tree.getNodeByID(nodeId as TreeID);
+    if (!node) throw new Error(`Unknown node ${nodeId}`);
+    const entries = (node.data as LoroMap).ensureMergeableMap(map);
+    if (value !== undefined) entries.set(key, value as Value);
+    else if (entries.get(key) !== undefined) entries.delete(key);
   }
 
   getProperty<T = unknown>(nodeId: string, key: keyof NodeProperties): T | undefined {
