@@ -1,6 +1,7 @@
 import { Reader } from '../byte-reader.js';
 import { PsdError } from '../limits.js';
 import { made } from './bytes.js';
+import { dropLinkedFiles } from './linked-files.js';
 import { moveRecord, transformRecord, type Matrix, type MoveOptions, type Offset } from './move.js';
 import { renameLikeText, renameRecord } from './names.js';
 import { makeRecord, type NewLayer } from './new-layer.js';
@@ -52,6 +53,7 @@ export function editStructure(
   const items = readTree(file.records);
   const ids = nextNumbers(file);
   const added: number[] = [];
+  const deleted: LayerRecord[] = [];
   let areTextsChanged = false;
 
   const find = (id: number): Place => {
@@ -105,11 +107,14 @@ export function editStructure(
       case 'lock':
         lock(findChangeable(edit.id).item.record, edit.locked);
         break;
-      case 'delete':
+      case 'delete': {
+        const place = find(edit.id);
         if (file.resources.some(({ id }) => id === RESOURCE.comps))
           throw new PsdError('Layers cannot be deleted while the file has layer comps');
-        remove(find(edit.id));
+        remove(place);
+        deleted.push(...[...within(place.item)].map(({ record }) => record));
         break;
+      }
       case 'place': {
         const place = findChangeable(edit.id);
         const inside = [...within(place.item)].map(({ id }) => id);
@@ -156,6 +161,7 @@ export function editStructure(
   file.records = writeTree(items);
   if (areTextsChanged && !keepsTextCache)
     file.globals = file.globals.filter(({ key }) => key !== TEXT_CACHE);
+  dropLinkedFiles(file, deleted);
   updateNumbers(file, added);
   return added;
 }
