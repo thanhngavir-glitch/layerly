@@ -122,11 +122,33 @@ describe('a text of a design file', () => {
     expect(layer.box).toMatchObject({ left: 0, top: 0, right: 120 });
   });
 
+  it('has no letter spacing at the ends of a line', async () => {
+    const wide = { letterSpacing: 6 };
+    const box = { width: 200, height: 40 };
+    // The web has half of it before the first letter, or all of it behind the last one.
+    for (const [align, side, wraps, moved] of [
+      ['LEFT', 'left', false, 3],
+      ['LEFT', 'left', true, 3],
+      ['RIGHT', 'right', false, -6],
+    ] as const) {
+      const own = await convert(block('nnnn', { align, box, wraps }));
+      const spaced = await convert(block('nnnn', { align, box, wraps }, wide));
+      expect(spaced.layer.matrix[4] - own.layer.matrix[4]).toBeCloseTo(moved, 1);
+      expect(spaced.frames.ink[side]).toBeCloseTo(own.frames.ink[side], 1);
+      if (wraps) continue;
+      const width = ({ frames: { bounds } }: typeof own) => bounds.right - bounds.left;
+      expect(width(spaced)).toBeCloseTo(width(own) + 3 * 6, 1);
+    }
+  });
+
   it('is drawn the same from what is written into the PSD', async () => {
     for (const each of [
       block('Tiếng Việt: ặ ẫ ữ ỹ'),
       block('Căn giữa\nhai dòng', { align: 'CENTER' }),
       block('Một đoạn văn trong khung', { wraps: true, box: { width: 120, height: 100 } }),
+      block('Giãn chữ', {}, { letterSpacing: 3 }),
+      block('Căn giữa\nvà giãn chữ', { align: 'CENTER' }, { letterSpacing: 3 }),
+      block('Bên phải', { align: 'RIGHT' }, { letterSpacing: 3 }),
     ]) {
       const { layer, pixels } = await convert(each);
       const again = (await drawText(ck, byName, layer))!.pixels;

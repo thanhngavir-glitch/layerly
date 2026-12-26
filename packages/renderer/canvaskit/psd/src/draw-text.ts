@@ -61,6 +61,32 @@ async function checkFonts(painter: TextPainter, block: TextBlock): Promise<void>
 const baselinesOf = (painter: TextPainter, block: TextBlock) =>
   painter.glyphs(block).flatMap(({ glyphs }) => glyphs.map(({ y }) => y));
 
+/** Texts are measured in whole pixels, so a larger one tells the size of this one exactly. */
+const ENLARGED = 64;
+const enlarged = (block: TextBlock): TextBlock => ({
+  ...block,
+  runs: block.runs.map(({ length, look }) => {
+    const [fontSize, letterSpacing] = [look.fontSize * ENLARGED, look.letterSpacing * ENLARGED];
+    return { length, look: { ...look, fontSize, letterSpacing } };
+  }),
+  box: { width: block.box.width * ENLARGED, height: block.box.height * ENLARGED },
+});
+
+/**
+ * Photoshop puts letter spacing behind each letter, but none at the end of a line. CanvasKit has
+ * it at the end too, and moves half of it to the start of lines that begin at the left.
+ */
+function spacingOf({ runs, align }: TextBlock): { before: number; all: number } {
+  const all = runs[0]!.look.letterSpacing;
+  return { before: align === 'LEFT' || align === 'JUSTIFIED' ? all / 2 : 0, all };
+}
+
+/** How much further to the right lines start than they do in Photoshop. */
+function insetOf(block: TextBlock): number {
+  const { before, all } = spacingOf(block);
+  return before - all * SHARES[block.align];
+}
+
 /** `origin` is where the corner of the shaped text is in the coordinates that the matrix is for. */
 function drawBlock(
   ck: any,
@@ -69,16 +95,23 @@ function drawBlock(
   { x, y }: { x: number; y: number },
   matrix: Matrix,
 ): DrawnText | undefined {
-  const ink = painter.ink(block);
+  const large = enlarged(block);
+  const ink = painter.ink(large);
   if (!ink) return undefined;
-  const size = painter.measure(block);
+  const size = painter.measure(large);
   const placed = (left: number, top: number, width: number, height: number): TextSides => ({
-    ...{ left: left + x, top: top + y },
-    ...{ right: left + x + width, bottom: top + y + height },
+    ...{ left: left / ENLARGED + x, top: top / ENLARGED + y },
+    ...{ right: (left + width) / ENLARGED + x, bottom: (top + height) / ENLARGED + y },
   });
+  // Lines are aligned in a width of whole pixels.
+  const share = block.wraps ? 0 : SHARES[block.align];
+  const width = Math.max(painter.measure(block).width, block.box.width) * ENLARGED;
+  const moved = (width - Math.max(size.width, large.box.width)) * share;
+  const start = (width - size.width) * share;
+  const { before, all: spacing } = spacingOf(large);
   const frames: TextFrames = {
-    bounds: placed(0, 0, size.width, size.height),
-    ink: placed(ink.x, ink.y, ink.width, ink.height),
+    bounds: placed(start + before, 0, size.width - spacing, size.height),
+    ink: placed(ink.x + moved, ink.y, ink.width, ink.height),
   };
   const area = boxAround(frames.ink, matrix);
   const [a, b, c, d, e, f] = matrix;
@@ -143,7 +176,7 @@ export async function convertText(
     ? baseline - first.fontSize * heightOfD(painter, first.fontFamily, first.fontWeight)
     : baseline;
   const [a, b, c, d, e, f] = matrix;
-  const across = Math.max(width, block.wraps ? 0 : block.box.width) * share;
+  const across = Math.max(width, block.wraps ? 0 : block.box.width) * share + insetOf(block);
   const moved: Matrix = [a, b, c, d, a * across + c * down + e, b * across + d * down + f];
   const drawn = drawBlock(ck, painter, block, { x: -across, y: -down }, moved);
   if (!drawn) return undefined;
@@ -214,10 +247,14 @@ function originOf(painter: TextPainter, text: TextLayer, block: TextBlock) {
   const baseline = firstBaseline(painter, block);
   if (text.box) {
     const [{ font, size }] = text.runs as [TextRun];
-    return { x: text.box.left, y: text.box.top + size * heightOfD(painter, font) - baseline };
+    return {
+      x: text.box.left - insetOf(block),
+      y: text.box.top + size * heightOfD(painter, font) - baseline,
+    };
   }
   // A point text hangs on the start, the middle or the end of its lines.
-  return { x: -painter.measure(block).width * SHARES[text.align], y: -baseline };
+  const across = painter.measure(block).width * SHARES[text.align];
+  return { x: -across - insetOf(block), y: -baseline };
 }
 
 /** In a box, the first line of Photoshop lies as deep as the letter d is high. For a size of 1. */
