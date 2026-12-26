@@ -63,6 +63,20 @@ export function applyDraft(
     for (const { id, node, type } of target.before?.entries ?? [])
       if (isAlive(node) && store.typeOf(node) === type) known.set(`${type} ${id}`, node);
   const used = new Set<string>();
+  /** What is in each layer now, because asking for it again every time is slow. */
+  const lists = new Map<string, string[]>();
+  const listOf = (id: string) => {
+    if (!lists.has(id)) lists.set(id, store.getChildren(id));
+    return lists.get(id)!;
+  };
+  const place = (node: string, parent: string, index: number, before: string | null) => {
+    const list = listOf(parent);
+    if (list[index] === node) return;
+    store.moveNode(node, parent, index);
+    const old = before === null ? undefined : lists.get(before);
+    if (old?.includes(node)) old.splice(old.indexOf(node), 1);
+    list.splice(index, 0, node);
+  };
   const entries: PsdEntry[] = [];
   const from = stampOf(hash);
 
@@ -86,14 +100,12 @@ export function applyDraft(
         ...(kind !== 'group' && !problem && { psdLayer: link }),
       };
       const old = known.get(`${type} ${id}`);
+      const list = listOf(parent.node);
       const node = old ?? store.createNode(type, parent.node, properties);
       used.add(node);
-      if (old) {
-        resetTo(store, old, properties);
-        if (store.parentOf(old) !== parent.node || store.getChildren(parent.node)[index] !== old)
-          store.moveNode(old, parent.node, index);
-      } else if (store.getChildren(parent.node)[index] !== node)
-        store.moveNode(node, parent.node, index);
+      if (old) resetTo(store, old, properties);
+      else list.push(node);
+      place(node, parent.node, index, old ? store.parentOf(old) : parent.node);
       const { layerKind, baked, members, shown, limits, leftOut } = draftNode;
       entries.push({
         ...{ id, link: id, node, kind, layerKind, parent: parent.id, members, shown },

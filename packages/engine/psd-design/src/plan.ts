@@ -1,7 +1,8 @@
-import type { DocumentStore, NodeProperties, NodeType } from '@design-studio/document';
+import type { NodeProperties, NodeType } from '@design-studio/document';
 import type { Matrix } from '@design-studio/geometry';
 import type { Baseline, PsdEntry, PsdLimits } from './baseline.js';
 import { changeFrom, describeChange, matrixIn, pictureMatrix, type Change } from './geometry.js';
+import type { DesignReader } from './node-memory.js';
 import type { Notice, Refusal } from './notices.js';
 import { LayerLists, stayingItems, type Ref } from './order.js';
 import { compact, differences, isSame, lookOf, ONLY_IN_DESIGN } from './properties.js';
@@ -67,12 +68,12 @@ export const copyRef = (node: string, id: number): string => `${node}#${id}`;
  * difference ends as a step, as a notice about what is lost, or as a refusal. Browsers use it to
  * tell what is not saved yet, and the server to save.
  */
-export function planSave(store: DocumentStore, baseline: Baseline): Plan {
+export function planSave(store: DesignReader, baseline: Baseline): Plan {
   return new Planner(store, baseline).run();
 }
 
 /** How many layers are next to the frame of the PSD, where they are only part of the design file. */
-export function countOutside(store: DocumentStore, { frame }: Baseline): number {
+export function countOutside(store: DesignReader, { frame }: Baseline): number {
   const inside = store.getChildren().flatMap((page) => store.getChildren(page));
   return inside.filter((id) => id !== frame).length;
 }
@@ -103,7 +104,7 @@ class Planner {
   private readonly moves = new Map<PsdEntry, Change>();
 
   constructor(
-    private readonly store: DocumentStore,
+    private readonly store: DesignReader,
     private readonly baseline: Baseline,
   ) {
     for (const entry of baseline.entries) this.byNode.set(entry.node, entry);

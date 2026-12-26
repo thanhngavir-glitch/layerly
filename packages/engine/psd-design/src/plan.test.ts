@@ -6,7 +6,7 @@ import {
   type NodeProperties,
 } from '@design-studio/document';
 import type { Baseline } from './baseline.js';
-import { applyDraft } from './draft.js';
+import { applyDraft, type DraftNode } from './draft.js';
 import { planSave, type Plan } from './plan.js';
 import { settle } from './settle.js';
 import { draftOf, duplicate, group, HASH, layer, openDesign, text } from './test-design.js';
@@ -413,6 +413,34 @@ describe('a newer version of the PSD', () => {
     expect(store.getChildren(ids[0])).toHaveLength(2);
     expect(store.getNode(ids[1]!)!.properties).toMatchObject({ visible: false, effects: [] });
     isClean(store, after);
+  });
+
+  it('may have the same layers in any other order and in other groups', () => {
+    const { store, baseline, frame, page, nodeOf } = openDesign([
+      group(1, [layer(2), layer(3), group(4, [layer(5), layer(6)])]),
+      layer(7),
+      group(8, [layer(9), layer(10)]),
+    ]);
+    const orders = [
+      [layer(10), group(8, [layer(5), group(4, [layer(9), group(1, [layer(7)])])]), layer(2)],
+      [group(4, [layer(2), layer(10), layer(7)]), layer(9), group(8, [group(1, [layer(5)])])],
+      [group(1, [layer(3), layer(2)]), layer(7), layer(5), layer(6), layer(9), layer(10)],
+    ];
+    let before = baseline;
+    const stay = nodeOf(7);
+    for (const nodes of orders) {
+      before = applyDraft(store, draftOf(nodes), { frame, page, name: 'Poster', before });
+      const idOf = (node: string) => before.entries.find((each) => each.node === node)?.id;
+      const inside = (id: string): unknown[] =>
+        store.getChildren(id).map((child) => [idOf(child), ...inside(child)]);
+      const wanted = (each: DraftNode): unknown[] => [
+        each.id,
+        ...(each.children ?? []).map(wanted),
+      ];
+      expect(inside(frame)).toEqual(nodes.map(wanted));
+      expect(before.entries.find(({ id }) => id === 7)!.node).toBe(stay);
+      isClean(store, before);
+    }
   });
 
   it('that cannot be changed is shown all the same', () => {

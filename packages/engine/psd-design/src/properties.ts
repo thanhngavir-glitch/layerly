@@ -1,8 +1,5 @@
-import {
-  defaultNodeProperties,
-  type DocumentStore,
-  type NodeProperties,
-} from '@design-studio/document';
+import { defaultNodeProperties, type NodeProperties } from '@design-studio/document';
+import type { DesignReader } from './node-memory.js';
 
 const DEFAULTS = defaultNodeProperties() as Record<string, unknown>;
 
@@ -72,7 +69,7 @@ const KEPT_BESIDE = ['name', 'visible', 'locked', 'opacity'];
  * Stands for the look of a layer with everything inside it. With `isWhole` also for what is not in
  * its pixels, such as its name and place.
  */
-export function lookOf(store: DocumentStore, id: string, isWhole = false): string {
+export function lookOf(store: DesignReader, id: string, isWhole = false): string {
   const describe = (nodeId: string, isTop: boolean): unknown => {
     const node = store.getNode(nodeId, false);
     if (!node) return undefined;

@@ -1,4 +1,4 @@
-import type { DocumentStore, NodeProperties } from '@design-studio/document';
+import type { NodeProperties } from '@design-studio/document';
 import {
   applyMatrix,
   identityMatrix,
@@ -11,12 +11,13 @@ import {
   type Rect,
 } from '@design-studio/geometry';
 import { localTransform } from '@design-studio/scene';
+import type { DesignReader } from './node-memory.js';
 
 /** Less than anybody can see, and more than what calculating leaves behind. */
 const NOTICEABLE = 0.02;
 
 /** Leads from a layer to the frame that stands for the document. */
-export function matrixIn(store: DocumentStore, frame: string, id: string): Matrix {
+export function matrixIn(store: DesignReader, frame: string, id: string): Matrix {
   let matrix = identityMatrix();
   for (let current: string | null = id; current && current !== frame; ) {
     const node = store.getNode(current, false);

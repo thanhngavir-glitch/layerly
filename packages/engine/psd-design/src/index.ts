@@ -2,6 +2,7 @@ export * from './baseline.js';
 export * from './draft.js';
 export { describeChange, matrixIn, pictureMatrix, changeFrom, type Change } from './geometry.js';
 export * from './notices.js';
+export * from './node-memory.js';
 export type { Ref } from './order.js';
 export * from './plan.js';
 export * from './settle.js';

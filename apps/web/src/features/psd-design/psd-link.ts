@@ -1,6 +1,7 @@
 import {
   countOutside,
   entryOf,
+  NodeMemory,
   planSave,
   stampOf,
   withNewWords,
@@ -68,6 +69,8 @@ export class PsdLink {
   private readonly stopListening: () => void;
   /** Why layers cannot be resized, by layer. */
   private readonly fixed = new Map<string, string>();
+  /** Exists from the moment it is known that there is a PSD. */
+  private memory?: NodeMemory;
   private loading?: Promise<void>;
   private isStale = false;
   private timer?: ReturnType<typeof setTimeout>;
@@ -89,6 +92,7 @@ export class PsdLink {
   dispose(): void {
     clearTimeout(this.timer);
     this.stopListening();
+    this.memory?.dispose();
   }
 
   receive(event: string, payload: unknown): void {
@@ -153,7 +157,8 @@ export class PsdLink {
     clearTimeout(this.timer);
     const { controller, fixed } = this;
     const { baseline } = this.state.value!;
-    const { changes, refusals, layers } = planSave(controller.store, baseline);
+    this.memory ??= new NodeMemory(controller.store);
+    const { changes, refusals, layers } = planSave(this.memory, baseline);
     fixed.clear();
     fixed.set(baseline.frame, 'The size of the PSD cannot be changed here.');
     for (const { node, entry } of layers) {
