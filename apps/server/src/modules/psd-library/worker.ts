@@ -15,13 +15,7 @@ import { openPsd, PsdError, type PsdLimits, type PsdSource } from '@design-studi
 import { composeArea, composeNode, convertPsd } from '@design-studio/psd-render';
 import { loadCanvasKit } from '@design-studio/psd-render/node';
 import sharp from 'sharp';
-import {
-  drawWords,
-  makeDraft,
-  saveDesign,
-  type DesignTask,
-  type SaveStep,
-} from '../psd-designs/tasks.js';
+import type { DesignTask, SaveStep } from '../psd-designs/tasks.js';
 import { MANIFEST_FILE } from './storage.js';
 import { raw, shrink, withPictures } from './worker-pictures.js';
 
@@ -163,9 +157,11 @@ async function findOrigin(task: WorkerTask & { type: 'origin' }): Promise<FoundO
   return { isCurrent: true };
 }
 
+/** Takes a while to load, and most files are never designed. */
+const designTasks = () => import('../psd-designs/tasks.js');
 const tellStep = (step: SaveStep) => void process.send!({ step } satisfies WorkerReply<unknown>);
 
-function start(task: WorkerTask): Promise<unknown> {
+async function start(task: WorkerTask): Promise<unknown> {
   switch (task.type) {
     case 'convert':
       return convert(task);
@@ -176,11 +172,11 @@ function start(task: WorkerTask): Promise<unknown> {
     case 'origin':
       return findOrigin(task);
     case 'design':
-      return makeDraft(task);
+      return (await designTasks()).makeDraft(task);
     case 'words':
-      return drawWords(task);
+      return (await designTasks()).drawWords(task);
     case 'save':
-      return saveDesign(task, tellStep);
+      return (await designTasks()).saveDesign(task, tellStep);
   }
 }
 
