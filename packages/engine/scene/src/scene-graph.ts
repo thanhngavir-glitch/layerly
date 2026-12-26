@@ -17,6 +17,7 @@ import {
   invertMatrix,
   multiplyMatrix,
   pathBounds,
+  placeImage,
   pointInPolylines,
   rectCorners,
   transformRect,
@@ -28,6 +29,8 @@ import {
 } from '@design-studio/geometry';
 import {
   expandNode,
+  type Paint,
+  type PictureAlpha,
   type RenderNode,
   type RenderScope,
   type SceneDiff,
@@ -93,6 +96,8 @@ export type HitOptions = {
   tolerance?: number;
   /** Nodes to look through, together with everything inside them. */
   ignore?: ReadonlySet<string>;
+  /** Nodes whose pictures count everywhere, together with those of everything inside them. */
+  solid?: ReadonlySet<string>;
 };
 
 type Source = {
@@ -387,8 +392,15 @@ export class SceneGraph {
     return false;
   }
 
-  /** The frontmost painted node whose real shape is under the point. */
-  hitTest(point: Point, { tolerance = 0, ignore }: HitOptions = {}): string | undefined {
+  /** Tells where pictures can be seen. One that is not known yet counts as solid. */
+  alphaOf?: (hash: string) => PictureAlpha | undefined;
+
+  /**
+   * The frontmost painted node whose real shape is under the point. Pictures are looked through
+   * where they are transparent.
+   */
+  hitTest(point: Point, options: HitOptions = {}): string | undefined {
+    const { tolerance = 0, ignore } = options;
     const candidates = this.index
       .search({
         minX: point.x - tolerance,
@@ -401,10 +413,10 @@ export class SceneGraph {
       if (this.derived.get(id)!.locked || (ignore && this.isWithin(id, ignore))) continue;
       const content = this.sources.get(id)!.shown?.content;
       if (content) {
-        const path = this.hitInside(id, content, point, tolerance);
+        const path = this.hitInside(id, content, point, options);
         if (path !== undefined) return joinId(id, path);
       } else if (
-        touches(this.renderNodes.get(id)!, this.outlineOf(id), point, tolerance)
+        this.touches(id, this.renderNodes.get(id)!, this.outlineOf(id), point, options)
       )
         return id;
     }
@@ -416,14 +428,28 @@ export class SceneGraph {
     id: string,
     { nodes, layer }: InstanceContent,
     point: Point,
-    tolerance: number,
+    options: HitOptions,
   ): string | undefined {
     if (!insideClips(this.derived.get(id)!.scopes, point)) return undefined;
     const local = applyMatrix(invertMatrix(this.derived.get(id)!.transform), point);
     return [...nodes].reverse().find((node) => {
       const { derived, outline } = layer(node.id)!;
-      return !derived.locked && touches(node, outline, local, tolerance);
+      const own = joinId(id, node.id);
+      return !derived.locked && this.touches(own, node, outline, local, options);
     })?.id;
+  }
+
+  private touches(
+    id: string,
+    node: RenderNode,
+    outline: Outline | undefined,
+    point: Point,
+    { tolerance = 0, solid }: HitOptions,
+  ): boolean {
+    return touches(node, outline, point, tolerance, (local) => {
+      if (node.text || isSeenAt(node.fills!, local, tolerance, this.alphaOf)) return true;
+      return solid !== undefined && this.isWithin(id, solid);
+    });
   }
 
   /** The deepest unlocked container of one of the given types whose box covers the point. */
@@ -774,18 +800,53 @@ export class SceneGraph {
   }
 }
 
+/** Fainter than this, people take a picture for empty. */
+const FAINT = 0.05;
+
+/** Whether something is painted there or, as with thin lines, right next to it. */
+function isSeenAt(
+  fills: readonly Paint[],
+  point: Point,
+  tolerance: number,
+  alphaOf: SceneGraph['alphaOf'],
+): boolean {
+  const near = tolerance > 0 ? [0, -tolerance, tolerance] : [0];
+  return fills.some(({ image }) => {
+    const picture = image && alphaOf?.(image.hash);
+    if (!picture) return true;
+    const { width, height } = picture;
+    const toPicture = invertMatrix(placeImage(image, image.box, picture));
+    const isSolid = ({ x, y }: Point) => {
+      if (image.mode === 'TILE') return picture.at(modulo(x, width), modulo(y, height)) >= FAINT;
+      const isInside = x >= 0 && y >= 0 && x < width && y < height;
+      // Filling covers the whole layer, so only rounding can lead outside.
+      return (isInside || image.mode === 'FILL') && picture.at(x, y) >= FAINT;
+    };
+    return near.some((down) =>
+      near.some((across) =>
+        isSolid(applyMatrix(toPicture, { x: point.x + across, y: point.y + down })),
+      ),
+    );
+  });
+}
+
+const modulo = (value: number, size: number) => ((value % size) + size) % size;
+
+/** `isSeen` is asked about points inside of a filled shape, in its own coordinates. */
 function touches(
   node: RenderNode,
   outline: Outline | undefined,
   point: Point,
   tolerance: number,
+  isSeen: (local: Point) => boolean,
 ): boolean {
   if (!outline || !insideClips(node.scopes, point)) return false;
   outline.lines ??= flattenPath(outline.path);
   // Mirroring and rotation keep lengths, so distances measured here are world distances.
   const local = applyMatrix(invertMatrix(node.transform), point);
   const filled = node.fills!.length > 0 || node.text !== undefined;
-  if (filled && pointInPolylines(outline.lines, local, outline.path.windingRule)) return true;
+  if (filled && pointInPolylines(outline.lines, local, outline.path.windingRule) && isSeen(local))
+    return true;
   if (!node.stroke) return false;
   const reach = node.stroke.align === 'CENTER' ? node.stroke.width / 2 : node.stroke.width;
   // A filled shape is easy to hit already; the extra tolerance is only for bare outlines.

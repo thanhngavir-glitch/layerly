@@ -209,6 +209,81 @@ describe('selecting', () => {
     expect(e.ids()).toEqual([a, b]);
   });
 
+  describe('under a picture that is transparent in the middle', () => {
+    const setup = () => {
+      const e = editor();
+      const button = e.draw('rectangle', [200, 200], [300, 300]);
+      const glow = e.draw('rectangle', [100, 100], [500, 500]);
+      const fills = [{ type: 'IMAGE', imageHash: 'glow', scaleMode: 'FILL' }] as never;
+      e.c.commands.edit([glow], () => ({ fills }));
+      const size = { width: 400, height: 400 };
+      e.c.scene.alphaOf = () => ({
+        ...size,
+        at: (x, y) => (Math.min(x, y, 399 - x, 399 - y) < 40 ? 1 : 0),
+      });
+      e.reset();
+      return { ...e, button, glow };
+    };
+
+    it('hovers, selects and opens what can be seen there', () => {
+      const e = setup();
+      const opened: string[] = [];
+      e.c.openLayer = (each) => opened.push(each) > 0;
+      e.c.pointerMove({ x: 250, y: 250 });
+      expect(e.c.hover.value).toBe(e.button);
+      e.click([250, 250]);
+      expect(e.ids()).toEqual([e.button]);
+      e.click([250, 250], { clicks: 2 });
+      expect(opened).toEqual([e.button]);
+      e.c.pointerMove({ x: 110, y: 250 });
+      expect(e.c.hover.value).toBe(e.glow);
+      e.click([110, 250]);
+      expect(e.ids()).toEqual([e.glow]);
+      e.reset();
+      expect(e.c.contextTarget({ x: 250, y: 250 })).toBe('layer');
+      expect(e.ids()).toEqual([e.button]);
+      expect(e.c.contextTarget({ x: 400, y: 400 })).toBe('canvas');
+    });
+
+    it('still drags the picture anywhere in its box once it is selected', () => {
+      const e = setup();
+      e.c.selection.set([e.glow]);
+      e.drag([250, 250], [270, 260]);
+      expect(e.box(e.glow)).toEqual([120, 110, 400, 400]);
+      expect(e.box(e.button)).toEqual([200, 200, 100, 100]);
+      e.drag([420, 420], [400, 410]);
+      expect(e.box(e.glow)).toEqual([100, 100, 400, 400]);
+      expect(e.ids()).toEqual([e.glow]);
+    });
+
+    it('selects what is below with a click, also while the picture is selected', () => {
+      const e = setup();
+      e.c.selection.set([e.glow]);
+      e.click([250, 250], { shift: true });
+      expect(e.ids()).toEqual([e.glow, e.button]);
+      e.c.selection.set([e.glow]);
+      e.click([250, 250]);
+      expect(e.ids()).toEqual([e.button]);
+      e.c.selection.set([e.glow]);
+      e.click([400, 400]);
+      expect(e.ids()).toEqual([]);
+    });
+
+    it('opens what is below with a double click while their group is selected', () => {
+      const e = setup();
+      const opened: string[] = [];
+      e.c.openLayer = (each) => opened.push(each) > 0;
+      e.c.selection.set([e.button, e.glow]);
+      e.c.commands.group();
+      e.click([250, 250]);
+      e.click([250, 250], { clicks: 2 });
+      expect(e.ids()).toEqual([e.button]);
+      e.click([250, 250]);
+      e.click([250, 250], { clicks: 2 });
+      expect(opened).toEqual([e.button]);
+    });
+  });
+
   it('opens the layer menu on a layer and the canvas menu elsewhere', () => {
     const e = editor();
     const a = e.draw('rectangle', [100, 100], [200, 200]);

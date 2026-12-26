@@ -146,7 +146,15 @@ describe('image fills', () => {
     );
   };
   const library = (load: () => Promise<any>, onLoaded: (hash: string) => void = () => {}) =>
-    new PictureLibrary({ MakeImageFromCanvasImageSource: () => halves() }, load, onLoaded);
+    libraryOf(halves, load, onLoaded);
+  const libraryOf = (
+    make: () => any,
+    load: () => Promise<any>,
+    onLoaded: (hash: string) => void = () => {},
+  ) => {
+    const read = { MakeImageFromCanvasImageSource: { value: make } };
+    return new PictureLibrary(Object.create(ck, read), load, onLoaded);
+  };
   const loaded = () => Promise.resolve({ source: {}, width: 40, height: 20 });
   const all = { x: 0, y: 0, width: 100, height: 100 };
   const pictured = (image: object) =>
@@ -174,6 +182,39 @@ describe('image fills', () => {
     expect([10, 30, 50, 70].map((x) => tile(x, 50)[0])).toEqual([255, 0, 255, 0]);
     const crop = await drawPicture({ mode: 'CROP', transform: [0.5, 0, 0, 1, 0.5, 0] });
     expect(crop(5, 50)).toEqual([0, 0, 255, 255]);
+  });
+  it('knows where a picture is transparent once it has arrived, however large it is', async () => {
+    const [width, height] = [1600, 800];
+    /** A clear hole in the middle, with one thin line across. */
+    const frame = () => {
+      const pixels = new Uint8Array(width * height * 4);
+      for (let at = 0; at < width * height; at += 1) {
+        const [x, y] = [at % width, Math.floor(at / width)];
+        const isHole = x >= 200 && x < 1400 && y >= 200 && y < 600 && y !== 400;
+        pixels.set([255, 0, 0, isHole ? 0 : 255], at * 4);
+      }
+      const { RGBA_8888: colorType } = ck.ColorType;
+      const info = { alphaType: ck.AlphaType.Unpremul, colorSpace: ck.ColorSpace.SRGB };
+      return ck.MakeImage({ ...{ width, height, colorType }, ...info }, pixels, width * 4);
+    };
+    // The picture was made smaller for drawing, as very large ones are.
+    const stored = { source: {}, width: width * 2, height: height * 2 };
+    const pictures = libraryOf(frame, () => Promise.resolve(stored));
+    expect(pictures.alphaOf('h')).toBeUndefined();
+    await pictures.ready(['h']);
+    const alpha = pictures.alphaOf('h')!;
+    expect(alpha).toMatchObject({ width: width * 2, height: height * 2 });
+    expect([alpha.at(100, 100), alpha.at(3199, 1599)]).toEqual([1, 1]);
+    expect([alpha.at(1000, 600), alpha.at(2700, 1100)]).toEqual([0, 0]);
+    expect(alpha.at(1600, 801)).toBeGreaterThan(0.1);
+    pictures.dispose();
+    expect(pictures.alphaOf('h')).toBeUndefined();
+  });
+  it('does not load a picture only to know where it is transparent', () => {
+    let loads = 0;
+    const pictures = library(() => ((loads += 1), loaded()));
+    expect(pictures.alphaOf('h')).toBeUndefined();
+    expect(loads).toBe(0);
   });
   it('is grey until the picture arrives and then shows it', async () => {
     let arrive: (value: object) => void = () => {};

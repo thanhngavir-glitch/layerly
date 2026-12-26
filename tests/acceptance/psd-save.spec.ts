@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { PNG } from 'pngjs';
 import { makePsd, makeText, type MadeLayer } from '../../packages/engine/io/psd/src/samples.js';
 import {
   readStructure,
@@ -85,6 +86,27 @@ const unfold = async (person: Person) => {
   await person.layer('Poster').locator('.layer__twisty').click();
   await person.layer('Card').locator('.layer__twisty').click();
 };
+/** Where the pixels of the document are on the canvas. The green dot tells how it is shown. */
+async function placesOf(person: Person): Promise<(x: number, y: number) => [number, number]> {
+  let dot: { left: number; top: number; right: number } | undefined;
+  await expect
+    .poll(async () => {
+      const { width, height, data } = PNG.sync.read(
+        await person.canvas.screenshot({ scale: 'css' }),
+      );
+      const found: [number, number][] = [];
+      for (let at = 0; at < width * height; at += 1)
+        if (near([...data.subarray(at * 4, at * 4 + 3)], GREEN))
+          found.push([at % width, Math.floor(at / width)]);
+      const across = found.map(([x]) => x);
+      dot = { left: Math.min(...across), top: found[0]?.[1] ?? 0, right: Math.max(...across) };
+      return found.length;
+    })
+    .toBeGreaterThan(20);
+  const { left, top, right } = dot!;
+  const scale = (right - left + 1) / 30;
+  return (x, y) => [left + (x - 20) * scale, top + (y - 20) * scale];
+}
 const setWords = async (person: Person, layer: string, text: string) => {
   await person.layer(layer).click();
   await words(person).fill(text);
@@ -181,6 +203,30 @@ test('a design goes back into its PSD, where texts are still texts', async ({ fi
   await card(first, 'Poster.psd').click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Versions', exact: true }).click();
   await expect(dialog(first)).toContainText('Saved from the web design');
+});
+
+test('a text is opened through a layer on top that is transparent there', async ({
+  first,
+  folder,
+}) => {
+  const isEdge = (x: number, y: number) => Math.min(x, y, 399 - x, 299 - y) < 8;
+  const glow = box('Glow', 0, 0, 400, 300, (x, y) => [230, 40, 40, isEdge(x, y) ? 255 : 0], {
+    id: 9,
+  });
+  await start(first, folder, poster([glow]));
+  await first.canvas.focus();
+  const at = await placesOf(first);
+  await first.click(at(200, 110));
+  expect(await first.selected()).toEqual(['Card']);
+  await first.press('Escape');
+  await first.click(at(3, 150));
+  expect(await first.selected()).toEqual(['Glow']);
+  // The way into a group is one double click, and the next one opens the text.
+  const [x, y] = await first.at(at(200, 140));
+  await first.page.mouse.dblclick(x, y);
+  await first.page.mouse.dblclick(x, y);
+  expect(await first.selected()).toEqual(['Hello']);
+  await expect(words(first)).toBeFocused();
 });
 
 test('everybody works in the same design and sees the same words', async ({

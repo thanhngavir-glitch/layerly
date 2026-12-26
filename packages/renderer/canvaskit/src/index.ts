@@ -6,6 +6,7 @@ import type {
   FrameStats,
   ImageRequest,
   OverlayItem,
+  PictureAlpha,
   Renderer,
   RenderNode,
   SceneDiff,
@@ -153,6 +154,11 @@ export class CanvasKitRenderer implements Renderer {
   /** Available once `init` has finished. */
   get text(): ParagraphShaper | undefined {
     return this.paragraphs;
+  }
+
+  /** Where a picture can be seen. Nothing until it has arrived. */
+  alphaOf(hash: string): PictureAlpha | undefined {
+    return this.pictures?.alphaOf(hash);
   }
 
   applySceneDiff(diff: SceneDiff): void {

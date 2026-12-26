@@ -740,6 +740,14 @@ export class EditorController {
   private startOnLayer(input: PointerInput): Gesture {
     const label = this.frameLabelAt(input);
     const leaf = label ?? this.leafAt(input);
+    // What is selected can be dragged by its transparent parts too. A click picks what shows there.
+    const held = label ?? this.leafAt(input, new Set(this.selection.value.nodeIds));
+    if (held && held !== leaf && !(input.mod && !this.selection.has(held)))
+      return new MoveGesture(this, input, () => this.startOnLeaf(leaf, input).click?.(input));
+    return this.startOnLeaf(leaf, input, label);
+  }
+
+  private startOnLeaf(leaf: string | undefined, input: PointerInput, label?: string): Gesture {
     if (!leaf) {
       if (!input.shift) this.selection.clear();
       return new MarqueeGesture(this, input, () => undefined);
@@ -787,9 +795,9 @@ export class EditorController {
       : undefined;
   }
 
-  private leafAt(screen: Point): string | undefined {
+  private leafAt(screen: Point, solid?: ReadonlySet<string>): string | undefined {
     const tolerance = HIT_TOLERANCE / this.camera.value.zoom;
-    return this.scene.hitTest(this.camera.screenToWorld(screen), { tolerance });
+    return this.scene.hitTest(this.camera.screenToWorld(screen), { tolerance, solid });
   }
 
   private frameLabelAt({ x, y }: Point): string | undefined {

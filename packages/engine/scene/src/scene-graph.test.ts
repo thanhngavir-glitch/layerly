@@ -160,6 +160,91 @@ describe('picking', () => {
     expect(scene.hitTest({ x: 50, y: 50 }, { tolerance: 4 })).toBeUndefined();
     expect(scene.hitTest({ x: 1, y: 50 }, { tolerance: 4 })).toBe(id);
   });
+  describe('pictures', () => {
+    /** Transparent, but for the ten pixels at each side. */
+    const ring = (x: number, y: number) => (Math.min(x, y, 99 - x, 99 - y) < 10 ? 1 : 0);
+    const picture = (more: object = {}) =>
+      [{ type: 'IMAGE', imageHash: 'ring', scaleMode: 'FILL', ...more }] as never;
+    let below: string;
+    beforeEach(() => {
+      below = add('RECTANGLE', page, { bounds: box(0, 0, 400, 400) });
+      scene.alphaOf = (hash) =>
+        hash === 'ring' ? { width: 100, height: 100, at: ring } : undefined;
+    });
+
+    it('are looked through where they are transparent', () => {
+      const id = add('RECTANGLE', page, { bounds: box(0, 0, 200, 200), fills: picture() });
+      scene.rebuild();
+      expect(scene.hitTest({ x: 10, y: 100 })).toBe(id);
+      expect(scene.hitTest({ x: 30, y: 100 })).toBe(below);
+      // Next to a pixel is close enough, as it is with lines.
+      expect(scene.hitTest({ x: 23, y: 100 }, { tolerance: 4 })).toBe(id);
+      expect(scene.hitTest({ x: 30, y: 100 }, { tolerance: 4 })).toBe(below);
+    });
+    it('count as solid until it is known how they look', () => {
+      const id = add('RECTANGLE', page, {
+        ...{ bounds: box(0, 0, 200, 200), fills: picture({ imageHash: 'other' }) },
+      });
+      scene.rebuild();
+      expect(scene.hitTest({ x: 100, y: 100 })).toBe(id);
+    });
+    it('hide nothing when they are faint, and everything together with a colour', () => {
+      let alpha = 0.03;
+      scene.alphaOf = () => ({ width: 100, height: 100, at: () => alpha });
+      const id = add('RECTANGLE', page, { bounds: box(0, 0, 200, 200), fills: picture() });
+      scene.rebuild();
+      expect(scene.hitTest({ x: 100, y: 100 })).toBe(below);
+      alpha = 0.3;
+      expect(scene.hitTest({ x: 100, y: 100 })).toBe(id);
+      alpha = 0;
+      set(id, 'fills', [...solid(), ...(picture() as object[])]);
+      scene.rebuild();
+      expect(scene.hitTest({ x: 100, y: 100 })).toBe(id);
+    });
+    it('are looked at where they are painted: repeated, fitted, cropped, turned and mirrored', () => {
+      const id = add('RECTANGLE', page, {
+        ...{ bounds: box(0, 0, 200, 200), fills: picture({ scaleMode: 'TILE', scale: 0.5 }) },
+      });
+      const hits = (...points: [number, number][]) => {
+        scene.rebuild();
+        return points.map(([x, y]) => scene.hitTest({ x, y }) === id);
+      };
+      expect(hits([25, 25], [52, 25], [75, 75], [98, 75])).toEqual([false, true, false, true]);
+      set(id, 'bounds', box(0, 0, 200, 100));
+      set(id, 'fills', picture({ scaleMode: 'FIT' }));
+      expect(hits([20, 50], [55, 50], [100, 50], [145, 50])).toEqual([false, true, false, true]);
+      // The right half of the picture.
+      set(id, 'fills', picture({ scaleMode: 'CROP', transform: [0.5, 0, 0, 1, 0.5, 0] }));
+      expect(hits([5, 50], [190, 50])).toEqual([false, true]);
+      set(id, 'transform', { matrix: [-1, 0, 0, 1, 0, 0], rotation: 0, x: 0, y: 0 });
+      expect(hits([5, 50], [190, 50])).toEqual([true, false]);
+      set(id, 'transform', { matrix: [1, 0, 0, 1, 0, 0], rotation: 90, x: 0, y: 0 });
+      expect(hits([100, -40], [100, 145])).toEqual([false, true]);
+    });
+    it('count everywhere for the layers that are asked for, and those inside them', () => {
+      const frame = add('FRAME', page, { bounds: box(0, 0, 200, 200), fills: [] });
+      const id = add('RECTANGLE', frame, { bounds: box(0, 0, 200, 200), fills: picture() });
+      const top = add('RECTANGLE', page, { bounds: box(0, 0, 200, 200), fills: picture() });
+      scene.rebuild();
+      const at = { x: 100, y: 100 };
+      expect(scene.hitTest(at, { solid: new Set([id]) })).toBe(id);
+      expect(scene.hitTest(at, { solid: new Set([frame]) })).toBe(id);
+      expect(scene.hitTest(at, { solid: new Set([below]) })).toBe(below);
+      expect(scene.hitTest({ x: 5, y: 5 }, { solid: new Set([id]) })).toBe(top);
+    });
+    it('are looked through quickly, also when there are hundreds', () => {
+      store.transact('add', (current) => {
+        for (let count = 0; count < 600; count += 1)
+          current.createNode('RECTANGLE', page, { bounds: box(0, 0, 400, 400), fills: picture() });
+      });
+      scene.rebuild();
+      let looks = 0;
+      scene.alphaOf = () => ({ width: 4000, height: 4000, at: () => ((looks += 1), 0) });
+      expect(scene.hitTest({ x: 200, y: 200 }, { tolerance: 4 })).toBe(below);
+      // A few pixels of each, however large it is.
+      expect(looks).toBeLessThanOrEqual(600 * 9);
+    });
+  });
   it('follows nodes that moved since the last query', () => {
     const id = add('RECTANGLE', page, { bounds: box(0, 0, 10, 10) });
     scene.rebuild();

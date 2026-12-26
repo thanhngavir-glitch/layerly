@@ -1,3 +1,6 @@
+import type { PictureAlpha } from '@design-studio/renderer-api';
+import { makeAlphaMap } from './alpha-map.js';
+
 /** `width` and `height` are those of the stored picture. `source` may be smaller to save memory. */
 export type LoadedPicture = {
   source: CanvasImageSource & { width: number; height: number; close?(): void };
@@ -6,7 +9,7 @@ export type LoadedPicture = {
 };
 export type PictureLoader = (hash: string) => Promise<LoadedPicture>;
 type Picture = { image: any; width: number; height: number };
-type Entry = { picture?: Picture; loading?: Promise<void>; attempts: number; timer?: ReturnType<typeof setTimeout> };
+type Entry = { picture?: Picture; alpha?: PictureAlpha; loading?: Promise<void>; attempts: number; timer?: ReturnType<typeof setTimeout> };
 
 /** Pictures that nothing on the page uses are dropped once all of them take up more than this. */
 const MEMORY_LIMIT = 384 * 1024 * 1024;
@@ -33,6 +36,11 @@ export class PictureLibrary {
     const entry = this.entries.get(hash);
     if (!entry) this.start(hash, { attempts: 0 });
     return entry?.picture;
+  }
+
+  /** Where a picture can be seen, if it is here. Asking does not load it. */
+  alphaOf(hash: string): PictureAlpha | undefined {
+    return this.entries.get(hash)?.alpha;
   }
 
   /** Waits for these pictures, but not forever and not for a second attempt. */
@@ -81,6 +89,7 @@ export class PictureLibrary {
         const image = plain.makeCopyWithDefaultMipmaps();
         plain.delete();
         entry.picture = { image, width, height };
+        entry.alpha = makeAlphaMap(this.ck, image, { width, height });
         this.onLoaded(hash);
       })
       .catch(() => {

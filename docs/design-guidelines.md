@@ -316,6 +316,7 @@ Tên class trong prototype tương ứng 1:1 với component React sau này.
 
 **Chọn:**
 - Click trong một frame cấp trên cùng sẽ chọn con trực tiếp của frame đó. Click tiếp lên layer đã chọn sẽ đi sâu thêm một cấp. Click vào nền frame hoặc nhãn frame sẽ chọn frame.
+- Click, double-click, hover và menu chuột phải nhìn xuyên qua phần trong suốt của ảnh và lấy layer thấy được bên dưới. Layer đang chọn vẫn kéo được từ mọi chỗ trong khung của nó.
 - `⌘`+click chọn thẳng layer sâu nhất. `⇧`+click thêm hoặc bớt layer khỏi selection.
 - `Enter` chọn các layer con, `⇧Enter` chọn layer cha, `Tab`/`⇧Tab` chuyển sang layer anh em.
 - `Esc` lần lượt đóng popover, thoát chế độ vector, thoát theo dõi, thoát comment, chọn layer cha, rồi bỏ chọn, cuối cùng trả tool về Move.

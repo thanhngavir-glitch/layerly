@@ -23,6 +23,11 @@ export type Viewport = {
 };
 /** A stored picture. `box` is the size of the layer it is placed in. */
 export type ImageFill = ImageFit & { hash: string; box: Size };
+/** Where a picture can be seen. The size is that of the stored picture. */
+export type PictureAlpha = Size & {
+  /** From 0 to 1, at a pixel of the stored picture. */
+  at(x: number, y: number): number;
+};
 /** With an image, `color` only stands in for it where the picture is too small to see. */
 export type Paint = { color: Rgba; opacity?: number; blendMode?: string; image?: ImageFill };
 export type StrokeAlign = 'INSIDE' | 'CENTER' | 'OUTSIDE';

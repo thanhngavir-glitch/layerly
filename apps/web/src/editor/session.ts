@@ -193,6 +193,7 @@ export class EditorSession {
     this.renderer = renderer;
     this.controller.measureLabel = (text) => renderer.measureLabel(text);
     this.controller.setTextShaper(renderer.text);
+    this.controller.scene.alphaOf = (hash) => renderer.alphaOf(hash);
     const stop = this.controller.onSceneDiff((diff) => {
       renderer.applySceneDiff(diff);
       this.reportMissingFonts(diff);
@@ -205,6 +206,7 @@ export class EditorSession {
       if (this.renderer !== renderer) return;
       this.renderer = undefined;
       this.controller.setTextShaper(undefined);
+      this.controller.scene.alphaOf = undefined;
     };
   }
 

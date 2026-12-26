@@ -14,6 +14,15 @@ function halves(width: number, height: number): Buffer {
     image.data.set([...(at % width < width / 2 ? RED : BLUE), 255], at * 4);
   return PNG.sync.write(image);
 }
+/** Red along the sides and transparent in the middle. */
+function ring(width: number, height: number): Buffer {
+  const image = new PNG({ width, height });
+  for (let at = 0; at < width * height; at += 1) {
+    const [x, y] = [at % width, Math.floor(at / width)];
+    if (Math.min(x, y, width - 1 - x, height - 1 - y) < 20) image.data.set([...RED, 255], at * 4);
+  }
+  return PNG.sync.write(image);
+}
 const hero = (width = 200, height = 100) => ({
   name: 'hero.png',
   mimeType: 'image/png',
@@ -142,6 +151,49 @@ test('fits, crops and tiles a picture in the color picker', async ({ first }) =>
   await shows(first, [110, 280], BLUE);
   await picker.getByRole('button', { name: 'Solid' }).click();
   await expect.poll(async () => near(await first.colorAt([110, 280]), BLUE)).toBe(false);
+});
+
+test('what lies below a transparent part of a picture can be clicked, opened and dragged', async ({
+  first,
+}) => {
+  await first.createEmptyFile();
+  await first.draw('r', [400, 200], [460, 240]);
+  await first.press('t');
+  await first.click([300, 300]);
+  await first.page.keyboard.type('Hello');
+  await first.press('Escape');
+  await first.press('Escape');
+  await first.canvas.focus();
+  const file = { name: 'ring.png', mimeType: 'image/png', buffer: ring(500, 400) };
+  await chooseAfter(first, () => first.press('ControlOrMeta+Shift+k'), file);
+  await expect(first.layer('ring')).toBeVisible();
+  await first.fill('X position', '150');
+  await first.fill('Y position', '100');
+  await first.press('Escape');
+  await shows(first, [160, 110], RED);
+
+  await first.click([430, 220]);
+  expect(await first.selected()).toEqual(['Rectangle']);
+  await first.press('Escape');
+  await first.click([430, 220], { button: 'right' });
+  await expect(first.page.getByRole('menu')).toBeVisible();
+  expect(await first.selected()).toEqual(['Rectangle']);
+  await first.press('Escape');
+  await first.press('Escape');
+
+  await first.click([160, 300]);
+  expect(await first.selected()).toEqual(['ring']);
+  await first.drag([550, 400], [570, 430]);
+  await expect(first.field('X position')).toHaveValue('170');
+  await expect(first.field('Y position')).toHaveValue('130');
+  expect(await first.selected()).toEqual(['ring']);
+
+  await first.page.mouse.dblclick(...(await first.at([310, 300])));
+  await expect(first.page.getByLabel('Text content')).toHaveValue('Hello');
+  await first.press('ControlOrMeta+a');
+  await first.page.keyboard.type('World');
+  await first.press('Escape');
+  await expect.poll(() => first.outline()).toEqual(['ring', 'World', 'Rectangle']);
 });
 
 test('says why a picture was refused', async ({ first }) => {

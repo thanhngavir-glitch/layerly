@@ -132,6 +132,20 @@ describe('an instance', () => {
     expect(scene.getNode(id)!.problem).toBeUndefined();
   });
 
+  it('is looked through where its pictures are transparent', () => {
+    const below = add('RECTANGLE', page, { bounds: box(0, 0, 1000, 1000) });
+    const { root, plate } = button();
+    set(root, 'fills', []);
+    set(plate, 'fills', [{ type: 'IMAGE', imageHash: 'glow', scaleMode: 'FILL' }]);
+    const id = instanceOf(root);
+    painted();
+    const at = { x: 110, y: 100 };
+    expect(scene.hitTest(at)).toBe(`${id}/${plate}`);
+    scene.alphaOf = () => ({ width: 10, height: 10, at: () => 0 });
+    expect(scene.hitTest(at)).toBe(below);
+    expect(scene.hitTest(at, { solid: new Set([id]) })).toBe(`${id}/${plate}`);
+  });
+
   it('is found by its inner layers and can be hidden, faded and locked as a whole', () => {
     const { root, plate } = button();
     const frame = add('FRAME', page, { bounds: box(0, 0, 1000, 1000), opacity: 0.5, clipContent: true });
