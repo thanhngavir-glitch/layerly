@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DocumentStore } from '../../../../packages/document/src/store.js';
-import type { NodeProperties, NodeType } from '../../../../packages/document/src/schema.js';
+import { DocumentStore } from '@design-studio/document';
+import type { NodeProperties, NodeType } from '@design-studio/document';
 import { SceneGraph } from './index.js';
 
 const solid = (r = 0, g = 0, b = 0) => [

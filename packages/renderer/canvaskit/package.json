@@ -2,7 +2,13 @@
   "name": "@design-studio/renderer-canvaskit",
   "version": "0.1.0",
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "node": "./dist/index.js",
+      "default": "./src/index.ts"
+    }
+  },
   "types": "./src/index.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",

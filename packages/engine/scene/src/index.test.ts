@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DocumentStore } from '../../../../packages/document/src/store.js';
+import { DocumentStore } from '@design-studio/document';
 import { SceneGraph } from './index.js';
 
 describe('scene graph', () => {
