@@ -165,8 +165,9 @@ describe.each(['local', 's3'] as const)('picking a version, files in storage: %s
       rmSync(dataDir, { recursive: true, force: true });
     });
     beforeEach(async () => {
-      // One after the other, because a cleanup of the app may still be using both.
-      await sql`TRUNCATE projects CASCADE`;
+      // One after the other, because a cleanup of the app may still be using both. Truncating would
+      // lock whole tables in another order than the app, which is still busy with the last files.
+      await sql`DELETE FROM projects`;
       await sql`DELETE FROM psd_unused_contents`;
       await setRole(lead, 'lead');
       await setRole(ann, 'art');
