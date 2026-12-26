@@ -55,7 +55,7 @@ export class ScenePainter {
 
   constructor(
     private readonly ck: any,
-    private readonly pictures?: PictureLibrary,
+    private readonly pictures?: Pick<PictureLibrary, 'get'>,
     private readonly shaper?: ParagraphShaper,
   ) {
     this.fill = new ck.Paint();

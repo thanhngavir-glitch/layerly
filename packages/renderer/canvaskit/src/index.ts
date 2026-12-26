@@ -20,6 +20,7 @@ import { ParagraphShaper } from './text-shaper.js';
 import { PictureLibrary, type PictureLoader } from './picture-library.js';
 import { ScenePainter } from './scene-painter.js';
 
+export * from './bundled-fonts.js';
 export { ScenePainter } from './scene-painter.js';
 export { PictureLibrary, type LoadedPicture, type PictureLoader } from './picture-library.js';
 export { ParagraphShaper, type GlyphPicture } from './text-shaper.js';
