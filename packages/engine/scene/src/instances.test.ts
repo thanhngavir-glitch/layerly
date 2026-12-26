@@ -115,6 +115,28 @@ describe('an instance', () => {
     expect(scene.getNode(own)!.box).toEqual(box(0, 0, 300, 100));
   });
 
+  it('stays in its place when its component gets another size and moves then', () => {
+    const { root } = button();
+    const straight = instanceOf(root);
+    const mirrored = { matrix: [-1, 0, 0, 1, 0, 0], rotation: 90, x: 0, y: 0 };
+    const turned = instanceOf(root, page, { bounds: box(400, 50, 200, 60), transform: mirrored });
+    const corners = () =>
+      [straight, turned].map((id) => {
+        const { transform } = scene.getNode(id)!;
+        return [transform[4], transform[5]].map(Math.round);
+      });
+    painted();
+    const before = corners();
+    expect(before[0]).toEqual([100, 50]);
+    set(root, 'bounds', box(10, 20, 240, 80));
+    painted();
+    expect(corners()).toEqual(before);
+    set(root, 'bounds', box(500, 700, 240, 80));
+    painted();
+    expect(corners()).toEqual(before);
+    expect(JSON.stringify(scene.getRenderTree())).toBe(pictureOf(store));
+  });
+
   it('stays as it is when only the component itself moves or hides', () => {
     const { root } = button();
     const id = instanceOf(root);

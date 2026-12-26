@@ -75,14 +75,16 @@ export function fitTo(
 /** Changes the size of a layer. One place on its top edge stays, from 0 on the left to 1. */
 export function fitSize(placement: Placement, size: Size, share = 0): NodeProperties['bounds'] {
   const { bounds } = placement;
-  if (size.width === bounds.width && size.height === bounds.height) return bounds;
+  // The size may be the box of another layer, whose place has no say in this.
+  const { width, height } = size;
+  if (width === bounds.width && height === bounds.height) return bounds;
   const old = localTransform(placement);
   const fixed = applyMatrix(old, { x: bounds.width * share, y: 0 });
-  const resized = localTransform({ ...placement, bounds: { ...bounds, ...size } });
-  const moved = applyMatrix(resized, { x: size.width * share, y: 0 });
+  const resized = localTransform({ ...placement, bounds: { ...bounds, width, height } });
+  const moved = applyMatrix(resized, { x: width * share, y: 0 });
   return {
-    width: size.width,
-    height: size.height,
+    width,
+    height,
     x: tidy(bounds.x + fixed.x - moved.x),
     y: tidy(bounds.y + fixed.y - moved.y),
   };

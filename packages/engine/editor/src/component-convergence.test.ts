@@ -171,6 +171,24 @@ describe('two people working with components', () => {
     );
   }, 120_000);
 
+  it('leaves an instance in its place when its component is resized and combined with another', () => {
+    const store = new DocumentStore(1);
+    store.importRemote(beginning);
+    const person = open(store);
+    const { commands, scene } = person;
+    const find = (name: string, type: string) =>
+      scene.topLevel().find((id) => scene.getNode(id)!.name === name && store.typeOf(id) === type)!;
+    const [badge, panel] = ['Badge', 'Panel'].map((name) => find(name, 'COMPONENT'));
+    const instance = find('Badge', 'INSTANCE');
+    const place = () => scene.getNode(instance)!.bounds;
+    const { x, y } = place();
+    commands.setSize([badge!], { width: 100 });
+    expect(place()).toMatchObject({ x, y, width: 100 });
+    commands.properties.combine([badge!, panel!]);
+    expect(place()).toMatchObject({ x, y, width: 100 });
+    expect(look(open(store))).toBe(look(person));
+  });
+
   it('puts two components into each other at the same time without going round in circles', () => {
     const stores = [1, 2].map((peer) => {
       const store = new DocumentStore(peer);
