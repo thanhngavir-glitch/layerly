@@ -21,6 +21,10 @@
   },
   "dependencies": {
     "@design-studio/psd-io": "workspace:*",
+    "@design-studio/renderer-api": "workspace:*",
     "canvaskit-wasm": "0.42.0"
+  },
+  "devDependencies": {
+    "@design-studio/renderer-canvaskit": "workspace:*"
   }
 }
