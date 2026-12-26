@@ -4,6 +4,7 @@ import type { Database } from '../../db/index.js';
 import { users } from '../../db/schema.js';
 import { StorageError } from '../../storage/index.js';
 import { assertMay, NotAllowedError, type Capability } from '../permissions/index.js';
+import { psdDesigns } from '../psd-designs/tables.js';
 import { runWorker, type WorkerLimits } from './run-worker.js';
 import type { PsdStorage } from './storage.js';
 import {
@@ -410,8 +411,8 @@ export class PsdVersions {
   }
 
   /**
-   * Removes the noted content that no file and no version refers to. What an interruption leaves
-   * behind is still noted and goes the next time. Returns how much went.
+   * Removes the noted content that no file, no version and no design file refers to. What an
+   * interruption leaves behind is still noted and goes the next time. Returns how much went.
    */
   async removeUnused(): Promise<number> {
     let count = 0;
@@ -422,7 +423,8 @@ export class PsdVersions {
           await lock(tx, hash);
           const uses =
             (await tx.$count(psdAssets, eq(psdAssets.hash, hash))) +
-            (await tx.$count(psdVersions, eq(psdVersions.hash, hash)));
+            (await tx.$count(psdVersions, eq(psdVersions.hash, hash))) +
+            (await tx.$count(psdDesigns, eq(psdDesigns.baseHash, hash)));
           if (uses === 0) await this.options.storage.removeEverything(hash);
           const done = await tx
             .delete(psdUnusedContents)

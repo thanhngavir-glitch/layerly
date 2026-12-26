@@ -163,6 +163,7 @@ const OPEN_TO_ALL = [
   'POST /api/psds/match',
   'POST /api/psds/notices/read',
   'POST /api/psds/:psdId/pictures/keep',
+  'POST /api/psds/:psdId/design',
   'POST /api/psds/comments/notices/read',
   'PATCH /api/psds/:psdId/comments/:threadId',
   'DELETE /api/psds/:psdId/comments/:threadId',
@@ -247,6 +248,20 @@ const abilities: Record<string, Ability> = {
         const { id } = await made(call(who, 'POST', '/blobs/uploads', upload));
         const part = await call(who, 'PUT', `/blobs/uploads/${id}/parts/0`, content);
         return part.status === 200 ? call(who, 'POST', `/blobs/uploads/${id}/complete`) : part;
+      },
+    },
+  },
+  'saving the design file of a PSD': {
+    allowed: ['admin', 'boss', 'lead', 'art'],
+    reason: 'cannot_write_library',
+    tries: {
+      save: async (who) => {
+        const { id } = await newPsd();
+        const isReady = async () =>
+          expect((await call(owner, 'GET', `/psds/${id}`)).body.status).toBe('ready');
+        await vi.waitFor(isReady, 20_000);
+        const { fileId } = await made(call(who, 'POST', `/psds/${id}/design`));
+        return call(who, 'POST', `/files/${fileId}/psd/save`, {});
       },
     },
   },

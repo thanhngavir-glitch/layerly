@@ -223,8 +223,8 @@ describe('a design file that is saved into its PSD', () => {
     expect(outline(after!)).toBe('1 2 5(6 7 8) 11');
     const [old, now] = [recordsOf(before!), recordsOf(after!)];
     for (const id of [1, 7, 8, 11]) {
-      const [{ isTarget: _, ...was }, { isTarget: __, ...is }] = [old.get(id)!, now.get(id)!];
-      expect(is).toEqual(was);
+      // Which layer Photoshop has selected is the only thing that may be different.
+      expect({ ...now.get(id)!, isTarget: false }).toEqual({ ...old.get(id)!, isTarget: false });
     }
     expect(now.get(2)!.box).toEqual({ left: 25, top: 50, right: 45, bottom: 70 });
     expect(now.get(2)!.channels).toEqual(old.get(2)!.channels);

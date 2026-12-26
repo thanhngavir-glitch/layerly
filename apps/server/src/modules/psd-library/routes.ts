@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { MANIFEST_VERSION, safeFileName } from '@design-studio/psd-io';
 import type { User } from '../../db/schema.js';
 import { sendObject } from '../../storage/index.js';
-import { BlobError, isBlobHash, type BlobKind, type BlobStore } from '../blobs/index.js';
+import { isBlobHash, type BlobKind, type BlobStore } from '../blobs/index.js';
 import {
   assertMay,
   NotAllowedError,
@@ -34,7 +34,6 @@ export const PSD_TYPE = 'image/vnd.adobe.photoshop';
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const NODE_ID = /^\d{1,6}$/;
 const PING_INTERVAL_MS = 30_000;
-const KEPT_AT_ONCE = 8;
 /** Links and files in one question. */
 const MAX_LIST = 2000;
 /** Older contents a computer may name. */
@@ -369,26 +368,7 @@ export async function registerPsdRoutes(
     const { hashes } = (request.body ?? {}) as { hashes?: unknown };
     if (!Array.isArray(hashes) || !hashes.every(isBlobHash))
       return reply.code(400).send({ error: 'invalid_pictures', message: 'Send a list of hashes.' });
-    const waiting = [...new Set(hashes)];
-    const missing: string[] = [];
-    const keep = async (hash: string) => {
-      if (await blobs.find(hash)) return true;
-      const { objects } = library.storage;
-      const picture = await objects.read(library.storage.picture(asset.hash, hash));
-      if (!picture) return false;
-      return blobs.save(picture.stream, hash).then(
-        () => true,
-        (error: unknown) => {
-          if (error instanceof BlobError) return false;
-          throw error;
-        },
-      );
-    };
-    const work = async () => {
-      for (let hash = waiting.pop(); hash; hash = waiting.pop())
-        if (!(await keep(hash))) missing.push(hash);
-    };
-    await Promise.all(Array.from({ length: KEPT_AT_ONCE }, work));
+    const missing = await library.keepPictures(asset.hash, hashes, blobs);
     return { missing };
   });
   /** One layer or group as a file to keep. */

@@ -10,7 +10,6 @@ import {
   type Fingerprint,
   type Pixels,
   type PsdManifest,
-  type PsdNode,
 } from '@design-studio/psd-io';
 import { openPsd, PsdError, type PsdLimits, type PsdSource } from '@design-studio/psd-io/read';
 import { composeArea, composeNode, convertPsd } from '@design-studio/psd-render';

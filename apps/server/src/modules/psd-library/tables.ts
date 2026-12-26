@@ -73,8 +73,11 @@ export const psdLayers = pgTable(
   (table) => ({ key: primaryKey({ columns: [table.assetId, table.nodeId] }) }),
 );
 
-/** How a version came here: by the upload button, from a linked file, or from the history. */
-export type VersionSource = 'upload' | 'computer' | 'restore';
+/**
+ * How a version came here: by the upload button, from a linked file, from the history, or from
+ * the design file that belongs to the PSD.
+ */
+export type VersionSource = 'upload' | 'computer' | 'restore' | 'design';
 
 export const psdVersions = pgTable(
   'psd_versions',

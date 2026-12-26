@@ -59,6 +59,11 @@ const envSchema = z.object({
   PSD_PICK_DAYS: orEmpty(z.coerce.number().positive().default(3)),
   /** How long somebody counts as editing a PSD after they started or saved last. */
   PSD_EDIT_MINUTES: orEmpty(z.coerce.number().positive().default(120)),
+  /**
+   * Folders with the fonts of the PSDs, separated by commas. Without it, those of the system are
+   * used on macOS and none elsewhere.
+   */
+  FONT_DIRS: z.string().default(''),
   SNAPSHOT_RETENTION_HOURS: z.coerce.number().positive().default(24),
   /** Where people open the app. The first address is the one in links. */
   APP_ORIGIN: z.string().optional(),
@@ -89,6 +94,8 @@ export type ServerConfig = Settings & {
   /** The address in links for other people: the public one if there is one. */
   shareOrigin?: string;
   trustProxy: boolean;
+  /** Folders with fonts. Empty for those of the system. */
+  fontFolders: string[];
   /** Only there when files are kept in S3. */
   s3?: S3Settings;
 };
@@ -158,6 +165,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     // The demo can only be opened on this computer, where each browser keeps to its own address.
     shareOrigin: demoAutoLogin ? undefined : (publicOrigins[0] ?? ownOrigins[0]),
     trustProxy: isOn(parsed.TRUST_PROXY),
+    fontFolders: parsed.FONT_DIRS.split(',')
+      .map((folder) => folder.trim())
+      .filter(Boolean),
     s3: s3Settings(parsed),
   };
 }

@@ -146,3 +146,4 @@ export type FileRecord = typeof files.$inferSelect;
 
 export * from '../modules/projects/tables.js';
 export * from '../modules/psd-library/tables.js';
+export * from '../modules/psd-designs/tables.js';

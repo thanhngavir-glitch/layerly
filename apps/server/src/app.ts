@@ -1,3 +1,4 @@
+import { join, resolve } from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
@@ -31,6 +32,7 @@ import {
   psdVersionSettings,
   registerPsdLibrary,
 } from './modules/psd-library/index.js';
+import { registerPsdDesigns } from './modules/psd-designs/index.js';
 import { isAllowedOrigin, registerSecurity } from './security.js';
 import { openStorage, StorageError, type ObjectStorage } from './storage/index.js';
 import { RoomManager } from './sync/room-manager.js';
@@ -357,8 +359,10 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     if (!user) return undefined;
     const file = await fileService.get(request.params.fileId);
     if (!file || file.ownerId !== user.id) return reply.code(404).send({ error: 'not_found' });
+    const design = await designs.ofFile(file.id);
     await fileService.remove(file.id);
     await rooms.closeFile(file.id);
+    if (design) await designs.forget(design);
     // The file is gone already, also when its picture has to stay for now.
     await thumbnails.remove(file.id).catch((error: unknown) => {
       request.log.error({ event: 'thumbnail_not_removed', error: String(error) });
@@ -428,6 +432,14 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     currentUser,
     requireUser,
     hasAllowedOrigin: ({ headers }) => mayConnect(headers),
+  });
+
+  const designs = await registerPsdDesigns(fastify, {
+    ...{ db: options.db, library, rooms, files: fileService, blobs, requireUser, requireFile },
+    bundledFonts: join(staticDir ?? resolve(import.meta.dirname, '../../web/public'), 'fonts'),
+    fontFolders: options.config.fontFolders,
+    memory: options.config.PSD_MEMORY_MB * 1024 * 1024,
+    roleFor: options.roleFor ?? roleFor,
   });
 
   fastify.get('/sync', { websocket: true }, (socket, request) => {

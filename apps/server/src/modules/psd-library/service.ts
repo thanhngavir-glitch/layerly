@@ -5,6 +5,8 @@ import type { Database } from '../../db/index.js';
 import type { User } from '../../db/schema.js';
 import { capabilitiesOf } from '../permissions/index.js';
 import { projects } from '../projects/tables.js';
+import { BlobError, type BlobStore } from '../blobs/index.js';
+import { psdDesigns } from '../psd-designs/tables.js';
 import { eachOf, StorageError, type ObjectStorage } from '../../storage/index.js';
 import { PsdQueue, type QueueLog } from './queue.js';
 import { ProcessingError, runWorker, type WorkerLimits } from './run-worker.js';
@@ -63,6 +65,7 @@ const UNIQUE_VIOLATION = '23505';
 const MAX_NUMBER = 1000;
 const COVERS = 4;
 const SIZES_AT_ONCE = 8;
+const KEPT_AT_ONCE = 8;
 const MINUTE_MS = 60_000;
 const PRUNE_EVERY_MS = 60 * MINUTE_MS;
 const isActive = isNull(psdAssets.deletedAt);
@@ -452,6 +455,30 @@ export class PsdLibrary {
     }
   }
 
+  /**
+   * Gives pictures of layers to design files, which keep them even when the PSD is deleted for
+   * good. Returns those that are not here or cannot be kept.
+   */
+  async keepPictures(
+    hash: string,
+    pictures: readonly string[],
+    blobs: BlobStore,
+  ): Promise<string[]> {
+    const missing: string[] = [];
+    await eachOf([...new Set(pictures)], KEPT_AT_ONCE, async (picture) => {
+      if (await blobs.find(picture)) return;
+      const stored = await this.storage.objects.read(this.storage.picture(hash, picture));
+      try {
+        if (stored) await blobs.save(stored.stream, picture);
+        else missing.push(picture);
+      } catch (error) {
+        if (!(error instanceof BlobError)) throw error;
+        missing.push(picture);
+      }
+    });
+    return missing;
+  }
+
   // ---- Maintenance
 
   /**
@@ -492,10 +519,14 @@ export class PsdLibrary {
         .select({ hash: psdVersions.hash })
         .from(psdVersions)
         .where(inArray(psdVersions.assetId, old));
+      const designs = await tx
+        .select({ hash: psdDesigns.baseHash })
+        .from(psdDesigns)
+        .where(inArray(psdDesigns.assetId, old));
       const gone = await tx.delete(psdAssets).where(isOld).returning({ hash: psdAssets.hash });
       await this.versions.leave(
         tx,
-        [...gone, ...versions].map(({ hash }) => hash),
+        [...gone, ...versions, ...designs].map(({ hash }) => hash),
       );
       return gone.length;
     });

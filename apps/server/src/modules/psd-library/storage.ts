@@ -5,6 +5,8 @@ import {
   HEADER_BYTES,
   MANIFEST_VERSION,
   readHeader,
+  toDesignNodes,
+  type DesignNode,
   type PsdManifest,
   type PsdNode,
 } from '@design-studio/psd-io';
@@ -103,11 +105,27 @@ export class PsdStorage {
     return this.objects.checkout('blobs', [...new Set(hashes)]);
   }
 
+  private async layersOf(hash: string): Promise<readonly PsdNode[] | undefined> {
+    const manifest = await readAll(this.objects, this.manifest(hash));
+    return manifest && (JSON.parse(manifest.toString()) as PsdManifest).children;
+  }
+
+  /** The manifest, with the pictures that are put together for a design file. */
+  async openForDesign(hash: string): Promise<Checkout | undefined> {
+    const layers = await this.layersOf(hash);
+    if (!layers) return undefined;
+    const joined = ({ picture, children = [] }: DesignNode): PsdNode[] => [
+      ...(picture?.kind === 'merged' ? picture.nodes : []),
+      ...children.flatMap(joined),
+    ];
+    const pictures = picturesOf(toDesignNodes(layers).nodes.flatMap(joined));
+    const names = [...new Set([MANIFEST_FILE, ...pictures])];
+    return this.objects.checkout(this.folder(hash), names);
+  }
+
   /** What is needed to put a group together. */
   async openGroup(hash: string, nodeId: number): Promise<Workplace | undefined> {
-    const manifest = await readAll(this.objects, this.manifest(hash));
-    const { children } = JSON.parse(manifest?.toString() ?? '{"children":[]}') as PsdManifest;
-    const group = findNode(children, nodeId)?.node;
+    const group = findNode((await this.layersOf(hash)) ?? [], nodeId)?.node;
     const names = group && [MANIFEST_FILE, ...picturesOf([group])];
     const files = names && (await this.objects.checkout(this.folder(hash), names));
     if (!files) return undefined;
