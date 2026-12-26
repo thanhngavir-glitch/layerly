@@ -210,7 +210,10 @@ export function bundledFontName(family: string, weight: number): string {
 
 const SHARES = { LEFT: 0, JUSTIFIED: 0, CENTER: 0.5, RIGHT: 1 } as const;
 
-function blockOf({ text, runs, align, box }: TextLayer): TextBlock {
+function blockOf({ text, runs: all, align, box }: TextLayer): TextBlock {
+  // A style that has no letters left cannot be seen, so nothing about it matters.
+  const seen = all.filter(({ length }) => length > 0);
+  const runs = seen.length > 0 ? seen : all.slice(0, 1);
   if (runs.some(({ others, scale }) => others.length > 0 || scale[0] !== 1 || scale[1] !== 1))
     throw new Error('The text has settings that cannot be drawn');
   // Both break a line. They only differ in the space between paragraphs.

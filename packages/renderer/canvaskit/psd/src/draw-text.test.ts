@@ -199,6 +199,16 @@ describe('a text that cannot be drawn faithfully', () => {
     await expect(drawText(ck, byName, await layer({ scale: [1.2, 1] }))).rejects.toThrow();
   });
 
+  it('is drawn when only a style without letters has such things', async () => {
+    const text = await layer();
+    const gone = { ...text.runs[0]!, length: 0, font: 'Unknown-Bold', others: ['FauxBold'] };
+    const more = { ...text, runs: [...text.runs, gone] };
+    expect(missingFonts(byName, more)).toEqual([]);
+    expect(await drawText(ck, byName, more)).toEqual(await drawText(ck, byName, text));
+    const empty = { ...text, text: '', runs: [{ ...text.runs[0]!, length: 0 }] };
+    expect(await drawText(ck, byName, empty)).toBeUndefined();
+  });
+
   it('is refused when Photoshop would hide its last lines', async () => {
     const text = { ...(await layer()), box: { left: 0, top: 0, right: 40, bottom: 30 } };
     await expect(drawText(ck, byName, text)).rejects.toThrow('does not fit into its box');
