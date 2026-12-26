@@ -266,12 +266,24 @@ importers:
       '@design-studio/document':
         specifier: workspace:*
         version: link:../../packages/document
+      '@design-studio/psd-design':
+        specifier: workspace:*
+        version: link:../../packages/engine/psd-design
       '@design-studio/psd-io':
         specifier: workspace:*
         version: link:../../packages/engine/io/psd
       '@design-studio/psd-render':
         specifier: workspace:*
         version: link:../../packages/renderer/canvaskit/psd
+      '@design-studio/renderer-api':
+        specifier: workspace:*
+        version: link:../../packages/renderer/api
+      '@design-studio/renderer-canvaskit':
+        specifier: workspace:*
+        version: link:../../packages/renderer/canvaskit
+      '@design-studio/scene':
+        specifier: workspace:*
+        version: link:../../packages/engine/scene
       '@fastify/cookie':
         specifier: 11.0.2
         version: 11.0.2

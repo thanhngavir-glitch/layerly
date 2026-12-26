@@ -13,12 +13,21 @@ import {
   type PsdNode,
 } from '@design-studio/psd-io';
 import { openPsd, PsdError, type PsdLimits, type PsdSource } from '@design-studio/psd-io/read';
-import { composeArea, composeNode, convertPsd, toImage } from '@design-studio/psd-render';
+import { composeArea, composeNode, convertPsd } from '@design-studio/psd-render';
 import { loadCanvasKit } from '@design-studio/psd-render/node';
-import sharp, { type Sharp } from 'sharp';
+import sharp from 'sharp';
+import {
+  drawWords,
+  makeDraft,
+  saveDesign,
+  type DesignTask,
+  type SaveStep,
+} from '../psd-designs/tasks.js';
 import { MANIFEST_FILE } from './storage.js';
+import { raw, shrink, withPictures } from './worker-pictures.js';
 
 export type WorkerTask =
+  | DesignTask
   | { type: 'convert'; source: string; folder: string; limits: PsdLimits }
   | { type: 'group'; folder: string; nodeId: number; target: string }
   | { type: 'fingerprint'; source: string }
@@ -45,47 +54,14 @@ export type Converted = Pick<PsdManifest, 'width' | 'height' | 'layerCount' | 'g
 /** `isEmpty` means that there is nothing to see in the group. */
 export type ComposedGroup = { isEmpty: boolean };
 export type FoundOrigin = { isCurrent: boolean };
-export type WorkerReply<T> = { result: T } | { error: string; isExpected: boolean };
+export type WorkerReply<T> =
+  | { result: T }
+  | { error: string; isExpected: boolean }
+  /** Comes any number of times before the others. */
+  | { step: SaveStep };
 
 const PREVIEW_SIZE = 2048;
 const THUMBNAIL_SIZE = 512;
-
-// Several threads would only take processor time away from the people who are editing.
-sharp.concurrency(1);
-sharp.cache(false);
-
-const raw = ({ width, height, data }: Pixels) =>
-  sharp(data, { raw: { width, height, channels: 4 }, limitInputPixels: false });
-const shrink = (picture: Sharp, size: number) =>
-  picture.resize({ width: size, height: size, fit: 'inside', withoutEnlargement: true });
-
-/** Loads the pictures of the nodes and of everything visible in them, and frees them together. */
-async function withPictures<T>(
-  ck: any,
-  folder: string,
-  nodes: readonly PsdNode[],
-  use: (image: (picture: { hash: string }) => any) => T,
-): Promise<T> {
-  const images = new Map<string, any>();
-  const load = async (node: PsdNode): Promise<void> => {
-    // `picturesOf` lists the same ones for whoever has to fetch them first.
-    for (const picture of [node.picture, node.shape, node.mask?.picture]) {
-      if (!picture || images.has(picture.hash)) continue;
-      const png = sharp(join(folder, 'pictures', `${picture.hash}.png`))
-        .ensureAlpha()
-        .raw();
-      const { data, info } = await png.toBuffer({ resolveWithObject: true });
-      images.set(picture.hash, toImage(ck, { width: info.width, height: info.height, data }));
-    }
-    for (const child of node.children ?? []) if (child.visible) await load(child);
-  };
-  try {
-    for (const node of nodes) await load(node);
-    return use(({ hash }) => images.get(hash));
-  } finally {
-    for (const image of images.values()) image.delete();
-  }
-}
 
 async function convert(task: WorkerTask & { type: 'convert' }): Promise<Converted> {
   const { source, folder, limits } = task;
@@ -188,11 +164,26 @@ async function findOrigin(task: WorkerTask & { type: 'origin' }): Promise<FoundO
   return { isCurrent: true };
 }
 
-const start = (task: WorkerTask): Promise<unknown> => {
-  if (task.type === 'convert') return convert(task);
-  if (task.type === 'fingerprint') return storeFingerprint(task);
-  return task.type === 'group' ? composeGroup(task) : findOrigin(task);
-};
+const tellStep = (step: SaveStep) => void process.send!({ step } satisfies WorkerReply<unknown>);
+
+function start(task: WorkerTask): Promise<unknown> {
+  switch (task.type) {
+    case 'convert':
+      return convert(task);
+    case 'group':
+      return composeGroup(task);
+    case 'fingerprint':
+      return storeFingerprint(task);
+    case 'origin':
+      return findOrigin(task);
+    case 'design':
+      return makeDraft(task);
+    case 'words':
+      return drawWords(task);
+    case 'save':
+      return saveDesign(task, tellStep);
+  }
+}
 
 process.once('message', (task: WorkerTask) => {
   const work = start(task);

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { constants, setPriority } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import type { DesignResults, SaveStep } from '../psd-designs/tasks.js';
 import type {
   ComposedGroup,
   Converted,
@@ -16,7 +17,7 @@ import type {
 /** A failure whose message is meant for the person who uploaded the file. */
 export class ProcessingError extends Error {}
 export type WorkerLimits = { memory: number; timeoutMs: number };
-type Results = {
+type Results = DesignResults & {
   convert: Converted;
   group: ComposedGroup;
   origin: FoundOrigin;
@@ -57,6 +58,7 @@ export function runWorker<T extends WorkerTask>(
   task: T,
   { memory, timeoutMs }: WorkerLimits,
   signal?: AbortSignal,
+  onStep?: (step: SaveStep) => void,
 ): Promise<ResultOf<T>> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('The server is stopping'));
@@ -102,7 +104,8 @@ export function runWorker<T extends WorkerTask>(
       ),
     );
     child.on('message', (reply: WorkerReply<ResultOf<T>>) => {
-      if ('result' in reply) finish(() => resolve(reply.result));
+      if ('step' in reply) onStep?.(reply.step);
+      else if ('result' in reply) finish(() => resolve(reply.result));
       else if (reply.isExpected) fail(new ProcessingError(reply.error));
       else fail(new ProcessingError('The file could not be processed', { cause: reply.error }));
     });

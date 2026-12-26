@@ -1,4 +1,3 @@
-/** What only a program can do that has the whole PSD, which is the server. */
 import {
   PsdError,
   toDesignNodes,

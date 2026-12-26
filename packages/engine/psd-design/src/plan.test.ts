@@ -299,7 +299,7 @@ describe('new layers', () => {
     const { plan, baseline: after } = save(store, baseline);
     const ref = `${copy}#1`;
     expect(plan.steps).toEqual([
-      { type: 'copy', ref, source: 1, parent: null, above: 1 },
+      { type: 'copy', node: copy, source: 1, withClipped: false, parent: null, above: 1 },
       { type: 'text', id: ref, text: 'Bye' },
       { type: 'move', id: ref, dx: 30, dy: 0 },
     ]);

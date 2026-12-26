@@ -11,8 +11,11 @@ type Spot = { parent: Ref | null; above: Ref | null };
 export type PsdStep =
   | ({ type: 'add'; node: string; name: string; as: 'text' | 'picture' } & Spot)
   | ({ type: 'group'; node: string; name: string } & Spot)
-  /** A true copy of a layer of the PSD, which is called `ref` from then on. */
-  | ({ type: 'copy'; ref: string; source: number } & Spot)
+  /**
+   * A true copy of a layer of the PSD, with those that are cut to it when `withClipped` is set.
+   * `copyRef` names the new ones from then on.
+   */
+  | ({ type: 'copy'; node: string; source: number; withClipped: boolean } & Spot)
   | ({ type: 'place'; id: number } & Spot)
   | { type: 'rename'; id: Ref; name: string }
   | { type: 'show'; id: Ref; visible: boolean }
@@ -341,11 +344,13 @@ class Planner {
     }
     if (how === 'copy') {
       let last = above;
-      refs.forEach((ref, index) => {
-        const source = entry!.members[index]!;
-        structure.push({ type: 'copy', ref: ref as string, source, parent, above: last });
-        lists.insert(parent, last, [ref], index > 0 && lists.isClipped(source));
-        last = ref;
+      const isAlong = (index: number) => index > 0 && lists.isClipped(entry!.members[index]!);
+      entry!.members.forEach((source, index) => {
+        const withClipped = !isAlong(index) && isAlong(index + 1);
+        if (!isAlong(index))
+          structure.push({ type: 'copy', node, source, withClipped, parent, above: last });
+        lists.insert(parent, last, [refs[index]!], isAlong(index));
+        last = refs[index]!;
       });
       return;
     }
