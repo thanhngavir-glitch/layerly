@@ -10,7 +10,7 @@ import { buildApp, type DesignStudioApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
 import { files, passwordResetTokens, users } from '../db/schema.js';
-import { openTestDatabase, SERVER_URL } from './test-database.js';
+import { emptyTables, openTestDatabase, SERVER_URL } from './test-database.js';
 
 let db: Database;
 let sql: SqlClient;
@@ -18,8 +18,12 @@ let databaseUrl: string;
 let app: DesignStudioApp | undefined;
 const dataDir = mkdtempSync(join(tmpdir(), 'design-studio-accounts-'));
 
+async function stop(): Promise<void> {
+  await app?.close();
+  app = undefined;
+}
 async function start(settings: Record<string, string> = {}): Promise<void> {
-  if (app) await app.close();
+  await stop();
   const config = loadConfig({
     NODE_ENV: 'development',
     DATABASE_URL: SERVER_URL,
@@ -54,11 +58,12 @@ beforeAll(async () => {
   ({ db, sql, url: databaseUrl } = await openTestDatabase('design_studio_accounts_test'));
 });
 beforeEach(async () => {
-  await sql`TRUNCATE users, sessions, password_reset_tokens, files CASCADE`;
+  await stop();
+  await emptyTables(sql, 'users');
   await start();
 });
 afterAll(async () => {
-  await app?.close();
+  await stop();
   await closeDatabase(sql);
 });
 

@@ -15,7 +15,7 @@ import { blobKey } from '../modules/blobs/index.js';
 import { roleFor, type Role } from '../modules/permissions/index.js';
 import { PsdLibrary } from '../modules/psd-library/index.js';
 import type { PsdThread } from '../modules/psd-library/reviews.js';
-import { openTestDatabase } from './test-database.js';
+import { emptyTables, openTestDatabase } from './test-database.js';
 import { hasMinio, openTestBucket, variablesOf, type TestBucket } from './test-storage.js';
 
 const DAY_MS = 86_400_000;
@@ -171,7 +171,7 @@ describe.each(['local', 's3'] as const)('comments on versions, files in storage:
     });
     beforeEach(async () => {
       roleOfBen = 'editor';
-      await sql`TRUNCATE projects, psd_comment_notices CASCADE`;
+      await emptyTables(sql, 'projects');
       await sql`UPDATE users SET role = 'art', reviews_seen_at = NULL`;
       await change(lead, { role: 'lead' });
       folder = (await call(ann, 'POST', '/projects', { name: 'Sự kiện' })).body.id;

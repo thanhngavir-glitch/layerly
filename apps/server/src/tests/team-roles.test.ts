@@ -13,7 +13,7 @@ import { buildApp, type DesignStudioApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { closeDatabase, type SqlClient } from '../db/index.js';
 import type { AccountRole } from '../modules/permissions/index.js';
-import { openTestDatabase, SERVER_URL } from './test-database.js';
+import { emptyTables, openTestDatabase, SERVER_URL } from './test-database.js';
 
 const ROLES = ['admin', 'boss', 'lead', 'dev', 'art'] as const;
 const PNG = Buffer.from(
@@ -329,7 +329,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   await sql`DELETE FROM users WHERE email LIKE 'owner%'`;
-  await sql`TRUNCATE projects CASCADE`;
+  await emptyTables(sql, 'projects');
   // Signing up is limited for each address, so this one is made by hand.
   const [{ id }] = (await sql`
     INSERT INTO users (email, name, role) VALUES ('owner@example.com', 'Owner', 'boss') RETURNING id

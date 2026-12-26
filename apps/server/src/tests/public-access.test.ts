@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { buildApp, type DesignStudioApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
-import { openTestDatabase, SERVER_URL } from './test-database.js';
+import { emptyTables, openTestDatabase, SERVER_URL } from './test-database.js';
 
 const CODE = 'fresh-mango-42';
 let db: Database;
@@ -34,7 +34,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   log = '';
-  await sql`TRUNCATE users CASCADE`;
+  await emptyTables(sql, 'users');
 });
 afterEach(async () => {
   await app?.close();

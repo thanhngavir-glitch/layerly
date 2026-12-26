@@ -34,3 +34,12 @@ export async function openTestDatabase(
   await sql`TRUNCATE users, sessions, password_reset_tokens, files, doc_updates, doc_snapshots, comment_threads, comments, notifications, projects CASCADE`;
   return { db, sql, url };
 }
+
+/**
+ * Empties these tables and everything that belongs to them, also while an app is still busy with
+ * them. Truncating would lock whole tables in another order than the app does, and then both wait
+ * for each other. For the same reason one table comes after the other.
+ */
+export async function emptyTables(sql: SqlClient, ...tables: string[]): Promise<void> {
+  for (const table of tables) await sql`DELETE FROM ${sql(table)}`;
+}

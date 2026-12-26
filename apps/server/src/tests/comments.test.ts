@@ -6,7 +6,7 @@ import { buildApp, type DesignStudioApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
 import type { ThreadView } from '../modules/comments/index.js';
-import { openTestDatabase, SERVER_URL } from './test-database.js';
+import { emptyTables, openTestDatabase, SERVER_URL } from './test-database.js';
 
 let db: Database;
 let sql: SqlClient;
@@ -59,7 +59,7 @@ beforeAll(async () => {
   for (const { id } of [ann, bao]) await call(admin, 'PATCH', `/api/admin/users/${id}`, { role: 'dev' });
 });
 beforeEach(async () => {
-  await sql`TRUNCATE files, comment_threads, comments, notifications CASCADE`;
+  await emptyTables(sql, 'files');
   fileId = (await call(ann, 'POST', '/api/files', { name: 'Game' })).body.id;
 });
 afterAll(async () => {

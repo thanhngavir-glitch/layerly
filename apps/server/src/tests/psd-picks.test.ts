@@ -13,7 +13,7 @@ import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
 import { psdUnusedContents, psdVersions } from '../db/schema.js';
 import { PsdLibrary } from '../modules/psd-library/index.js';
 import { PsdStorage } from '../modules/psd-library/storage.js';
-import { openTestDatabase } from './test-database.js';
+import { emptyTables, openTestDatabase } from './test-database.js';
 import { hasMinio, openTestBucket, variablesOf, type TestBucket } from './test-storage.js';
 
 const DAY_MS = 86_400_000;
@@ -165,10 +165,7 @@ describe.each(['local', 's3'] as const)('picking a version, files in storage: %s
       rmSync(dataDir, { recursive: true, force: true });
     });
     beforeEach(async () => {
-      // One after the other, because a cleanup of the app may still be using both. Truncating would
-      // lock whole tables in another order than the app, which is still busy with the last files.
-      await sql`DELETE FROM projects`;
-      await sql`DELETE FROM psd_unused_contents`;
+      await emptyTables(sql, 'projects', 'psd_unused_contents');
       await setRole(lead, 'lead');
       await setRole(ann, 'art');
       folder = (await call(ann, 'POST', '/projects', { name: 'Sự kiện' })).body.id;
