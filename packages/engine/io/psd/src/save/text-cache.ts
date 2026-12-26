@@ -42,6 +42,8 @@ export type ChangedText = {
   lengths?: readonly number[];
   /** For a copy, the number of the text that it was made from, which said `before`. */
   copyOf?: number;
+  /** How much further down the box ends than it did before. */
+  down?: number;
 };
 export type ChangedTexts = ReadonlyMap<LayerRecord, ChangedText>;
 
@@ -120,23 +122,26 @@ function withTexts(
     return names.push(name) - 1;
   };
   const inOrder = [...changed].sort(([a], [b]) => textIndex(a)! - textIndex(b)!);
-  for (const [record, { before, lengths, copyOf }] of inOrder) {
+  for (const [record, { before, lengths, copyOf, down = 0 }] of inOrder) {
     const entry = texts[copyOf ?? textIndex(record)!];
     if (before !== undefined && entry) {
       const isSame = before === textOf(record) && !lengths;
       const changes = isSame ? [] : changeEntry(bytes, entry, before, textOf(record), lengths);
-      if (copyOf === undefined) {
-        splices.push(...changes);
-        continue;
-      }
-      // Its lines stay in the same place of a frame that is its own.
-      for (const place of listAt(entry, VIEW, '0') ?? []) {
+      const own = (listAt(entry, VIEW, '0') ?? []).map((place) => {
         const at = engineAt(place, '0');
         const old = at && frames[Number(at.value)];
         if (!old) throw new PsdError('The list of all texts cannot be read');
+        return { at, old };
+      });
+      if (copyOf === undefined) {
+        splices.push(...changes, ...(down ? own.flatMap(({ old }) => lowered(old, down)) : []));
+        continue;
+      }
+      // Its lines stay in the same place of a frame that is its own.
+      for (const { at, old } of own) {
         const number = written(String(frames.length + added.frames.length));
         changes.push({ start: at.start, end: at.end, bytes: number });
-        added.frames.push(bytes.slice(old.start, old.end));
+        added.frames.push(partOf(bytes, old, down ? lowered(old, down) : []));
       }
       added.texts.push(partOf(bytes, entry, changes));
     } else {
@@ -265,6 +270,16 @@ function frameOf(box: TextSides | undefined): Uint8Array {
     return decimals(x, y, x, y, toX, toY, toX, toY);
   });
   return written(`<< /0 << /1 << /0 [ ${places.join(' ')} ] >> /2 << /0 1 ${settings(2)} >> >> >>`);
+}
+
+/** Moves the lower corners of the box down. */
+function lowered(frame: EngineValue, down: number): Splice[] {
+  const heights = listAt(frame, '0', '1', '0')?.filter((_, index) => index % 2 === 1) ?? [];
+  const lowest = Math.max(...heights.map(({ value }) => Number(value)));
+  if (!Number.isFinite(lowest)) throw new PsdError('The box of a text cannot be read');
+  return heights
+    .filter(({ value }) => lowest - Number(value) < 0.01)
+    .map(({ start, end }) => ({ start, end, bytes: written(engineDecimal(lowest + down)) }));
 }
 
 const JUSTIFICATIONS = { LEFT: 0, RIGHT: 1, CENTER: 2, JUSTIFIED: 3 } as const;

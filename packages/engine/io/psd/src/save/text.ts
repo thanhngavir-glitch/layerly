@@ -4,6 +4,7 @@ import { made, missingTo, spliced, type Splice } from './bytes.js';
 import { isDescriptor, readDescriptor, type Descriptor, type Field } from './descriptor.js';
 import {
   engineAt,
+  engineDecimal,
   engineNumbers,
   engineText,
   listAt,
@@ -85,6 +86,13 @@ function readParts(record: LayerRecord): TextParts {
 }
 
 const SHAPE = ['EngineDict', 'Rendered', 'Shapes', 'Children', 0];
+const BOX = [...SHAPE, 'Cookie', 'Photoshop', 'BoxBounds'];
+
+function boxOf(engine: EngineValue): TextSides | undefined {
+  const [left, top, right, bottom] = numbersAt(engine, ...BOX) ?? [];
+  if (bottom === undefined) return undefined;
+  return { left: left!, top: top!, right: right!, bottom };
+}
 
 type Runs = {
   lengths: number[];
@@ -170,8 +178,7 @@ export function readText(record: LayerRecord): TextLayer {
   });
   // The last character is a return that is always there and never seen.
   runs.at(-1)!.length -= 1;
-  const [left, top, right, bottom] =
-    numbersAt(engine, ...SHAPE, 'Cookie', 'Photoshop', 'BoxBounds') ?? [];
+  const box = boxOf(engine);
   return {
     text: text.slice(0, -1).replaceAll('\r', '\n'),
     runs,
@@ -179,7 +186,7 @@ export function readText(record: LayerRecord): TextLayer {
       Number(engineAt(paragraph, 'Justification')?.value ?? 0)
     ] as TextLayer['align'],
     matrix,
-    ...(bottom !== undefined && { box: { left: left!, top: top!, right: right!, bottom } }),
+    ...(box && { box }),
   };
 }
 
@@ -221,17 +228,19 @@ export type TextFrames = {
 /**
  * Changes what a text says and leaves everything else as it is written in the file. New
  * characters look like the one they are put behind, as they would when somebody types them.
+ * `bottom` is where the box of the text ends from now on.
  */
 export function changeText(
   record: LayerRecord,
   next: string,
   frames?: TextFrames,
   lengths?: readonly number[],
+  bottom?: number,
 ): void {
   const { content, settings, engineStart, engine, end } = readParts(record);
   const before = storedText(engine);
   const after = `${next.replace(/\r\n?|\n/g, '\r')}\r`;
-  if (after === before && !lengths) return;
+  if (after === before && !lengths && bottom === undefined) return;
   if (after.length === 1) throw new PsdError('A text cannot be empty. Delete the layer instead');
   const styles = readRuns(engine, 'StyleRun', before.length);
   const paragraphs = readRuns(engine, 'ParagraphRun', before.length);
@@ -271,12 +280,19 @@ export function changeText(
     engineNumbers(starts.map((start, index) => (starts[index + 1] ?? after.length) - start)),
   );
   replaceSheets(paragraphs, sheets);
+  let bounds = frames?.bounds;
+  if (bottom !== undefined) {
+    const box = boxOf(engine);
+    if (!box) throw new PsdError('A text without a box cannot have a taller one');
+    replace(engineAt(engine, ...BOX, 3)!, new TextEncoder().encode(engineDecimal(bottom)));
+    bounds = { ...box, bottom };
+  }
   const data = spliced(old, splices);
 
   const outer: Splice[] = [
     { start: engineStart - 4, end: engineStart + old.length, bytes: withLength(data) },
     { ...placeOf(settings.fields.get('Txt ')), bytes: descriptorText(after.slice(0, -1)) },
-    ...(frames ? sideSplices(settings, frames) : []),
+    ...sideSplices(settings, { bounds, boundingBox: frames?.ink }),
   ];
   const now = spliced(content.subarray(0, end), outer);
   setBlock(
@@ -308,11 +324,13 @@ const descriptorText = (text: string) =>
     writer.u16(0);
   });
 
-function sideSplices({ fields }: Descriptor, { bounds, ink }: TextFrames): Splice[] {
-  const sides = { bounds, boundingBox: ink };
+function sideSplices(
+  { fields }: Descriptor,
+  sides: Record<'bounds' | 'boundingBox', TextSides | undefined>,
+): Splice[] {
   return Object.entries(sides).flatMap(([key, box]) => {
     const found = fields.get(key)?.value;
-    if (!isDescriptor(found)) return [];
+    if (!box || !isDescriptor(found)) return [];
     const values: [string, number][] = [
       ...([
         ['Left', box.left],

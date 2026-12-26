@@ -9,7 +9,7 @@ import { makeGroup, makeRecord, type NewLayer } from './new-layer.js';
 import { setPixels, type PlacedPixels } from './pixels.js';
 import { blockOf, RESOURCE, setBlock, type LayerRecord, type PsdStructure } from './structure.js';
 import { countCachedTexts, updateTextCache, type ChangedText } from './text-cache.js';
-import { changeText, textIndex, textOf, type TextFrames } from './text.js';
+import { changeText, readText, textIndex, textOf, type TextFrames } from './text.js';
 import { findItem, idOf, readTree, within, writeTree, type Item, type Place } from './tree.js';
 
 /** Where a layer goes: right on top of a sibling, or below all of them when that is `null`. */
@@ -27,6 +27,8 @@ export type TextEdit = {
    * that is new gets the style of the place where the text starts to differ.
    */
   lengths?: readonly number[];
+  /** Where the box ends from now on, so that Photoshop does not hide lines that are below it. */
+  bottom?: number;
 };
 
 /** Layers are named by the numbers that Photoshop gave to them. */
@@ -189,7 +191,12 @@ export function editStructure(file: PsdStructure, edits: readonly PsdEdit[]): nu
           changedTexts.set(record, { ...known, lengths: edit.lengths });
         // The styles cannot be followed over two changes, so this one fits nothing in the document.
         else if (known.before !== undefined) changedTexts.set(record, { ...known, before: '' });
-        changeText(record, edit.text, edit.frames, edit.lengths);
+        if (edit.bottom !== undefined) {
+          const down = edit.bottom - (readText(record).box?.bottom ?? 0);
+          const now = changedTexts.get(record)!;
+          changedTexts.set(record, { ...now, down: (now.down ?? 0) + down });
+        }
+        changeText(record, edit.text, edit.frames, edit.lengths, edit.bottom);
         renameLikeText(record, edit.text);
         setPixels(record, edit.pixels, header.isLarge);
         break;

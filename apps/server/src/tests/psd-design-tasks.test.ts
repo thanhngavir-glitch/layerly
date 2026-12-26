@@ -21,6 +21,7 @@ import {
   isUnchanged,
   pictureFill,
   planSave,
+  withNewWords,
   type Baseline,
 } from '@design-studio/psd-design';
 import { openPsd } from '@design-studio/psd-io/read';
@@ -254,6 +255,42 @@ describe('a design file that is saved into its PSD', () => {
     expect(readText(recordsOf(after!).get(7)!)).toMatchObject({
       ...{ text: 'Hello you' },
       runs: [{ length: 9, font, size: 20 }],
+    });
+  });
+
+  describe('with a text in a box', () => {
+    const inBox = (bottom: number) => {
+      const layer = makeText(12, 'One line', { x: 20, y: 20, font });
+      const shape = { shapeType: 'box' as const, boxBounds: [0, 0, 90, bottom] };
+      return makePsd(240, 160, [...poster(), { ...layer, text: { ...layer.text!, ...shape } }]);
+    };
+
+    it('makes the box taller when longer words need more lines', async () => {
+      const design = await new Design().open(inBox(30));
+      const words = { 12: 'So many words that they need several lines' };
+      const { hash, box: place } = await design.words(12, words);
+      expect(place.height).toBeGreaterThan(60);
+      const { baseline, store } = design;
+      const entry = baseline.entries.find(({ members }) => members.includes(12))!;
+      const { from } = store.getNode(entry.node)!.properties.psdLayer!;
+      const drawn = { words, hash, box: place, from };
+      design.set(12, withNewWords(store, baseline, entry, entry.node, drawn)!);
+      const { before, after } = await design.save();
+      const [text, record] = [readText(recordsOf(after!).get(12)!), recordsOf(after!).get(12)!];
+      expect(text).toMatchObject({ text: words[12], box: { left: 0, top: 0, right: 90 } });
+      expect(text.matrix).toEqual(readText(recordsOf(before!).get(12)!).matrix);
+      expect(text.matrix[5] + text.box!.bottom).toBeGreaterThanOrEqual(record.box.bottom);
+      expect(record.box.bottom - record.box.top).toBe(place.height);
+    });
+
+    it('does not show lines that the box hides when it is only resized', async () => {
+      const design = await new Design().open(inBox(5));
+      const { bounds } = design.store.getNode(design.nodeOf(12))!.properties;
+      design.set(12, { bounds: { ...bounds, width: bounds.width * 2, height: bounds.height * 2 } });
+      const { after } = await design.save();
+      const { box: place } = recordsOf(after!).get(12)!;
+      // The pixels are those from before, which fill the whole layer here.
+      expect([place.right - place.left, place.bottom - place.top]).toEqual([160, 40]);
     });
   });
 

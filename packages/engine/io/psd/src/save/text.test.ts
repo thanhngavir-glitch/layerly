@@ -1,6 +1,8 @@
 import type { Layer } from 'ag-psd';
 import { describe, expect, it } from 'vitest';
+import { Reader } from '../byte-reader.js';
 import type { MadeLayer } from '../samples.js';
+import { readDescriptor, type Descriptor } from './descriptor.js';
 import type { PsdEdit } from './edits.js';
 import { engineAt, engineNumbers, engineText, numbersAt, readEngineData } from './engine-data.js';
 import type { NewLayer } from './new-layer.js';
@@ -214,6 +216,31 @@ describe('a new text', () => {
   it('has a box when it is broken into lines by one', () => {
     const { after } = add({ align: 'CENTER', box: { left: 0, top: 0, right: 90, bottom: 40 } });
     expect(readText(recordOf(after, 91)).box).toEqual({ left: 0, top: 0, right: 90, bottom: 40 });
+  });
+
+  it('gets a taller box when its words need one, and nothing else about the box changes', () => {
+    const low = { left: -1.5, top: 2, right: 90, bottom: 40.25 };
+    const { after: start } = add({ box: low });
+    const placed = { bounds: { left: 7, top: 7, right: 8, bottom: 8 }, ink: sides };
+    const words = { ...change(91, 'Dài hơn nhiều'), frames: placed } as PsdEdit;
+    const { after } = edited(start, [{ ...words, bottom: 95.5 } as PsdEdit]);
+    expect(readText(recordOf(after, 91))).toMatchObject({
+      ...{ text: 'Dài hơn nhiều', box: { ...low, bottom: 95.5 } },
+      matrix: readText(recordOf(start, 91)).matrix,
+    });
+    const boundsOf = (bytes: Uint8Array) => {
+      const block = recordOf(bytes, 91).blocks.find(({ key }) => key === 'TySh')!;
+      const reader = new Reader(block.content);
+      // The version, the matrix and the version of what follows.
+      reader.skip(2 + 48 + 2);
+      const { fields } = readDescriptor(reader).fields.get('bounds')!.value as Descriptor;
+      return ['Left', 'Top ', 'Rght', 'Btom'].map((side) => fields.get(side)!.value);
+    };
+    expect(boundsOf(after)).toEqual([-1.5, 2, 90, 95.5]);
+    // Without a new place for its end, the box stays the one that it was.
+    const same = edited(start, [words]).after;
+    expect(readText(recordOf(same, 91)).box).toEqual(low);
+    expect(() => edited(add().after, [{ ...words, bottom: 95.5 } as PsdEdit])).toThrow('box');
   });
 
   it('can be changed like any other', () => {

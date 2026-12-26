@@ -77,6 +77,28 @@ describe('the list of all texts', () => {
     ]);
   });
 
+  it('has the taller box of a changed text, also of its copy, and of no other', () => {
+    const boxed = edited(document, [
+      add('Trong khung', undefined, { box: sides }),
+      add('Khung khác', undefined, { box: sides }),
+    ]).after;
+    const heights = (bytes: Uint8Array, id: number) => {
+      const all = numbersAt(entryOf(bytes, id).frame, '0', '1', '0')!;
+      return [...new Set(all.filter((_, index) => index % 2 === 1))];
+    };
+    const { after, added } = edited(boxed, [
+      { ...change(93, 'Nhiều chữ hơn trong khung'), bottom: 70.5 } as PsdEdit,
+      { type: 'copy', id: 93, parent: null, above: 93 },
+    ]);
+    expect(entryOf(after, 93).text).toBe('Nhiều chữ hơn trong khung\r');
+    expect(heights(after, 93)).toEqual([0, 70.5]);
+    expect(heights(after, added[0]!)).toEqual([0, 70.5]);
+    expect(heights(after, 94)).toEqual([0, 40]);
+    const later = { ...change(added[0]!, 'Lại thêm nhiều chữ nữa'), bottom: 100 } as PsdEdit;
+    const last = edited(after, [later]).after;
+    expect([93, 94, added[0]!].map((id) => heights(last, id)[1])).toEqual([70.5, 40, 100]);
+  });
+
   it('says what a changed text says, and all others stay', () => {
     const { after } = edited(document, [change(92, 'Đỏ (tươi) và\nxanh', [8, 6, 3])]);
     expect(entryOf(after, 92)).toMatchObject({

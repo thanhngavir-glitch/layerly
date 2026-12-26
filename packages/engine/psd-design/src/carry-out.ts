@@ -26,14 +26,14 @@ import type { Notice } from './notices.js';
 import type { Ref } from './order.js';
 import { copyRef, type Plan, type PsdStep } from './plan.js';
 
-type Drawn = { pixels: PlacedPixels; frames: TextFrames };
+type Drawn = { pixels: PlacedPixels; frames: TextFrames; bottom?: number };
 /** Draws what a PSD needs pixels of. A `PsdError` tells people why something cannot be drawn. */
 export type LayerPainter = {
   /** Draws a layer of the design file. Nothing when it has nothing to see. */
   picture(node: string): Promise<PlacedPixels | undefined>;
   /** Turns a text of the design file into one for Photoshop. */
   text(node: string): Promise<(Drawn & { layer: TextLayer }) | undefined>;
-  /** Draws a text of the PSD, without its effects. */
+  /** Draws a text of the PSD, without its effects. `bottom` is where a box has to end that is too low. */
   words(text: TextLayer): Promise<Drawn | undefined>;
   resized(pixels: PlacedPixels, matrix: Matrix): PlacedPixels | undefined;
 };
@@ -139,7 +139,8 @@ export async function carryOut(
       try {
         const text = readText(record);
         const drawn = await painter.words({ ...text, matrix: multiply(matrix, text.matrix) });
-        if (drawn) return drawn.pixels;
+        // With a box that is too low, Photoshop shows fewer lines than were drawn.
+        if (drawn && drawn.bottom === undefined) return drawn.pixels;
       } catch (error) {
         if (!(error instanceof PsdError)) throw error;
       }

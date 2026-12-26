@@ -16,7 +16,12 @@ export type TextPainter = Pick<
   'measure' | 'ink' | 'glyphs' | 'prepare' | 'missingFonts' | 'isReady'
 > & { draw(canvas: any, block: TextBlock): void };
 
-export type DrawnText = { pixels: PlacedPixels; frames: TextFrames };
+export type DrawnText = {
+  pixels: PlacedPixels;
+  frames: TextFrames;
+  /** Where the box has to end, when it is too low for all lines. Photoshop would hide the last. */
+  bottom?: number;
+};
 
 /** Enough for the soft edge around the letters. */
 const MARGIN = 2;
@@ -37,14 +42,11 @@ export async function drawText(
   const block = blockOf(text);
   await checkFonts(painter, block);
   const { x, y } = originOf(painter, text, block);
-  if (text.box) {
-    const lowest = Math.max(...baselinesOf(painter, block)) + y;
-    if (lowest > text.box.bottom)
-      throw new PsdError(
-        'The text does not fit into its box, so Photoshop would hide the last lines',
-      );
-  }
-  return drawBlock(ck, painter, block, { x, y }, text.matrix);
+  const drawn = drawBlock(ck, painter, block, { x, y }, text.matrix);
+  if (!drawn || !text.box) return drawn;
+  const lowest = Math.max(...baselinesOf(painter, block)) + y;
+  if (lowest <= text.box.bottom) return drawn;
+  return { ...drawn, bottom: Math.ceil(y + painter.measure(block).height) };
 }
 
 /** Makes sure that the text is not drawn with fonts or signs that stand in for others. */

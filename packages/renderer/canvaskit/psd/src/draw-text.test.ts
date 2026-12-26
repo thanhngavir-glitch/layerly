@@ -209,9 +209,18 @@ describe('a text that cannot be drawn faithfully', () => {
     expect(await drawText(ck, byName, empty)).toBeUndefined();
   });
 
-  it('is refused when Photoshop would hide its last lines', async () => {
-    const text = { ...(await layer()), box: { left: 0, top: 0, right: 40, bottom: 30 } };
-    await expect(drawText(ck, byName, text)).rejects.toThrow('does not fit into its box');
+  it('is drawn with all its lines, and says how tall its box has to be for them', async () => {
+    const box = { left: 0, top: 0, right: 40, bottom: 30 };
+    const text = { ...(await layer()), box };
+    const drawn = (await drawText(ck, byName, text))!;
+    expect(drawn.bottom).toBeGreaterThan(drawn.frames.ink.bottom);
+    expect(drawn.bottom! - drawn.frames.ink.bottom).toBeLessThan(text.runs[0]!.leading);
+    // In a box that ends there everything fits, and looks the same.
+    const { bottom, ...same } = drawn;
+    const taller = { ...text, box: { ...box, bottom: bottom! } };
+    expect(await drawText(ck, byName, taller)).toEqual(same);
+    const tooLow = { ...text, box: { ...box, bottom: bottom! - text.runs[0]!.leading } };
+    expect((await drawText(ck, byName, tooLow))!.bottom).toBe(bottom);
   });
 });
 
