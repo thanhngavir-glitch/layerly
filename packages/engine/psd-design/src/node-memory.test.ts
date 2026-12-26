@@ -45,6 +45,31 @@ it('finds the same changes as reading everything again', async () => {
   memory.dispose();
 });
 
+it('sees what is typed and styled in a text that it has read', async () => {
+  const { store, frame } = openDesign([layer(1)]);
+  const id = store.createNode('TEXT', frame, { name: 'New', characters: 'One' });
+  store.doc.commit();
+  await Promise.resolve();
+  const memory = new NodeMemory(store);
+  const color = { r: 1, g: 0, b: 0, a: 1 };
+  const changes = [
+    () => store.insertText(id, 3, ' two'),
+    () => store.replaceText(id, 0, 3, 'Four'),
+    () => store.styleText(id, 0, 4, { fontSize: 30 }),
+    () => store.styleText(id, 0, 2, { fills: [{ type: 'SOLID', color }] }),
+    () => void store.undo.undo(),
+  ];
+  for (const change of changes) {
+    const before = memory.getNode(id)!.properties;
+    change();
+    store.doc.commit();
+    await Promise.resolve();
+    const now = memory.getNode(id)!.properties;
+    expect(now).not.toEqual(before);
+    expect(now).toEqual(store.getNode(id, false)!.properties);
+  }
+});
+
 it('reads a layer again only after it changed', async () => {
   const { store, nodeOf } = openDesign([layer(1), layer(2)]);
   const memory = new NodeMemory(store);

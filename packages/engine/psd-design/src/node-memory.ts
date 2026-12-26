@@ -14,7 +14,7 @@ export class NodeMemory implements DesignReader {
 
   constructor(private readonly store: DocumentStore) {
     this.stopListening = store.onChange(({ nodeId, key }) => {
-      if (key === 'reset') this.nodes.clear();
+      if (key === 'reset' || nodeId === '*') this.nodes.clear();
       else this.nodes.delete(nodeId);
     });
   }

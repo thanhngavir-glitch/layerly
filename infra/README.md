@@ -50,7 +50,7 @@ Nội dung chỉ bị xóa khỏi nơi lưu trữ khi không còn file hay phiê
 
 ### Lưu file thiết kế vào PSD
 
-Mỗi PSD có một file thiết kế dùng chung; bảng `psd_designs` giữ mối nối đó. Khi có người bấm **Save to PSD**, server áp các thay đổi lên đúng phiên bản mà file thiết kế dựa vào, đọc lại kết quả để kiểm tra, rồi mới tạo phiên bản mới. Mỗi lần lưu một file, trong tiến trình riêng có cùng giới hạn RAM và thời gian như lúc xử lý PSD. Lúc lưu, tiến trình để tạm pixel của các layer đang hiện vào `DATA_DIR/derived` và xóa ngay sau đó: 14 layer 3600 × 3600 cần khoảng 700 MB. Lỗi giữa chừng thì kho và file thiết kế giữ nguyên.
+Mỗi PSD có một file thiết kế dùng chung; bảng `psd_designs` giữ mối nối đó. Khi có người bấm **Save to PSD**, server áp các thay đổi lên đúng phiên bản mà file thiết kế dựa vào, đọc lại kết quả để kiểm tra, rồi mới tạo phiên bản mới. Mỗi lần lưu một file, trong tiến trình riêng có cùng giới hạn RAM và thời gian như lúc xử lý PSD. Lúc lưu, tiến trình để tạm pixel của các layer đang hiện vào `DATA_DIR/derived` và xóa ngay sau đó. Chỗ trống cần có là tổng rộng × cao × 4 byte của từng layer đang hiện, nên file có hàng trăm layer lớn có thể cần nhiều GB. RAM thì không tăng theo số layer: một PSB 187 MB, 6000 × 6000 pixel, dùng nhiều nhất khoảng 1,4 GB và lưu trong hơn 20 giây. Lỗi giữa chừng thì kho và file thiết kế giữ nguyên.
 
 Phiên bản mà file thiết kế đang dựa vào có thể bị xóa khỏi danh sách theo lịch ở trên, nhưng nội dung của nó còn được giữ cho tới khi file thiết kế chuyển sang bản khác hoặc bị xóa.
 

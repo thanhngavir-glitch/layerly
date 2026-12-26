@@ -37,7 +37,7 @@ Người dùng yêu cầu ngày 2026-12-26: bấm "Open as design file" thì và
 - **Nội dung làm mốc không bị dọn** vì `psd_designs.base_hash` được tính là đang dùng. Lịch 3 ngày và 20/90 của danh sách phiên bản không đổi.
 - **Lấy bản mới khi đang sửa:** phần sửa được giữ thành một file thiết kế riêng.
 - **Group mới** thành group thật trong PSD. Bản sao của một layer là bản sao đúng của layer đó, kể cả chữ và hiệu ứng.
-- **Bộ nhớ khi lưu:** pixel của các layer đang hiện được để tạm trên đĩa và vẽ từng cái một, nên RAM không tăng theo số layer. PSB 187 MB (6000 × 6000, 14 layer) lưu trong khoảng 18 giây với giới hạn 2 GB.
+- **Bộ nhớ khi lưu:** pixel của các layer đang hiện được để tạm trên đĩa và vẽ từng cái một, nên RAM không tăng theo số layer. PSB 187 MB (6000 × 6000, 14 layer lớn và một chữ) lưu trong khoảng 22 giây, dùng nhiều nhất 1,4 GB. File 319 MB bị dừng ngay từ lúc xử lý sau khi tải lên, với giới hạn 2 GB mặc định; đó là giới hạn có sẵn của kho, tăng `PSD_MEMORY_MB` nếu cần.
 
 ## Files / modules sở hữu
 
