@@ -105,6 +105,77 @@ export class RoomManager {
     });
   }
 
+  /** Gives a file that nobody has opened yet the whole document of another one. */
+  async copyFile(from: string, to: string): Promise<void> {
+    const bytes = Buffer.from(await this.read(from, (doc) => doc.exportUpdates()));
+    await this.db.insert(docUpdates).values({ fileId: to, clientSeq: 0, bytes });
+  }
+
+  /** Whether somebody is looking at a file right now. */
+  isInUse(fileId: string): boolean {
+    return (this.rooms.get(fileId)?.clients.size ?? 0) > 0;
+  }
+
+  /** Looks at a document as it is at this moment. `look` must not wait for anything. */
+  async read<T>(fileId: string, look: (doc: DocumentStore) => T): Promise<T> {
+    const room = await this.enter(fileId);
+    const result = look(room.doc);
+    if (room.clients.size === 0) this.runInBackground(this.releaseIfEmpty(room));
+    return result;
+  }
+
+  /**
+   * Changes a document for everybody. Nothing happens when `change` returns nothing. `store` saves
+   * what belongs to the change, and either both are stored or none of them.
+   */
+  async change<T>(
+    fileId: string,
+    origin: string,
+    change: (doc: DocumentStore) => T | undefined,
+    store: (tx: Pick<Database, 'insert' | 'update'>, result: T) => Promise<unknown>,
+  ): Promise<T | undefined> {
+    const room = await this.enter(fileId);
+    const before = room.doc.version();
+    let result: T | undefined;
+    room.doc.transact(origin, (doc) => (result = change(doc)));
+    if (result !== undefined) {
+      const done = result;
+      const bytes = room.doc.exportUpdates(before);
+      room.updateCount += 1;
+      const write = this.db.transaction(async (tx) => {
+        const [stored] = await tx
+          .insert(docUpdates)
+          .values({ fileId, clientSeq: 0, bytes: Buffer.from(bytes) })
+          .returning({ id: docUpdates.id });
+        await store(tx, done);
+        return stored!.id;
+      });
+      room.writes.add(write);
+      try {
+        const id = await write;
+        room.lastUpdateId = Math.max(room.lastUpdateId, id);
+      } catch (error) {
+        // The document here has something that is not stored, so it is read again.
+        this.forget(room, (client) => client.socket.close(1011, 'update not stored'));
+        throw error;
+      } finally {
+        room.writes.delete(write);
+      }
+      const update = encodeBytes(bytes);
+      this.broadcast(room, { type: 'update', clientId: 'server', clientSeq: 0, update });
+      this.scheduleSnapshot(room);
+    }
+    if (room.clients.size === 0) this.runInBackground(this.releaseIfEmpty(room));
+    return result;
+  }
+
+  /** The room may be released while somebody waits for it. */
+  private async enter(fileId: string): Promise<Room> {
+    let room = await this.open(fileId);
+    while (this.rooms.get(fileId) !== room) room = await this.open(fileId);
+    return room;
+  }
+
   /** Stored like the changes of people, so that it does not depend on a snapshot. */
   private async fill(room: Room, origin: string, change: (doc: DocumentStore) => void) {
     const before = room.doc.version();
@@ -213,9 +284,7 @@ export class RoomManager {
       socket.close(1008, 'file not found');
       throw new Error('File not found');
     }
-    let room = await this.open(fileId);
-    // The last person may have left, and the room been released, while we waited.
-    while (this.rooms.get(fileId) !== room) room = await this.open(fileId);
+    const room = await this.enter(fileId);
     const client: Client = {
       socket,
       user,
@@ -321,17 +390,21 @@ export class RoomManager {
     await this.opening.get(fileId)?.catch(() => undefined);
     const room = this.rooms.get(fileId);
     if (!room) return;
-    this.rooms.delete(fileId);
-    room.updateCount = 0;
-    if (room.snapshotTimer) clearTimeout(room.snapshotTimer);
-    for (const client of room.clients.values()) {
+    this.forget(room, (client) => {
       this.send(client.socket, {
         type: 'error',
         code: 'NOT_FOUND',
         message: 'This file no longer exists.',
       });
       client.socket.close(1008, 'file deleted');
-    }
+    });
+  }
+
+  private forget(room: Room, sendAway: (client: Client) => void): void {
+    this.rooms.delete(room.fileId);
+    room.updateCount = 0;
+    if (room.snapshotTimer) clearTimeout(room.snapshotTimer);
+    for (const client of room.clients.values()) sendAway(client);
     room.clients.clear();
     // A snapshot that is being saved may take long, and nobody has to wait for it.
     const isFree = Promise.allSettled([...room.writes, room.persisting]);
