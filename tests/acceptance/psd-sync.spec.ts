@@ -358,6 +358,8 @@ test.describe('files on a computer and what people may do', () => {
     folder,
   }) => {
     await uploadLinked(first, firstDisk, folder, drawing({ 1: 0 }));
+    // The picture of a new file makes the app look at the files once more.
+    await expect(card(first, 'a.psd').locator('img')).toBeVisible(SLOW);
     const { page } = first;
     const changedAt = () =>
       page.evaluate(async () => {
