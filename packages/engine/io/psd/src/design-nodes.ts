@@ -197,10 +197,7 @@ export function toDesignNodes(
   const merge = ({ runs }: Block, { reason, node }: Required<Block>['cause']): DesignNode[] => {
     const [first] = runs[0] as [PsdNode];
     const isAlone = runs.length === 1;
-    // A hidden one is drawn as it would look, so that it can be switched on.
-    const drawn = isAlone
-      ? [{ ...first, visible: true, blend: 'normal' }, ...runs[0]!.slice(1).filter(isShown)]
-      : runs.filter(([base]) => base!.visible).flatMap((run) => run.filter(isShown));
+    const drawn = drawnTogether(runs);
     const layers = [...walkNodes(runs.flat())].filter((each) => !each.node.children);
     const shown = [...walkNodes(drawn)].filter(
       (each) => !each.node.children && [each.node, ...each.parents].every(isShown),
@@ -293,6 +290,18 @@ export function toDesignNodes(
 }
 
 const isShown = ({ visible }: PsdNode) => visible;
+
+/** A hidden one on its own is drawn as it would look, so that it can be switched on. */
+function drawnTogether(runs: readonly PsdNode[][]): PsdNode[] {
+  const [[first, ...clipped], ...others] = runs as [[PsdNode, ...PsdNode[]], ...PsdNode[][]];
+  if (others.length === 0)
+    return [{ ...first, visible: true, blend: 'normal' }, ...clipped.filter(isShown)];
+  return runs.filter(([base]) => base!.visible).flatMap((run) => run.filter(isShown));
+}
+
+/** What has to be drawn for siblings that a design file shows as one picture. */
+export const nodesOfPicture = (siblings: readonly PsdNode[]): PsdNode[] =>
+  drawnTogether(runsOf(siblings));
 
 /** Splits siblings into layers with those clipped to them. */
 function runsOf(nodes: readonly PsdNode[]): PsdNode[][] {

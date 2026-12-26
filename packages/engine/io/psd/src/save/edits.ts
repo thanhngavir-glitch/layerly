@@ -38,8 +38,8 @@ export type PsdEdit =
   | { type: 'delete'; id: number }
   /** Layers that are clipped to it stay and are let go, unless `withClipped` takes them along. */
   | ({ type: 'place'; id: number; withClipped?: boolean } & Target)
-  /** A duplicate of a layer, or of a group with everything in it. */
-  | ({ type: 'copy'; id: number } & Target)
+  /** A duplicate of a layer, or of a group with everything in it. `withClipped` as for `place`. */
+  | ({ type: 'copy'; id: number; withClipped?: boolean } & Target)
   /** A new group with nothing in it. */
   | ({ type: 'group'; name: string; opacity?: number } & Target)
   | ({ type: 'move'; id: number } & Offset & MoveOptions)
@@ -149,12 +149,16 @@ export function editStructure(file: PsdStructure, edits: readonly PsdEdit[]): nu
       case 'copy': {
         const place = findChangeable(edit.id);
         const base = baseOf(place);
-        const copy = copyItem(place.item, ids, (from, to) => {
-          if (blockOf(from, 'TySh')) changedTexts.set(to, copiedText(from, changedTexts.get(from)));
-        });
-        insert([copy], edit);
+        const copyOf = (item: Item) =>
+          copyItem(item, ids, (from, to) => {
+            if (blockOf(from, 'TySh'))
+              changedTexts.set(to, copiedText(from, changedTexts.get(from)));
+          });
+        const copy = copyOf(place.item);
+        const clipped = edit.withClipped ? clippedTo(place).map(copyOf) : [];
+        insert([copy, ...clipped], edit);
         releaseFrom(base, copy);
-        added.push(...[...within(copy)].map(({ id }) => id));
+        for (const each of [copy, ...clipped]) added.push(...[...within(each)].map(({ id }) => id));
         break;
       }
       case 'group': {

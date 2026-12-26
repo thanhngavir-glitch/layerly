@@ -41,6 +41,24 @@ export type MadeLayer = Omit<Layer, 'children' | 'imageData'> & {
 type Paint = Color | ((x: number, y: number) => Color);
 type Color = readonly [r: number, g: number, b: number, a: number];
 
+/** A line of text that starts at a place in the document. Its pixels are only a stand-in. */
+export function makeText(
+  id: number,
+  text: string,
+  { x, y, font, size = 20 }: { x: number; y: number; font: string; size?: number },
+  more: MadeLayer = {},
+): MadeLayer {
+  return {
+    ...{ id, name: text, left: x, top: y - size, right: x + size * 4, bottom: y },
+    paint: [255, 0, 0, 255],
+    text: {
+      ...{ text, transform: [1, 0, 0, 1, x, y] },
+      style: { font: { name: font }, fontSize: size, fillColor: { r: 255, g: 0, b: 0 } },
+    },
+    ...more,
+  };
+}
+
 function paintArea(width: number, height: number, paint: Paint): PixelData {
   const data = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < height; y += 1)

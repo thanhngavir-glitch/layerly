@@ -1,8 +1,15 @@
+export { sameBytes } from './bytes.js';
 export * from './edits.js';
 export type { Matrix, MoveOptions, Offset } from './move.js';
 export type { NewLayer } from './new-layer.js';
 export { setMerged, type PlacedPixels } from './pixels.js';
-export { joined, readStructure, writeStructure, type PsdStructure } from './structure.js';
+export {
+  joined,
+  readStructure,
+  writeStructure,
+  type LayerRecord,
+  type PsdStructure,
+} from './structure.js';
 export {
   readText,
   withText,

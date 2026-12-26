@@ -98,6 +98,14 @@ describe.each([false, true])('new things in a document (PSB: %s)', (isLarge) => 
     expect(() => run({ ...along, parent: null, above: 4 })).toThrow('into itself');
   });
 
+  it('copies clipped layers along only when that is wanted', () => {
+    const copy = { type: 'copy', id: 2, parent: 5, above: 6 } as const;
+    expect(outline(run(copy).after)).toBe('1 2 3c 4c 5(6 91 7(8) 9) 10');
+    const { after, added } = run({ ...copy, withClipped: true });
+    expect(outline(after)).toBe('1 2 3c 4c 5(6 91 92c 93c 7(8) 9) 10');
+    expect(added).toEqual([91, 92, 93]);
+  });
+
   it('refuses to copy the background', () => {
     const lnsr = { signature: '8BIM', key: 'lnsr', content: new TextEncoder().encode('bgnd') };
     const file = readStructure(document);

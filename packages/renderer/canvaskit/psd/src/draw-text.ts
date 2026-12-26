@@ -1,4 +1,4 @@
-import { crop, visibleBounds, type Pixels } from '@design-studio/psd-io';
+import { crop, PsdError, visibleBounds, type Pixels } from '@design-studio/psd-io';
 import type {
   Matrix,
   PlacedPixels,
@@ -40,7 +40,9 @@ export async function drawText(
   if (text.box) {
     const lowest = Math.max(...baselinesOf(painter, block)) + y;
     if (lowest > text.box.bottom)
-      throw new Error('The text does not fit into its box, so Photoshop would hide the last lines');
+      throw new PsdError(
+        'The text does not fit into its box, so Photoshop would hide the last lines',
+      );
   }
   return drawBlock(ck, painter, block, { x, y }, text.matrix);
 }
@@ -49,13 +51,13 @@ export async function drawText(
 async function checkFonts(painter: TextPainter, block: TextBlock): Promise<void> {
   await painter.prepare(block);
   const missing = painter.missingFonts(block);
-  if (missing.length > 0) throw new Error(`The font ${missing.join(', ')} is not available`);
-  if (!painter.isReady(block)) throw new Error('A font of the text cannot be loaded');
+  if (missing.length > 0) throw new PsdError(`The font ${missing.join(', ')} is not available`);
+  if (!painter.isReady(block)) throw new PsdError('A font of the text cannot be loaded');
   const unknown = painter
     .glyphs(block)
     .flatMap(({ glyphs }) => glyphs.filter(({ id }) => id === 0));
   if (unknown.length > 0)
-    throw new Error(`The font has no sign for ${unknown.map(({ text }) => text).join(' ')}`);
+    throw new PsdError(`The font has no sign for ${unknown.map(({ text }) => text).join(' ')}`);
 }
 
 const baselinesOf = (painter: TextPainter, block: TextBlock) =>
@@ -204,7 +206,7 @@ const STYLES: Record<number, string> = {
 /** The names inside the font files that come with the app. */
 export function bundledFontName(family: string, weight: number): string {
   const style = STYLES[weight];
-  if (!style) throw new Error(`The font ${family} has no weight of ${weight}`);
+  if (!style) throw new PsdError(`The font ${family} has no weight of ${weight}`);
   return `${family.replaceAll(' ', '')}-${style}`;
 }
 
@@ -215,7 +217,7 @@ function blockOf({ text, runs: all, align, box }: TextLayer): TextBlock {
   const seen = all.filter(({ length }) => length > 0);
   const runs = seen.length > 0 ? seen : all.slice(0, 1);
   if (runs.some(({ others, scale }) => others.length > 0 || scale[0] !== 1 || scale[1] !== 1))
-    throw new Error('The text has settings that cannot be drawn');
+    throw new PsdError('The text has settings that cannot be drawn');
   // Both break a line. They only differ in the space between paragraphs.
   const broken = text.replaceAll('\u0003', '\n');
   // Spaces at the end of a line count when Photoshop centres a point text.
