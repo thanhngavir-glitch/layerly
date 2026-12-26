@@ -57,7 +57,7 @@ export function moveRecord(
   });
 }
 
-function refuseUnmovable({ blocks }: LayerRecord): void {
+export function refuseUnmovable({ blocks }: LayerRecord): void {
   for (const { key } of blocks)
     if (UNMOVABLE[key]) throw new PsdError(`${UNMOVABLE[key]} cannot be moved here`);
 }

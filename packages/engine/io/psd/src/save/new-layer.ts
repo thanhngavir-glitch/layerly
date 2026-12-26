@@ -1,6 +1,7 @@
 import { writePsdUint8Array, type Justification, type Layer, type TextStyle } from 'ag-psd';
 import { PsdError, type PsdHeader } from '../limits.js';
 import { made, missingTo } from './bytes.js';
+import { setNumber } from './copy.js';
 import type { PlacedPixels } from './pixels.js';
 import { renameRecord } from './names.js';
 import { readStructure, type LayerRecord } from './structure.js';
@@ -53,23 +54,46 @@ export function makeRecord(
     imageData: { width, height, data: new Uint8ClampedArray(pixels.data) },
     ...(text && { text: describeText(text.layer, text.frames, textPlace) }),
   };
+  const [record] = recordsOf(layer, 1, isLarge);
+  renameRecord(record!, name);
+  return record!;
+}
+
+/** Makes an open group with nothing in it that does not change how its layers are mixed. */
+export function makeGroup(
+  { name, opacity = 1 }: { name: string; opacity?: number },
+  id: number,
+  endId: number,
+  { isLarge }: PsdHeader,
+): { end: LayerRecord; record: LayerRecord } {
+  const { protected: locks, layerColor, referencePoint } = PLAIN_LAYER;
+  const group: Layer = {
+    ...{ id, name, opacity, opened: true, blendMode: 'pass through', children: [] },
+    ...{ protected: locks, layerColor, referencePoint, timestamp: Date.now() / 1000 },
+  };
+  const [end, record] = recordsOf(group, 2, isLarge);
+  renameRecord(record!, name);
+  setNumber(end!, endId);
+  return { end: end!, record: record! };
+}
+
+function recordsOf(layer: Layer, count: number, isLarge: boolean): LayerRecord[] {
   const bytes = writePsdUint8Array(
     { width: 1, height: 1, children: [layer] },
     { psb: isLarge, noBackground: true },
   );
   const { records } = readStructure(bytes);
-  const [record] = records;
-  if (!record || records.length !== 1) throw new PsdError('The new layer cannot be written');
-  renameRecord(record, name);
+  if (records.length !== count) throw new PsdError('The new layer cannot be written');
   // Photoshop fills every block of a layer up to a multiple of four, inside its length.
-  record.blocks = record.blocks.map((block) => ({
-    ...block,
-    content: made((writer) => {
-      writer.put(block.content);
-      writer.zeros(missingTo(4, block.content.length));
-    }),
-  }));
-  return record;
+  for (const record of records)
+    record.blocks = record.blocks.map((block) => ({
+      ...block,
+      content: made((writer) => {
+        writer.put(block.content);
+        writer.zeros(missingTo(4, block.content.length));
+      }),
+    }));
+  return records;
 }
 
 function describeText(

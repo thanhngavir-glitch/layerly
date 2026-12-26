@@ -36,11 +36,14 @@ const [WORDS, PARAGRAPHS, STYLES] = ['0', '5', '6'] as const;
 /** How many lines each paragraph has, and the lines with their letters. */
 const [LINE_COUNTS, LINES] = ['1', '2'] as const;
 
-/** The texts that are different now, with what they said before. New ones said nothing. */
-export type ChangedTexts = ReadonlyMap<
-  LayerRecord,
-  { before?: string; lengths?: readonly number[] }
->;
+export type ChangedText = {
+  /** What it said before. New texts said nothing. */
+  before?: string;
+  lengths?: readonly number[];
+  /** For a copy, the number of the text that it was made from, which said `before`. */
+  copyOf?: number;
+};
+export type ChangedTexts = ReadonlyMap<LayerRecord, ChangedText>;
 
 /** How many texts the document knows about. The next one gets this number. */
 export function countCachedTexts(file: PsdStructure): number {
@@ -117,11 +120,26 @@ function withTexts(
     return names.push(name) - 1;
   };
   const inOrder = [...changed].sort(([a], [b]) => textIndex(a)! - textIndex(b)!);
-  for (const [record, { before, lengths }] of inOrder) {
-    const entry = texts[textIndex(record)!];
-    if (before !== undefined && entry)
-      splices.push(...changeEntry(bytes, entry, before, textOf(record), lengths));
-    else {
+  for (const [record, { before, lengths, copyOf }] of inOrder) {
+    const entry = texts[copyOf ?? textIndex(record)!];
+    if (before !== undefined && entry) {
+      const isSame = before === textOf(record) && !lengths;
+      const changes = isSame ? [] : changeEntry(bytes, entry, before, textOf(record), lengths);
+      if (copyOf === undefined) {
+        splices.push(...changes);
+        continue;
+      }
+      // Its lines stay in the same place of a frame that is its own.
+      for (const place of listAt(entry, VIEW, '0') ?? []) {
+        const at = engineAt(place, '0');
+        const old = at && frames[Number(at.value)];
+        if (!old) throw new PsdError('The list of all texts cannot be read');
+        const number = written(String(frames.length + added.frames.length));
+        changes.push({ start: at.start, end: at.end, bytes: number });
+        added.frames.push(bytes.slice(old.start, old.end));
+      }
+      added.texts.push(partOf(bytes, entry, changes));
+    } else {
       const layer = readText(record);
       const frame = frames.length + added.frames.length;
       added.frames.push(frameOf(layer.box));
@@ -152,11 +170,12 @@ function checkTexts(
     .map((record) => ({ record, index: textIndex(record) ?? -1 }))
     .sort((a, b) => a.index - b.index);
   for (const { record, index } of inOrder) {
-    const isNew = changed.has(record) && changed.get(record)!.before === undefined;
-    const words = isNew ? undefined : (changed.get(record)?.before ?? textOf(record));
-    const isKnown = isNew
-      ? index === next++
-      : engineAt(texts[index], MODEL, WORDS)?.value === words;
+    const known = changed.get(record) ?? { before: textOf(record) };
+    const source = texts[known.copyOf ?? index];
+    const isNew = known.before === undefined || known.copyOf !== undefined;
+    const isKnown =
+      (!isNew || index === next++) &&
+      (known.before === undefined || engineAt(source, MODEL, WORDS)?.value === known.before);
     if (!isKnown || seen.has(index)) throw new PsdError('The list of all texts is not up to date');
     seen.add(index);
   }
@@ -165,6 +184,16 @@ function checkTexts(
 const written = (...parts: (string | Uint8Array)[]): Uint8Array =>
   made((writer) =>
     parts.forEach((part) => (typeof part === 'string' ? writer.text(part) : writer.put(part))),
+  );
+
+/** The bytes of one value with some changes inside of it. */
+const partOf = (bytes: Uint8Array, { start, end }: EngineValue, changes: Splice[]): Uint8Array =>
+  spliced(
+    bytes.subarray(start, end),
+    changes.map((change) => ({
+      ...change,
+      ...{ start: change.start - start, end: change.end - start },
+    })),
   );
 
 /** Changes the words and how long the runs are. The lines are left for Photoshop to lay out. */
@@ -199,10 +228,7 @@ function changeEntry(
     const runs = runsFor(lengths).map(({ from, length }) => {
       const item = items[from]!;
       const { start, end } = engineAt(item, '1')!;
-      const own = { start: start - item.start, end: end - item.start };
-      return spliced(bytes.subarray(item.start, item.end), [
-        { ...own, bytes: written(String(length)) },
-      ]);
+      return partOf(bytes, item, [{ start, end, bytes: written(String(length)) }]);
     });
     const all = written('[ ', ...runs.flatMap((run) => [run, ' ']), ']');
     splices.push({ start: list.start, end: list.end, bytes: all });

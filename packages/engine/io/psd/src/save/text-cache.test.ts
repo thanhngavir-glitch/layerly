@@ -105,6 +105,34 @@ describe('the list of all texts', () => {
     ]);
   });
 
+  it('has the copy of a text with a frame of its own', () => {
+    const copy: PsdEdit = { type: 'copy', id: 92, parent: null, above: 92 };
+    const { after, added } = edited(document, [copy]);
+    const own = { frame: expect.anything() };
+    expect({ ...entryOf(after, added[0]!), ...own }).toEqual({ ...entryOf(document, 92), ...own });
+    const cache = cacheOf(after);
+    const frames = listAt(cache, '1', '1')!.map(
+      (entry) => engineAt(listAt(entry, '1', '0')![0], '0')!.value,
+    );
+    expect(frames).toEqual([0, 1, 2]);
+    expect(listAt(cache, '0', '8', '0')).toHaveLength(3);
+  });
+
+  it('knows what copies said when they were made, and what they say now', () => {
+    const copy = (id: number): PsdEdit => ({ type: 'copy', id, parent: null, above: id });
+    // The numbers of the layers go on from 92.
+    const { after, added } = edited(document, [
+      ...[change(92, 'Đỏ và xanh lá'), copy(92), copy(93), add('Mới'), copy(95)],
+      ...[copy(91), change(97, 'Một đổi\nhai'), { type: 'delete', id: 91 } as PsdEdit],
+    ]);
+    expect(added).toEqual([93, 94, 95, 96, 97]);
+    expect([92, 93, 94, 95, 96, 97].map((id) => entryOf(after, id).text)).toEqual([
+      ...['Đỏ và xanh lá\r', 'Đỏ và xanh lá\r', 'Đỏ và xanh lá\r', 'Mới\r', 'Mới\r'],
+      'Một đổi\rhai\r',
+    ]);
+    expect(readText(recordOf(after, 97)).text).toBe('Một đổi\nhai');
+  });
+
   it('is taken out when it says something else than the layers', () => {
     const file = readStructure(document);
     const other = file.records.find((record) => textIndex(record) === 0)!;

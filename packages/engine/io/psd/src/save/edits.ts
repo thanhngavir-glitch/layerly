@@ -1,13 +1,14 @@
 import { Reader } from '../byte-reader.js';
 import { PsdError } from '../limits.js';
 import { made } from './bytes.js';
+import { copyItem } from './copy.js';
 import { dropLinkedFiles } from './linked-files.js';
 import { moveRecord, transformRecord, type Matrix, type MoveOptions, type Offset } from './move.js';
 import { renameLikeText, renameRecord } from './names.js';
-import { makeRecord, type NewLayer } from './new-layer.js';
+import { makeGroup, makeRecord, type NewLayer } from './new-layer.js';
 import { setPixels, type PlacedPixels } from './pixels.js';
 import { blockOf, RESOURCE, setBlock, type LayerRecord, type PsdStructure } from './structure.js';
-import { countCachedTexts, updateTextCache } from './text-cache.js';
+import { countCachedTexts, updateTextCache, type ChangedText } from './text-cache.js';
 import { changeText, textIndex, textOf, type TextFrames } from './text.js';
 import { findItem, idOf, readTree, within, writeTree, type Item, type Place } from './tree.js';
 
@@ -35,7 +36,12 @@ export type PsdEdit =
   | { type: 'opacity'; id: number; opacity: number }
   | { type: 'lock'; id: number; locked: boolean }
   | { type: 'delete'; id: number }
-  | ({ type: 'place'; id: number } & Target)
+  /** Layers that are clipped to it stay and are let go, unless `withClipped` takes them along. */
+  | ({ type: 'place'; id: number; withClipped?: boolean } & Target)
+  /** A duplicate of a layer, or of a group with everything in it. */
+  | ({ type: 'copy'; id: number } & Target)
+  /** A new group with nothing in it. */
+  | ({ type: 'group'; name: string; opacity?: number } & Target)
   | ({ type: 'move'; id: number } & Offset & MoveOptions)
   | ({ type: 'add'; layer: NewLayer } & Target)
   | TextEdit
@@ -47,14 +53,18 @@ const TRANSPARENCY_LOCKED = 1;
 const LOCKED = 0x80000000;
 const KNOWN_LOCKS = 0x80000007;
 
-/** Changes a file that was taken apart. Returns the numbers of the new layers, in their order. */
+/**
+ * Changes a file that was taken apart. Returns the numbers of the new layers in the order of the
+ * edits. A copied group comes before the layers in it, which are listed from back to front, each
+ * group again before its own.
+ */
 export function editStructure(file: PsdStructure, edits: readonly PsdEdit[]): number[] {
   const { header } = file;
   const items = readTree(file.records);
   const ids = nextNumbers(file);
   const added: number[] = [];
   const deleted: LayerRecord[] = [];
-  const changedTexts = new Map<LayerRecord, { before?: string; lengths?: readonly number[] }>();
+  const changedTexts = new Map<LayerRecord, ChangedText>();
 
   const find = (id: number): Place => {
     const place = findItem(items, id);
@@ -67,7 +77,7 @@ export function editStructure(file: PsdStructure, edits: readonly PsdEdit[]): nu
       throw new PsdError('The background has to become a layer in Photoshop before it can change');
     return place;
   };
-  const insert = (item: Item, { parent, above }: Target) => {
+  const insert = ([item, ...clipped]: [Item, ...Item[]], { parent, above }: Target) => {
     const group = parent === null ? undefined : find(parent).item;
     if (group && !group.children) throw new PsdError('Layers can only be put into groups');
     const siblings = group?.children ?? items;
@@ -78,14 +88,21 @@ export function editStructure(file: PsdStructure, edits: readonly PsdEdit[]): nu
       throw new PsdError('Nothing can be put below the background');
     // Photoshop clips what is dropped between a layer and those that are clipped to it.
     if (siblings[at]?.record.clipping) {
-      if (item.children) throw new PsdError('A group cannot be put between clipped layers');
+      if ([item, ...clipped].some(({ children }) => children))
+        throw new PsdError('A group cannot be put between clipped layers');
       item.record.clipping = 1;
     }
-    siblings.splice(at, 0, item);
+    siblings.splice(at, 0, item, ...clipped);
     if (at === 0) release(siblings, 0);
   };
-  const remove = ({ item, siblings, index }: Place) => {
-    siblings.splice(index, 1);
+  /** Somewhere else it would be cut to a layer that it has nothing to do with. */
+  const releaseFrom = (base: Item | undefined, item: Item) => {
+    const now = find(item.id);
+    if (base && baseOf(now) !== base && !now.siblings[now.index + 1]?.record.clipping)
+      item.record.clipping = 0;
+  };
+  const remove = ({ item, siblings, index }: Place, count = 1) => {
+    siblings.splice(index, count);
     if (!item.record.clipping) release(siblings, index);
   };
 
@@ -117,16 +134,33 @@ export function editStructure(file: PsdStructure, edits: readonly PsdEdit[]): nu
       }
       case 'place': {
         const place = findChangeable(edit.id);
-        const inside = [...within(place.item)].map(({ id }) => id);
+        const clipped = edit.withClipped ? clippedTo(place) : [];
+        const inside = [place.item, ...clipped].flatMap((each) =>
+          [...within(each)].map(({ id }) => id),
+        );
         if ([edit.parent, edit.above].some((id) => id !== null && inside.includes(id)))
           throw new PsdError('A layer cannot be put into itself');
         const base = baseOf(place);
-        remove(place);
-        insert(place.item, edit);
-        // Somewhere else it would be cut to a layer that it has nothing to do with.
-        const now = find(edit.id);
-        if (base && baseOf(now) !== base && !now.siblings[now.index + 1]?.record.clipping)
-          place.item.record.clipping = 0;
+        remove(place, 1 + clipped.length);
+        insert([place.item, ...clipped], edit);
+        releaseFrom(base, place.item);
+        break;
+      }
+      case 'copy': {
+        const place = findChangeable(edit.id);
+        const base = baseOf(place);
+        const copy = copyItem(place.item, ids, (from, to) => {
+          if (blockOf(from, 'TySh')) changedTexts.set(to, copiedText(from, changedTexts.get(from)));
+        });
+        insert([copy], edit);
+        releaseFrom(base, copy);
+        added.push(...[...within(copy)].map(({ id }) => id));
+        break;
+      }
+      case 'group': {
+        const id = ids.next();
+        insert([{ id, ...makeGroup(edit, id, ids.next(), header), children: [] }], edit);
+        added.push(id);
         break;
       }
       case 'move':
@@ -139,17 +173,18 @@ export function editStructure(file: PsdStructure, edits: readonly PsdEdit[]): nu
         const id = ids.next();
         const { layer } = edit;
         const record = makeRecord(layer, id, layer.text ? ids.nextText() : 0, header);
-        insert({ id, record }, edit);
+        insert([{ id, record }], edit);
         if (layer.text) changedTexts.set(record, {});
         added.push(id);
         break;
       }
       case 'text': {
         const { record } = findChangeable(edit.id).item;
-        const known = changedTexts.get(record);
-        if (!known) changedTexts.set(record, { before: textOf(record), lengths: edit.lengths });
+        const known = changedTexts.get(record) ?? { before: textOf(record) };
+        if (known.before === textOf(record) && !known.lengths)
+          changedTexts.set(record, { ...known, lengths: edit.lengths });
         // The styles cannot be followed over two changes, so this one fits nothing in the document.
-        else if (known.before !== undefined) changedTexts.set(record, { before: '' });
+        else if (known.before !== undefined) changedTexts.set(record, { ...known, before: '' });
         changeText(record, edit.text, edit.frames, edit.lengths);
         renameLikeText(record, edit.text);
         setPixels(record, edit.pixels, header.isLarge);
@@ -168,7 +203,8 @@ export function editStructure(file: PsdStructure, edits: readonly PsdEdit[]): nu
     new Map([...changedTexts].filter(([record]) => file.records.includes(record))),
   );
   dropLinkedFiles(file, deleted);
-  updateNumbers(file, added);
+  if (added.length > 0) setSeed(file, ids.last());
+  updateSelected(file);
   return added;
 }
 
@@ -184,6 +220,21 @@ function baseOf({ item, siblings, index }: Place): Item | undefined {
     .slice(0, index)
     .filter(({ record }) => !record.clipping)
     .at(-1);
+}
+
+/** The layers that are cut to this one, which lie right above it. */
+function clippedTo({ item, siblings, index }: Place): Item[] {
+  if (item.record.clipping) return [];
+  const above = siblings.slice(index + 1);
+  const end = above.findIndex(({ record }) => !record.clipping);
+  return end < 0 ? above : above.slice(0, end);
+}
+
+/** What the document has to know about the copy of a text. */
+function copiedText(from: LayerRecord, known: ChangedText | undefined): ChangedText {
+  // Nothing knows about a text that is new itself, so its copy is one more new text.
+  if (known && known.before === undefined) return {};
+  return { before: textOf(from), copyOf: textIndex(from), ...known };
 }
 
 export function isBackground(record: LayerRecord): boolean {
@@ -215,6 +266,7 @@ function nextNumbers(file: PsdStructure) {
   );
   let lastText = -1;
   return {
+    last: () => last,
     next: () => (last += 1),
     nextText: () => {
       if (lastText < 0)
@@ -227,12 +279,19 @@ function nextNumbers(file: PsdStructure) {
   };
 }
 
-function updateNumbers(file: PsdStructure, added: readonly number[]): void {
+function setSeed(file: PsdStructure, last: number): void {
+  file.resources = file.resources.map((resource) =>
+    resource.id === RESOURCE.idSeed && resource.content.length === 4
+      ? { ...resource, content: made((writer) => writer.u32(last)) }
+      : resource,
+  );
+}
+
+/** Photoshop selects these layers when it opens the file. */
+function updateSelected(file: PsdStructure): void {
   const left = new Set(file.records.filter((record) => blockOf(record, 'lyid')).map(idOf));
   file.resources = file.resources.map((resource) => {
     const { id, content } = resource;
-    if (id === RESOURCE.idSeed && added.length > 0 && content.length === 4)
-      return { ...resource, content: made((writer) => writer.u32(added.at(-1)!)) };
     if (id === RESOURCE.selected && content.length >= 2) {
       const reader = new Reader(content);
       const selected = Array.from({ length: reader.u16() }, reader.u32);

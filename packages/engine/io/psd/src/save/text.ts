@@ -128,6 +128,14 @@ export function textIndex(record: LayerRecord): number | undefined {
   return typeof index === 'number' ? index : undefined;
 }
 
+export function setTextIndex(record: LayerRecord, index: number): void {
+  const { content, settings } = readParts(record);
+  const field = settings.fields.get('TextIndex');
+  if (field?.type !== 'long') throw new PsdError('A text has no number');
+  const bytes = made((writer) => writer.i32(index));
+  setBlock(record, 'TySh', spliced(content, [{ start: field.start, end: field.end, bytes }]));
+}
+
 /** Describes a text, so that it can be drawn. */
 export function readText(record: LayerRecord): TextLayer {
   const { matrix, engine } = readParts(record);
