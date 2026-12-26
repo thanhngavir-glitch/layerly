@@ -228,7 +228,7 @@ test.describe('files on two computers', () => {
   }) => {
     await uploadLinked(first, firstDisk, folder, drawing({ 1: 0, 2: 50 }));
     const place = await editLinked(second, secondDisk, folder);
-    await menu(first, 'a.psd', 'Open as design file');
+    await menu(first, 'a.psd', 'Copy to a new design file');
     await first.isReady();
     await expect.poll(() => first.outline()).toEqual(['a']);
     const { page } = first;

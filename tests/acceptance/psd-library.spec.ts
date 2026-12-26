@@ -215,6 +215,7 @@ test('people who may only look get no way to change anything', async ({ first, f
   await expect(page.getByRole('menuitem')).toHaveText([
     'Open',
     'Open as design file',
+    'Copy to a new design file',
     'Download original',
     'Versions',
     'Comments',

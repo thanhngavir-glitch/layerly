@@ -85,6 +85,7 @@ test('a dev draws and comments, but changes nothing in the library', async ({
   await expect(dev.page.getByRole('menuitem')).toHaveText([
     'Open',
     'Open as design file',
+    'Copy to a new design file',
     'Download original',
     'Versions',
     'Comments',
