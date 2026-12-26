@@ -52,6 +52,13 @@ export const variableSchema = z.object({ id: z.string(), key: z.string(), name: 
 export const variableCollectionSchema = z.object({ id: z.string(), key: z.string(), name: z.string(), modes: z.array(z.object({ id: z.string(), name: z.string() })).default([{ id: 'default', name: 'Default' }]), variables: z.record(z.string(), variableSchema).default({}) });
 export const libraryImportSchema = z.object({ key: z.string(), fileId: z.string(), libraryKey: z.string(), version: z.string(), name: z.string(), type: z.enum(['COMPONENT', 'STYLE', 'VARIABLE']), localId: z.string().optional() });
 
+/**
+ * Says that the picture of a layer shows a layer of a PSD. `id` is the number that Photoshop gave to
+ * it, `from` the version, and `box` where the picture was in it. `texts` are the words it shows.
+ */
+export const psdLayerSchema = z.object({ id: z.number().int(), from: z.string(), box: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }), texts: z.record(z.string(), z.string()).optional() });
+export type PsdLayerLink = z.infer<typeof psdLayerSchema>;
+
 export const nodePropertiesSchema = z.object({
   name: z.string().default('Untitled'), visible: z.boolean().default(true), locked: z.boolean().default(false), opacity: z.number().min(0).max(1).default(1), blendMode: z.string().default('PASS_THROUGH'),
   bounds: boundsSchema.default({ x: 0, y: 0, width: 100, height: 100 }), transform: transformSchema.default({ matrix: [1, 0, 0, 1, 0, 0], rotation: 0, x: 0, y: 0 }), constraints: constraintsSchema.default({ horizontal: 'MIN', vertical: 'MIN' }),
@@ -60,7 +67,7 @@ export const nodePropertiesSchema = z.object({
   characters: z.string().default(''), styledRanges: z.array(styledRangeSchema).default([]), textStyle: textStyleSchema.default({ fontFamily: 'Inter', fontSize: 16, fontWeight: 400, letterSpacing: 0, lineHeight: 1.2, textAlign: 'LEFT', verticalAlign: 'TOP', paragraphSpacing: 0, textCase: 'ORIGINAL', textDecoration: 'NONE' }), textAutoResize: z.enum(['NONE', 'WIDTH_AND_HEIGHT', 'HEIGHT']).default('NONE'), hyperlink: z.string().optional(),
   layout: layoutSchema.default({ mode: 'NONE', gap: 0, padding: { top: 0, right: 0, bottom: 0, left: 0 }, wrap: false, primaryAxisSizing: 'FIXED', counterAxisSizing: 'FIXED', gridColumns: 1, gridRows: 1, gridColumnGap: 0, gridRowGap: 0 }), layoutAlign: z.enum(['INHERIT', 'STRETCH', 'IN_GRID']).default('INHERIT'), layoutGrow: z.number().default(0), layoutPositioning: z.enum(['AUTO', 'ABSOLUTE']).default('AUTO'),
   componentKey: z.string().optional(), componentRef: z.string().optional(), componentProperties: z.record(z.string(), componentPropertySchema).default({}), overrides: z.record(z.string(), z.json()).default({}), variantProperties: z.record(z.string(), z.string()).default({}), propertyReferences: propertyReferencesSchema.optional(), removedFrom: z.string().optional(), booleanOperation: z.enum(['UNION', 'SUBTRACT', 'INTERSECT', 'EXCLUDE']).optional(), maskType: z.enum(['ALPHA', 'VECTOR', 'LUMINANCE']).optional(),
-  exportSettings: z.array(exportSettingSchema).default([]),
+  exportSettings: z.array(exportSettingSchema).default([]), psdLayer: psdLayerSchema.optional(),
   reactions: z.array(reactionSchema).default([]), annotations: z.array(annotationSchema).default([]), imageHash: z.string().optional(), videoHash: z.string().optional(), variableBindings: z.record(z.string(), z.string()).default({}), stickyColor: colorSchema.default({ r: 1, g: 0.85, b: 0.3, a: 1 }),
 });
 export type NodeProperties = z.infer<typeof nodePropertiesSchema>;

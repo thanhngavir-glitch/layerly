@@ -26,7 +26,14 @@ export type DesignPicture =
   /** A picture of the library that can be used as it is. */
   | { kind: 'stored'; hash: string; bytes: number }
   /** Still to be drawn, by putting these nodes together within the box of the design node. Its edges can be empty. */
-  | { kind: 'merged'; nodes: readonly PsdNode[] };
+  | {
+      kind: 'merged';
+      nodes: readonly PsdNode[];
+      /** The numbers of all layers it stands for, also of those that are not drawn. */
+      layers: readonly number[];
+      /** The numbers of those that are switched on and off with it. */
+      shown: readonly number[];
+    };
 
 export type DesignNode = Rect & {
   /** The number of the layer in the file. A merged picture has that of the layer it is named after. */
@@ -219,7 +226,14 @@ export function toDesignNodes(
         opacity: 1,
         blend: isAlone && target.blends.has(first.blend) ? first.blend : 'normal',
         clipped: false,
-        picture: { kind: 'merged', nodes: drawn },
+        picture: {
+          ...{ kind: 'merged', nodes: drawn, layers: runs.flat().map((each) => each.id) },
+          shown: isAlone
+            ? [first.id]
+            : drawn
+                .filter((each) => runs.some(([base]) => base!.id === each.id))
+                .map((each) => each.id),
+        },
         warnings: [...warnings],
       },
     ];

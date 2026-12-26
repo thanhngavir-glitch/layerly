@@ -415,6 +415,21 @@ importers:
         specifier: 34.2.8
         version: 34.2.8
 
+  packages/engine/psd-design:
+    dependencies:
+      '@design-studio/document':
+        specifier: workspace:*
+        version: link:../../document
+      '@design-studio/geometry':
+        specifier: workspace:*
+        version: link:../geometry
+      '@design-studio/psd-io':
+        specifier: workspace:*
+        version: link:../io/psd
+      '@design-studio/scene':
+        specifier: workspace:*
+        version: link:../scene
+
   packages/engine/scene:
     dependencies:
       '@design-studio/document':
