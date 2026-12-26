@@ -1,5 +1,6 @@
 /** What the process that reads PSDs does for design files. */
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { open, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DocumentStore } from '@design-studio/document';
@@ -32,7 +33,7 @@ import {
   type Rect,
 } from '@design-studio/psd-io';
 import { readStructure, writeStructure, type PsdStructure } from '@design-studio/psd-io/save';
-import { composeArea, refreshPictures } from '@design-studio/psd-render';
+import { composeArea, refreshPictures, type PixelShelf } from '@design-studio/psd-render';
 import { loadCanvasKit } from '@design-studio/psd-render/node';
 import { raw, withPictures } from '../psd-library/worker-pictures.js';
 import { drawLayers, openLayerPainter, openWordPainter, type Fonts } from './drawing.js';
@@ -163,6 +164,18 @@ export async function drawWords(task: TaskOf<'words'>): Promise<DesignResults['w
 const encodeJpeg = async (pixels: Pixels) =>
   new Uint8Array(await raw(pixels).removeAlpha().jpeg({ quality: 85 }).toBuffer());
 
+/** The folder is removed together with everything else that belongs to this task. */
+function shelfIn(folder: string): PixelShelf {
+  const pathOf = (name: string) => join(folder, `pixels-${name}`);
+  return {
+    put: (name, data) => writeFile(pathOf(name), data),
+    take: (name) => {
+      const file = readFileSync(pathOf(name));
+      return new Uint8ClampedArray(file.buffer, file.byteOffset, file.byteLength);
+    },
+  };
+}
+
 /**
  * Writes the PSD again with everything that is different in the design file. The result is read
  * once more and compared before anybody gets it.
@@ -194,7 +207,7 @@ export async function saveDesign(
   onStep('writing');
   const numberOf = await carryOut(file, plan, layers, painter);
   const original = readStructure(bytes);
-  await refreshPictures(ck, original, file, encodeJpeg);
+  await refreshPictures(ck, original, file, encodeJpeg, shelfIn(folder));
   const { hash, size } = await writeParts(target, writeStructure(file));
 
   onStep('checking');

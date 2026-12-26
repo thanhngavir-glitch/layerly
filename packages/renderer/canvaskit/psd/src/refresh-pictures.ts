@@ -24,6 +24,23 @@ export type Refreshed = {
 export type JpegEncoder = (pixels: Pixels) => Promise<Uint8Array>;
 
 /**
+ * Keeps the pixels of layers until they are drawn. The layers of a large file take many times
+ * more memory than the file, so the server puts them on the disk.
+ */
+export type PixelShelf = {
+  put: (name: string, data: Pixels['data']) => Promise<void>;
+  take: (name: string) => Pixels['data'];
+};
+
+function shelfInMemory(): PixelShelf {
+  const kept = new Map<string, Pixels['data']>();
+  return {
+    put: async (name, data) => void kept.set(name, data),
+    take: (name) => kept.get(name)!,
+  };
+}
+
+/**
  * Makes the stored picture and the thumbnail show the layers as they are now. Both states are
  * drawn, and only pixels that differ between them are replaced. So everything that was not
  * changed stays as Photoshop drew it, also where this app draws it a little differently.
@@ -33,9 +50,10 @@ export async function refreshPictures(
   before: PsdStructure,
   after: PsdStructure,
   encodeJpeg: JpegEncoder,
+  shelf?: PixelShelf,
 ): Promise<Refreshed> {
-  const old = await drawVisible(ck, before);
-  const { pixels, warnings } = await drawVisible(ck, after);
+  const old = await drawVisible(ck, before, shelf);
+  const { pixels, warnings } = await drawVisible(ck, after, shelf);
   const [was, is] = [viewOf(old.pixels), viewOf(pixels)];
   const result = setMerged(after, pixels, (at) => was[at] !== is[at]);
   const size = thumbnailSize(after);
@@ -47,30 +65,42 @@ export async function refreshPictures(
 const viewOf = ({ data }: Pixels) =>
   new Uint32Array(data.buffer, data.byteOffset, data.byteLength / 4);
 
-/** Draws a file without decoding what cannot be seen in it. */
+/**
+ * Draws a file without decoding what cannot be seen in it. CanvasKit never gives memory back, so
+ * it gets one picture at a time.
+ */
 export async function drawVisible(
   ck: any,
   file: PsdStructure,
+  shelf = shelfInMemory(),
 ): Promise<{ pixels: Pixels; warnings: PsdWarning[] }> {
   const source = openPsd(joined(writeStructure(file, { isForDrawing: true })));
   const layers = visibleOf(source.layers);
-  const images = new Map<string, any>();
+  const sizes = new Map<string, { width: number; height: number }>();
+  let current: { hash: string; image: any } | undefined;
   const { width, height } = source;
   try {
     const { children } = await convertPsd(ck, { ...source, layers } satisfies PsdSource, {
       store: async (pixels) => {
-        const hash = String(images.size);
-        images.set(hash, toImage(ck, pixels));
+        const hash = String(sizes.size);
+        sizes.set(hash, { width: pixels.width, height: pixels.height });
+        await shelf.put(hash, pixels.data);
         return { hash, bytes: 0 };
       },
     });
     const area = { x: 0, y: 0, width, height };
-    const image = ({ hash }: { hash: string }) => images.get(hash);
+    const image = ({ hash }: { hash: string }) => {
+      if (current?.hash === hash) return current.image;
+      current?.image.delete();
+      current = undefined;
+      current = { hash, image: toImage(ck, { ...sizes.get(hash)!, data: shelf.take(hash) }) };
+      return current.image;
+    };
     const drawn = composeArea(ck, children, area, { image, isVisible: () => true });
     const pixels = drawn ?? { width, height, data: new Uint8ClampedArray(width * height * 4) };
     return { pixels, warnings: [...new Set(layers.flatMap(warningsOf))] };
   } finally {
-    for (const each of images.values()) each.delete();
+    current?.image.delete();
   }
 }
 
