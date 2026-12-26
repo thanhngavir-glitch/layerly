@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writePsdUint8Array, type Layer, type PixelData } from 'ag-psd';
+import { writePsdUint8Array, type ImageResources, type Layer, type PixelData } from 'ag-psd';
 
 const CODES = ['F01', 'F03', 'F23', 'F33', 'F36', 'F42', 'F43', 'F48'] as const;
 export type Sample = { code: string; path: string };
@@ -72,9 +72,14 @@ export function makePsd(
   width: number,
   height: number,
   layers: MadeLayer[],
-  options: { composite?: Paint; isLarge?: boolean; states?: string[] } = {},
+  options: {
+    composite?: Paint;
+    isLarge?: boolean;
+    states?: string[];
+    resources?: ImageResources;
+  } = {},
 ): Uint8Array {
-  const { composite, isLarge = false, states } = options;
+  const { composite, isLarge = false, states, resources } = options;
   return writePsdUint8Array(
     {
       width,
@@ -82,6 +87,7 @@ export function makePsd(
       children: layers.map(makeLayer),
       imageData: composite && paintArea(width, height, composite),
       imageResources: {
+        ...resources,
         ...(states && { xmpMetadata: historyOf(states) }),
         versionInfo: {
           hasRealMergedData: composite !== undefined,
