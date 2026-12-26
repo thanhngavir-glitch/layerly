@@ -13,6 +13,7 @@ import {
 } from './engine-data.js';
 import type { Matrix } from './move.js';
 import { blockOf, setBlock, type LayerRecord } from './structure.js';
+import { changeBetween, runsAfter, paragraphStarts, placeBefore, runAt } from './text-change.js';
 
 /** How some characters of a text look. Sizes are those before the matrix of the layer. */
 export type TextRun = {
@@ -110,6 +111,13 @@ const storedText = (engine: EngineValue): string => {
   return text;
 };
 
+/** What a text says, with the return at its end. */
+export const textOf = (record: LayerRecord): string => storedText(readParts(record).engine);
+
+/** How the edges of the letters are drawn, as a number of Photoshop's own. */
+export const antiAliasOf = (record: LayerRecord): number =>
+  Number(engineAt(readParts(record).engine, 'EngineDict', 'AntiAlias')?.value ?? 0);
+
 /** The place of the text among all texts of the document, which the document refers to it by. */
 export function textIndex(record: LayerRecord): number | undefined {
   const block = blockOf(record, 'TySh');
@@ -167,6 +175,23 @@ export function readText(record: LayerRecord): TextLayer {
   };
 }
 
+/**
+ * How a text of a file looks after it says something else, so that it can be drawn like that.
+ * `lengths` are those of the edit.
+ */
+export function withText(layer: TextLayer, text: string, lengths?: readonly number[]): TextLayer {
+  const [before, after] = [`${layer.text}\n`, `${text}\n`];
+  const old = layer.runs.map(
+    ({ length }, index) => length + (index === layer.runs.length - 1 ? 1 : 0),
+  );
+  const runs = runsAfter(old, changeBetween(before, after), lengths).map(({ from, length }) => ({
+    ...layer.runs[from]!,
+    length,
+  }));
+  runs.at(-1)!.length -= 1;
+  return { ...layer, text, runs };
+}
+
 /** What these settings are when they do nothing. */
 const PLAIN = {
   FauxBold: false,
@@ -189,7 +214,12 @@ export type TextFrames = {
  * Changes what a text says and leaves everything else as it is written in the file. New
  * characters look like the one they are put behind, as they would when somebody types them.
  */
-export function changeText(record: LayerRecord, next: string, frames?: TextFrames): void {
+export function changeText(
+  record: LayerRecord,
+  next: string,
+  frames?: TextFrames,
+  lengths?: readonly number[],
+): void {
   const { content, settings, engineStart, engine, end } = readParts(record);
   const before = storedText(engine);
   const after = `${next.replace(/\r\n?|\n/g, '\r')}\r`;
@@ -198,7 +228,7 @@ export function changeText(record: LayerRecord, next: string, frames?: TextFrame
   const styles = readRuns(engine, 'StyleRun', before.length);
   const paragraphs = readRuns(engine, 'ParagraphRun', before.length);
   const change = changeBetween(before, after);
-  const kept = keepRuns(styles.lengths, change);
+  const kept = runsAfter(styles.lengths, change, lengths);
   const starts = paragraphStarts(after);
   const sheets = starts.map((start) => runAt(paragraphs.lengths, placeBefore(start, change)));
 
@@ -291,50 +321,4 @@ function sideSplices({ fields }: Descriptor, { bounds, ink }: TextFrames): Splic
       return [{ start: field.end - 8, end: field.end, bytes: made((writer) => writer.f64(value)) }];
     });
   });
-}
-
-/** The part of a text that is different: `removed` characters at `at` became `added` ones. */
-type Change = { at: number; removed: number; added: number };
-
-function changeBetween(before: string, after: string): Change {
-  const most = Math.min(before.length, after.length);
-  let at = 0;
-  while (at < most && before[at] === after[at]) at += 1;
-  let same = 0;
-  while (same < most - at && before.at(-1 - same) === after.at(-1 - same)) same += 1;
-  return { at, removed: before.length - at - same, added: after.length - at - same };
-}
-
-const runAt = (lengths: readonly number[], place: number): number => {
-  let end = 0;
-  const found = lengths.findIndex((length) => (end += length) > place);
-  return found < 0 ? lengths.length - 1 : found;
-};
-
-/** Where a character was before the change. New ones take the place of what they replace. */
-const placeBefore = (place: number, { at, removed, added }: Change): number => {
-  if (place < at) return place;
-  return place < at + added ? Math.max(0, removed > 0 ? at : at - 1) : place - added + removed;
-};
-
-function keepRuns(
-  lengths: readonly number[],
-  { at, removed, added }: Change,
-): { from: number; length: number }[] {
-  const grown = runAt(lengths, placeBefore(at, { at, removed, added: Math.max(1, added) }));
-  let start = 0;
-  return lengths.flatMap((length, from) => {
-    const end = start + length;
-    const lost = Math.max(0, Math.min(end, at + removed) - Math.max(start, at));
-    start = end;
-    const left = length - lost + (from === grown ? added : 0);
-    return left > 0 ? [{ from, length: left }] : [];
-  });
-}
-
-function paragraphStarts(text: string): number[] {
-  const starts = [0];
-  for (let index = 0; index < text.length - 1; index += 1)
-    if (text[index] === '\r') starts.push(index + 1);
-  return starts;
 }

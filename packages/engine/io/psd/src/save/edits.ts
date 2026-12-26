@@ -7,11 +7,26 @@ import { renameLikeText, renameRecord } from './names.js';
 import { makeRecord, type NewLayer } from './new-layer.js';
 import { setPixels, type PlacedPixels } from './pixels.js';
 import { blockOf, RESOURCE, setBlock, type LayerRecord, type PsdStructure } from './structure.js';
-import { changeText, textIndex, type TextFrames } from './text.js';
+import { countCachedTexts, updateTextCache } from './text-cache.js';
+import { changeText, textIndex, textOf, type TextFrames } from './text.js';
 import { findItem, idOf, readTree, within, writeTree, type Item, type Place } from './tree.js';
 
 /** Where a layer goes: right on top of a sibling, or below all of them when that is `null`. */
 export type Target = { parent: number | null; above: number | null };
+
+export type TextEdit = {
+  type: 'text';
+  id: number;
+  text: string;
+  /** Cut to what can be seen of the text, without its effects. */
+  pixels: PlacedPixels;
+  frames?: TextFrames;
+  /**
+   * How many characters each style of the text has now, in the order of the styles. Otherwise all
+   * that is new gets the style of the place where the text starts to differ.
+   */
+  lengths?: readonly number[];
+};
 
 /** Layers are named by the numbers that Photoshop gave to them. */
 export type PsdEdit =
@@ -23,38 +38,23 @@ export type PsdEdit =
   | ({ type: 'place'; id: number } & Target)
   | ({ type: 'move'; id: number } & Offset & MoveOptions)
   | ({ type: 'add'; layer: NewLayer } & Target)
-  /** The pixels are cut to what can be seen of the text, without its effects. */
-  | { type: 'text'; id: number; text: string; pixels: PlacedPixels; frames?: TextFrames }
+  | TextEdit
   | { type: 'transform'; id: number; matrix: Matrix; pixels: PlacedPixels };
-
-export type EditOptions = {
-  /**
-   * Photoshop keeps the lines of all texts in a block of the document, besides what each text
-   * says itself. Without it, Photoshop offers to draw all texts again from their own settings,
-   * which is how it finds out about texts that were changed here.
-   */
-  keepsTextCache?: boolean;
-};
 
 const HIDDEN = 2;
 const TRANSPARENCY_LOCKED = 1;
 /** Transparency, pixels and place. The highest bit is what newer versions write for all of them. */
 const ALL_LOCKS = 7;
 const KNOWN_LOCKS = 0x80000007;
-const TEXT_CACHE = 'Txt2';
 
 /** Changes a file that was taken apart. Returns the numbers of the new layers, in their order. */
-export function editStructure(
-  file: PsdStructure,
-  edits: readonly PsdEdit[],
-  { keepsTextCache = false }: EditOptions = {},
-): number[] {
+export function editStructure(file: PsdStructure, edits: readonly PsdEdit[]): number[] {
   const { header } = file;
   const items = readTree(file.records);
   const ids = nextNumbers(file);
   const added: number[] = [];
   const deleted: LayerRecord[] = [];
-  let areTextsChanged = false;
+  const changedTexts = new Map<LayerRecord, { before?: string; lengths?: readonly number[] }>();
 
   const find = (id: number): Place => {
     const place = findItem(items, id);
@@ -138,17 +138,21 @@ export function editStructure(
       case 'add': {
         const id = ids.next();
         const { layer } = edit;
-        insert({ id, record: makeRecord(layer, id, ids.nextText(), header) }, edit);
-        areTextsChanged ||= Boolean(layer.text);
+        const record = makeRecord(layer, id, layer.text ? ids.nextText() : 0, header);
+        insert({ id, record }, edit);
+        if (layer.text) changedTexts.set(record, {});
         added.push(id);
         break;
       }
       case 'text': {
         const { record } = findChangeable(edit.id).item;
-        changeText(record, edit.text, edit.frames);
+        const known = changedTexts.get(record);
+        if (!known) changedTexts.set(record, { before: textOf(record), lengths: edit.lengths });
+        // The styles cannot be followed over two changes, so this one fits nothing in the document.
+        else if (known.before !== undefined) changedTexts.set(record, { before: '' });
+        changeText(record, edit.text, edit.frames, edit.lengths);
         renameLikeText(record, edit.text);
         setPixels(record, edit.pixels, header.isLarge);
-        areTextsChanged = true;
         break;
       }
       case 'transform': {
@@ -159,8 +163,10 @@ export function editStructure(
     }
   }
   file.records = writeTree(items);
-  if (areTextsChanged && !keepsTextCache)
-    file.globals = file.globals.filter(({ key }) => key !== TEXT_CACHE);
+  updateTextCache(
+    file,
+    new Map([...changedTexts].filter(([record]) => file.records.includes(record))),
+  );
   dropLinkedFiles(file, deleted);
   updateNumbers(file, added);
   return added;
@@ -200,7 +206,8 @@ function lock(record: LayerRecord, isLocked: boolean): void {
 }
 
 /** Photoshop remembers the highest number it gave to a layer, also of those that were deleted. */
-function nextNumbers({ resources, records }: PsdStructure) {
+function nextNumbers(file: PsdStructure) {
+  const { resources, records } = file;
   const seed = resources.find(({ id }) => id === RESOURCE.idSeed)?.content;
   let last = Math.max(
     seed?.length === 4 ? new Reader(seed).u32() : 0,
@@ -210,7 +217,11 @@ function nextNumbers({ resources, records }: PsdStructure) {
   return {
     next: () => (last += 1),
     nextText: () => {
-      if (lastText < 0) lastText = Math.max(-1, ...records.map((each) => textIndex(each) ?? -1));
+      if (lastText < 0)
+        lastText = Math.max(
+          countCachedTexts(file) - 1,
+          ...records.map((each) => textIndex(each) ?? -1),
+        );
       return (lastText += 1);
     },
   };

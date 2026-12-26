@@ -1,6 +1,6 @@
 import { openPsd } from '../read.js';
 import { makePsd, type MadeLayer } from '../samples.js';
-import { editStructure, type EditOptions, type PsdEdit } from './edits.js';
+import { editStructure, type PsdEdit } from './edits.js';
 import { joined, readStructure, writeStructure, type LayerRecord } from './structure.js';
 import { findItem, readTree, within } from './tree.js';
 
@@ -39,9 +39,9 @@ export function changedParts(before: Uint8Array, after: Uint8Array): string[] {
     .sort();
 }
 
-export function edited(bytes: Uint8Array, edits: PsdEdit[], options?: EditOptions) {
+export function edited(bytes: Uint8Array, edits: PsdEdit[]) {
   const file = readStructure(bytes);
-  const added = editStructure(file, edits, options);
+  const added = editStructure(file, edits);
   const after = joined(writeStructure(file));
   return { after, added, changed: changedParts(bytes, after) };
 }

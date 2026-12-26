@@ -6,7 +6,7 @@ import { engineAt, engineNumbers, engineText, numbersAt, readEngineData } from '
 import type { NewLayer } from './new-layer.js';
 import { joined, readStructure, setBlock, writeStructure } from './structure.js';
 import { box, edited, layersOf, makeDocument, recordOf } from './test-parts.js';
-import { readText, textIndex, type TextRun } from './text.js';
+import { readText, textIndex, withText, type TextRun } from './text.js';
 
 type Style = NonNullable<NonNullable<Layer['text']>['style']>;
 const style = (name: string, more: Style = {}): Style => ({
@@ -109,13 +109,33 @@ describe('a text of a file', () => {
     expect(lengths).toEqual(text.split('\n').map((line) => line.length + 1));
   });
 
-  it('leaves the lines that Photoshop remembers alone when that is wanted', () => {
-    const { changed } = edited(document, [change(2, 'Khác')], { keepsTextCache: true });
-    expect(changed).not.toContain('global Txt2');
+  it('does not touch the list of all texts when it is only moved', () => {
     expect(edited(document, [{ type: 'move', id: 2, dx: 1, dy: 1 }]).changed).toEqual([
       ...['2 TySh', '2 box'],
     ]);
   });
+
+  it('has the styles that the edit says, also when words of several change', () => {
+    const next = 'Đỏ tươi và vàng';
+    const lengths = [8, 7];
+    const { after } = edited(document, [{ ...change(3, next), lengths } as PsdEdit]);
+    const now = readText(recordOf(after, 3));
+    expect(now.runs.map(({ length, font }) => [length, font])).toEqual([
+      [8, 'Sample-Bold'],
+      [7, 'Other-Light'],
+    ]);
+    expect(withText(readText(recordOf(document, 3)), next, lengths)).toEqual(now);
+    const wrong = { ...change(3, next), lengths: [8, 8] } as PsdEdit;
+    expect(() => edited(document, [wrong])).toThrow('do not fit');
+  });
+
+  it.each(['Đỏ và xanh lá', 'Màu Đỏ và xanh', 'Đxanh', 'Đỏ '])(
+    'can be drawn before it is written: %j',
+    (text) => {
+      const { after } = edited(document, [change(3, text)]);
+      expect(withText(readText(recordOf(document, 3)), text)).toEqual(readText(recordOf(after, 3)));
+    },
+  );
 
   it('keeps its string and style when it is moved or resized', () => {
     const moved = edited(document, [{ type: 'move', id: 3, dx: 5, dy: -2 }]).after;
@@ -178,6 +198,14 @@ describe('a new text', () => {
     expect(changed).toContain('global Txt2');
     expect(changed.filter((part) => part.startsWith('1 '))).toEqual([]);
     expect(layersOf(after).get('Chữ')?.kind).toBe('text');
+  });
+
+  it('has the same blocks as a layer of Photoshop, all filled up', () => {
+    const { blocks } = recordOf(add().after, 91);
+    expect(blocks.map(({ key }) => key)).toEqual([
+      ...['TySh', 'luni', 'lyid', 'clbl', 'infx', 'knko', 'lspf', 'lclr', 'shmd', 'fxrp'],
+    ]);
+    expect(blocks.filter(({ content }) => content.length % 4 !== 0)).toEqual([]);
   });
 
   it('has a box when it is broken into lines by one', () => {

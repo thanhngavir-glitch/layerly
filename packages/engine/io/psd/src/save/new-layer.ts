@@ -1,5 +1,6 @@
 import { writePsdUint8Array, type Justification, type Layer, type TextStyle } from 'ag-psd';
 import { PsdError, type PsdHeader } from '../limits.js';
+import { made, missingTo } from './bytes.js';
 import type { PlacedPixels } from './pixels.js';
 import { renameRecord } from './names.js';
 import { readStructure, type LayerRecord } from './structure.js';
@@ -11,6 +12,19 @@ export type NewLayer = {
   opacity?: number;
   /** For a text that stays one in Photoshop. The pixels show it until Photoshop draws it again. */
   text?: { layer: TextLayer; frames: TextFrames };
+};
+
+/** Settings that do nothing. Photoshop writes them for every layer. */
+const PLAIN_LAYER: Partial<Layer> = {
+  ...{ blendClippendElements: true, blendInteriorElements: false, knockout: false },
+  protected: { transparency: false, composite: false, position: false },
+  ...{ layerColor: 'none', referencePoint: { x: 0, y: 0 } },
+};
+const PLAIN_TEXT: TextStyle = {
+  ...{ fauxBold: false, fauxItalic: false, baselineShift: 0, fontBaseline: 0 },
+  ...{ underline: false, strikethrough: false, ligatures: true, dLigatures: false },
+  ...{ baselineDirection: 1, tsume: 0, styleRunAlignment: 2, language: 0, noBreak: false },
+  ...{ strokeColor: { r: 0, g: 0, b: 0 }, yUnderline: 1, hindiNumbers: false, kashida: 1 },
 };
 
 const ALIGNMENTS: Record<TextLayer['align'], Justification> = {
@@ -34,6 +48,8 @@ export function makeRecord(
   const layer: Layer = {
     ...{ id, name, opacity },
     ...{ left: x, top: y, right: x + width, bottom: y + height },
+    ...PLAIN_LAYER,
+    timestamp: Date.now() / 1000,
     imageData: { width, height, data: new Uint8ClampedArray(pixels.data) },
     ...(text && { text: describeText(text.layer, text.frames, textPlace) }),
   };
@@ -45,6 +61,14 @@ export function makeRecord(
   const [record] = records;
   if (!record || records.length !== 1) throw new PsdError('The new layer cannot be written');
   renameRecord(record, name);
+  // Photoshop fills every block of a layer up to a multiple of four, inside its length.
+  record.blocks = record.blocks.map((block) => ({
+    ...block,
+    content: made((writer) => {
+      writer.put(block.content);
+      writer.zeros(missingTo(4, block.content.length));
+    }),
+  }));
   return record;
 }
 
@@ -70,7 +94,7 @@ function describeText(
     ...{ bounds: pixels(box ?? bounds), boundingBox: pixels(ink) },
     style: styleOf(runs[0]!),
     styleRuns: runs.map((run) => ({ length: run.length, style: styleOf(run) })),
-    paragraphStyle: { justification: ALIGNMENTS[align] },
+    paragraphStyle: { justification: ALIGNMENTS[align], autoHyphenate: false },
   };
 }
 
@@ -78,6 +102,7 @@ function styleOf(run: TextLayer['runs'][number]): TextStyle {
   const { font, size, leading, tracking, color, scale, isUpperCase } = run;
   const [r, g, b, a] = color.map((channel) => channel * 255) as [number, number, number, number];
   return {
+    ...PLAIN_TEXT,
     ...{ font: { name: font, script: 0, type: 0, synthetic: 0 }, fontSize: size },
     ...{ autoLeading: false, leading, tracking, autoKerning: true, kerning: 0 },
     ...{ horizontalScale: scale[0], verticalScale: scale[1], fontCaps: isUpperCase ? 2 : 0 },

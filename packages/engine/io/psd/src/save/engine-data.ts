@@ -110,3 +110,9 @@ export function engineText(text: string): Uint8Array {
 
 export const engineNumbers = (values: readonly number[]): Uint8Array =>
   new TextEncoder().encode(`[ ${values.join(' ')} ]`);
+
+/** A number with a decimal part as Photoshop writes it: `24.0`, `.025`. */
+export function engineDecimal(value: number): string {
+  const text = String(Number(value.toFixed(5)));
+  return text.includes('.') ? text.replace(/^(-?)0\./, '$1.') : `${text}.0`;
+}
