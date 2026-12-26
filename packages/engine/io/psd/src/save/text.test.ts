@@ -125,6 +125,9 @@ describe('a text of a file', () => {
       [7, 'Other-Light'],
     ]);
     expect(withText(readText(recordOf(document, 3)), next, lengths)).toEqual(now);
+    // Also when only the styles change.
+    const again = edited(after, [{ ...change(3, next), lengths: [2, 13] } as PsdEdit]).after;
+    expect(readText(recordOf(again, 3)).runs.map(({ length }) => length)).toEqual([2, 13]);
     const wrong = { ...change(3, next), lengths: [8, 8] } as PsdEdit;
     expect(() => edited(document, [wrong])).toThrow('do not fit');
   });

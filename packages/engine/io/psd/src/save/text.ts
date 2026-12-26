@@ -223,7 +223,7 @@ export function changeText(
   const { content, settings, engineStart, engine, end } = readParts(record);
   const before = storedText(engine);
   const after = `${next.replace(/\r\n?|\n/g, '\r')}\r`;
-  if (after === before) return;
+  if (after === before && !lengths) return;
   if (after.length === 1) throw new PsdError('A text cannot be empty. Delete the layer instead');
   const styles = readRuns(engine, 'StyleRun', before.length);
   const paragraphs = readRuns(engine, 'ParagraphRun', before.length);
