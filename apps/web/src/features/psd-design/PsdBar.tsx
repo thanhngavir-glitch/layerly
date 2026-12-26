@@ -20,7 +20,7 @@ const MINUTE_MS = 60_000;
 export function PsdBar({ link, isMac }: { link: PsdLink; isMac: boolean }) {
   const state = useSignal(link.state);
   const isStarting = useSignal(link.isStarting);
-  const { changes } = useSignal(link.open);
+  const { changes, outside } = useSignal(link.open);
   useEveryMinute();
   if (!state) return null;
   const { psd, base, saved, job } = state;
@@ -45,6 +45,12 @@ export function PsdBar({ link, isMac }: { link: PsdLink; isMac: boolean }) {
       </div>
       <div className="psd-bar__status">
         <Status link={link} state={state} />
+        {outside > 0 && (
+          <small>
+            {counted(outside, 'layer')} outside of the frame {outside === 1 ? 'is' : 'are'} not part
+            of the PSD
+          </small>
+        )}
         {saved && (
           <small>
             Last saved by {saved.by?.name ?? 'somebody'}, {timeAgo(saved.at)}

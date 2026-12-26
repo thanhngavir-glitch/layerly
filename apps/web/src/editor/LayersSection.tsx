@@ -42,7 +42,8 @@ const ICONS: Partial<Record<SceneNode['type'], IconName>> = {
   INSTANCE: 'diamond',
 };
 
-function iconOf({ type, properties }: SceneNode): IconName {
+function iconOf({ type, properties }: SceneNode, isOfPsd: boolean): IconName {
+  if (isOfPsd && properties.psdLayer?.texts) return 'type';
   const isArrow = type === 'LINE' && properties.strokes.some(({ cap }) => cap.startsWith('ARROW'));
   if (type === 'RECTANGLE' && properties.fills.some((paint) => paint.type === 'IMAGE')) return 'image';
   return isArrow ? 'move-up-right' : (ICONS[type] ?? 'pen-line');
@@ -54,6 +55,7 @@ export function LayersSection({ session }: { session: EditorSession }) {
   const revision = useSignal(controller.revision);
   const selection = useSignal(controller.selection);
   const peers = useSignal(controller.presence.peers);
+  const isOfPsd = useSignal(session.psd.state) !== undefined;
   const { renaming } = useSignal(session.layout);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [drop, setDrop] = useState<DropTarget>();
@@ -248,7 +250,7 @@ export function LayersSection({ session }: { session: EditorSession }) {
                 top={(view.first + index) * ROW_HEIGHT}
                 name={node.name}
                 type={node.type}
-                icon={iconOf(node)}
+                icon={iconOf(node, isOfPsd)}
                 isVisible={node.properties.visible}
                 isLocked={node.properties.locked}
                 isSelected={isSelected}

@@ -71,6 +71,12 @@ export function planSave(store: DocumentStore, baseline: Baseline): Plan {
   return new Planner(store, baseline).run();
 }
 
+/** How many layers are next to the frame of the PSD, where they are only part of the design file. */
+export function countOutside(store: DocumentStore, { frame }: Baseline): number {
+  const inside = store.getChildren().flatMap((page) => store.getChildren(page));
+  return inside.filter((id) => id !== frame).length;
+}
+
 /** Whether nothing was done to the design since it was the same as the PSD. */
 export const isUnchanged = ({ changes }: Plan): boolean => changes === 0;
 

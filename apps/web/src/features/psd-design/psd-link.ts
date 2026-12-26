@@ -1,4 +1,5 @@
 import {
+  countOutside,
   entryOf,
   planSave,
   stampOf,
@@ -46,7 +47,11 @@ type SaveWishes = { agreed?: string; beside?: boolean };
 
 const NEWS = 'psd_design';
 const CHECK_DELAY_MS = 250;
-const NOTHING: Pick<Plan, 'changes' | 'refusals'> = { changes: 0, refusals: [] };
+type Open = Pick<Plan, 'changes' | 'refusals'> & {
+  /** Layers that are next to the PSD, and never go into it. */
+  outside: number;
+};
+const NOTHING: Open = { changes: 0, refusals: [], outside: 0 };
 
 /** What connects an open design file with its PSD. Most files have none, and nothing happens. */
 export class PsdLink {
@@ -159,7 +164,8 @@ export class PsdLink {
       for (; around && !fixed.has(around); around = controller.store.parentOf(around))
         fixed.set(around, `It contains “${entry.properties.name ?? 'a layer'}”. ${reason}`);
     }
-    this.open.publish({ changes, refusals });
+    const outside = countOutside(controller.store, baseline);
+    this.open.publish({ changes, refusals, outside });
     controller.invalidate();
   }
 

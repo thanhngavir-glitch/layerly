@@ -183,12 +183,14 @@ function SelectionName({ session, nodes, editing }: SessionProps & { editing?: s
     (node) => node.type === 'LINE' && node.properties.strokes.some(({ cap }) => cap !== 'NONE'),
   );
   const ownName = isArrow ? 'Arrow' : ((type && TYPE_NAMES[type]) ?? 'Layer');
+  const isPsdText =
+    session.psd.state.value && nodes.every(({ properties: { psdLayer } }) => psdLayer?.texts);
   const { components, properties } = session.controller.commands;
   const ids = nodes.map(({ id }) => id);
   const canCreate = components.canCreate(ids);
   const canCombine = properties.canCombine(ids);
   const isVariant = nodes.every(({ id }) => properties.setOf(id) !== undefined);
-  const name = isVariant ? 'Variant' : ownName;
+  const name = isVariant ? 'Variant' : isPsdText ? 'Text' : ownName;
   const isComponent = type === 'COMPONENT' || type === 'COMPONENT_SET' || type === 'INSTANCE';
   return (
     <div className={`selection-name${isComponent ? ' is-component' : ''}`}>

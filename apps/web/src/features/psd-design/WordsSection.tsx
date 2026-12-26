@@ -55,6 +55,8 @@ function WordsField({
   const field = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState<string>();
   const [isDrawing, setDrawing] = useState(false);
+  /** Set at once: a key that is done with the words takes the focus away as well. */
+  const isBusy = useRef(false);
   const [failure, setFailure] = useState<string>();
   const wanted = useSignal(session.psd.wanted);
   useEffect(() => {
@@ -66,10 +68,11 @@ function WordsField({
 
   const shown = showBreaks(value);
   const save = async () => {
-    if (draft === undefined || isDrawing) return;
+    if (draft === undefined || isBusy.current) return;
     const next = keepBreaks(value, draft);
     if (next === value) return setDraft(undefined);
     if (!next.trim()) return setFailure('A text needs words. To remove it, delete the layer.');
+    isBusy.current = true;
     setDrawing(true);
     try {
       await onSave(next);
@@ -78,6 +81,7 @@ function WordsField({
       setFailure(errorMessage(error));
       if (!isShown.current) showToast(errorMessage(error));
     } finally {
+      isBusy.current = false;
       setDrawing(false);
     }
   };
