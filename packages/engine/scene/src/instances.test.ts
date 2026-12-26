@@ -154,6 +154,35 @@ describe('an instance', () => {
     expect(scene.getNode(id)!.problem).toBeUndefined();
   });
 
+  // Two people detach an instance and one of them takes it back, which leaves the other's layers.
+  it('passes on what it gets from its component to layers of its own', () => {
+    const { root } = button();
+    set(root, 'clipContent', true);
+    const id = instanceOf(root);
+    const own = add('RECTANGLE', id, { name: 'Own', bounds: box(150, 0, 100, 60) });
+    /** How wide the part of it is that can be seen. */
+    const clipOf = () => {
+      painted();
+      const { scopes } = scene.getRenderTree().find((node) => node.id === own)!;
+      return scopes.map((scope) => scope.kind === 'clip' && scope.path.commands[1]!.values[0]);
+    };
+    expect(clipOf()).toEqual([200]);
+    set(root, 'bounds', box(10, 20, 240, 60));
+    expect(clipOf()).toEqual([240]);
+    override(id, ':size', { width: 300, height: 60 });
+    expect(clipOf()).toEqual([300]);
+    change((current) => {
+      current.clearProperty(id, 'componentRef');
+      current.setType(id, 'FRAME');
+    });
+    expect(clipOf()).toEqual([]);
+    change((current) => {
+      current.setProperty(id, 'componentRef', root);
+      current.setType(id, 'INSTANCE');
+    });
+    expect(clipOf()).toEqual([300]);
+  });
+
   it('is looked through where its pictures are transparent', () => {
     const below = add('RECTANGLE', page, { bounds: box(0, 0, 1000, 1000) });
     const { root, plate } = button();

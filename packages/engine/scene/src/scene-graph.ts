@@ -606,10 +606,13 @@ export class SceneGraph {
       if (!node) continue;
       // Instances may find themselves inside of a component now, or no longer.
       if (source.type !== node.type) this.instancesWithin(id).forEach((inside) => this.resolve(inside));
+      const wasInstance = source.shown !== undefined;
       source.type = node.type;
       source.properties = node.properties;
       this.look(id, source);
       this.outlines.delete(id);
+      // Its component has a say in how large it is and what it cuts off.
+      if (wasInstance || source.shown) this.dirtyBranches.add(id);
     }
     for (const id of this.instances) {
       const uses = this.sources.get(id)?.shown?.content.uses;
@@ -658,7 +661,7 @@ export class SceneGraph {
     source.stored = { properties, overrides, ...(within ? { within } : {}) };
     source.shown = this.resolver.resolve(source.stored);
     this.outlines.delete(id);
-    this.dirty.add(id);
+    this.dirtyBranches.add(id);
   }
 
   private instancesWithin(id: string): string[] {

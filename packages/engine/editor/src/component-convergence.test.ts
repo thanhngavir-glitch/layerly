@@ -189,6 +189,31 @@ describe('two people working with components', () => {
     expect(look(open(store))).toBe(look(person));
   });
 
+  it('see the same after both detached an instance and one of them took it back', () => {
+    const stores = [1, 2].map((peer) => {
+      const store = new DocumentStore(peer);
+      store.importRemote(beginning);
+      return store;
+    });
+    const people = stores.map(open);
+    const sync = () => {
+      const updates = stores.map((store) => store.exportUpdates());
+      stores.forEach((store, index) => store.importRemote(updates[1 - index]!));
+    };
+    const { scene, commands } = people[0]!;
+    const instance = scene.topLevel().find((id) => stores[0]!.typeOf(id) === 'INSTANCE')!;
+    const { component } = scene.getNode(instance)!;
+    for (const person of people) person.commands.components.detach([instance]);
+    commands.undo();
+    sync();
+    people.forEach(look);
+    commands.setSize([component!], { width: 100 });
+    sync();
+    const [first, second, third] = [...people, open(stores[0]!)].map(look);
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+  });
+
   it('puts two components into each other at the same time without going round in circles', () => {
     const stores = [1, 2].map((peer) => {
       const store = new DocumentStore(peer);
