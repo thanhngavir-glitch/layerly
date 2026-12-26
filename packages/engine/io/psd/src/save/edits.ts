@@ -43,8 +43,8 @@ export type PsdEdit =
 
 const HIDDEN = 2;
 const TRANSPARENCY_LOCKED = 1;
-/** Transparency, pixels and place. The highest bit is what newer versions write for all of them. */
-const ALL_LOCKS = 7;
+/** Photoshop has a lock of its own for all, besides those for transparency, pixels and place. */
+const LOCKED = 0x80000000;
 const KNOWN_LOCKS = 0x80000007;
 
 /** Changes a file that was taken apart. Returns the numbers of the new layers, in their order. */
@@ -194,7 +194,7 @@ export function isBackground(record: LayerRecord): boolean {
 function lock(record: LayerRecord, isLocked: boolean): void {
   const block = blockOf(record, 'lspf');
   const now = block ? new Reader(block.content).u32() : 0;
-  const locks = (now & ~KNOWN_LOCKS) | (isLocked ? ALL_LOCKS : 0);
+  const locks = (now & ~KNOWN_LOCKS) | (isLocked ? LOCKED : 0);
   setBlock(
     record,
     'lspf',

@@ -60,6 +60,10 @@ describe('settings of a layer', () => {
     const { after, changed } = run({ type: 'lock', id: 2, locked: true });
     expect(changed).toEqual(['2 lspf', '2 settings']);
     expect(recordOf(after, 2).flags & 1).toBe(1);
+    // The lock for all. Photoshop does not take the three others together for it.
+    expect([...recordOf(after, 2).blocks.find(({ key }) => key === 'lspf')!.content]).toEqual([
+      ...[0x80, 0, 0, 0],
+    ]);
     const open = edited(after, [{ type: 'lock', id: 2, locked: false }]);
     expect(recordOf(open.after, 2).flags & 1).toBe(0);
     expect([...recordOf(open.after, 2).blocks.find(({ key }) => key === 'lspf')!.content]).toEqual([
