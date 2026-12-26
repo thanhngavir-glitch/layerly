@@ -43,7 +43,7 @@ Web app thiết kế cho team dùng nội bộ: vẽ, sửa cùng nhau realtime,
 | 17 | [Phase 17: Mở PSD để export](./phase-17-psd-export-viewer.md) | Pending |
 | 18 | [Phase 18: PSD tự đồng bộ giữa kho và máy mọi người](./phase-18-psd-two-way-sync.md) | Done |
 | 19 | [Phase 19: Vai trò, góp ý và chọn phiên bản PSD](./phase-19-roles-and-reviews.md) | Done |
-| 20 | [Phase 20: Lưu file thiết kế vào PSD](./phase-20-save-design-to-psd.md) | In progress |
+| 20 | [Phase 20: Lưu file thiết kế vào PSD](./phase-20-save-design-to-psd.md) | Done |
 | 4 | [Phase 04: Fill, stroke, effect, mask](./phase-04-appearance.md) | Pending |
 | 5 | [Phase 05: Độ chính xác, constraints, sắp xếp](./phase-05-precision-arrange.md) | Pending |
 | 6 | [Phase 06: Vector network, pen, boolean](./phase-06-vector-boolean.md) | Pending |

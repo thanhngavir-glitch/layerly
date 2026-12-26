@@ -28,7 +28,7 @@ Muốn thử trang đăng nhập, dùng một trong năm email trên với mật
 - **Export:** PNG, JPG, SVG, PDF trong panel Export hoặc `⇧⌘E`; `⇧⌘C` để copy thành PNG.
 - **Component:** làm một lần, đặt nhiều nơi, sửa bản chính thì mọi nơi đổi theo; variants, property, thay và tách instance; xem [phần dưới](#component).
 - **Giao diện:** bảng lệnh `⌘K`, bảng phím tắt, menu chuột phải, giao diện sáng và tối.
-- **Kho PSD:** tải PSD lên, xem layer, xuất ảnh, sửa bằng Photoshop rồi để app tự cập nhật cho cả team, đưa layer vào file thiết kế; xem phần dưới.
+- **Kho PSD:** tải PSD lên, xem layer, xuất ảnh, sửa bằng Photoshop rồi để app tự cập nhật cho cả team, đưa layer vào file thiết kế, sửa cả PSD ngay trên web rồi lưu ngược lại; xem phần dưới.
 
 Chưa có: auto layout, boolean, prototype và Present, variables, import SVG/PDF, video, lịch sử phiên bản và phân quyền theo file. Ai có tài khoản và có link đều mở và sửa được file thiết kế.
 
@@ -44,6 +44,7 @@ Mỗi tài khoản có một vai trò. Admin chọn ở cột **Role** của tra
 | Trả lời, đánh dấu đã xong, mở lại góp ý                      | có              | có       | có       | có      | có      |
 | Xóa góp ý của người khác                                     | có              | có       | có       |         |         |
 | Tải lên, lưu bản mới, khôi phục, đổi tên, xóa trong kho PSD  | có              | có       | có       |         | có      |
+| Lưu file thiết kế vào PSD (**Save to PSD**)                  | có              | có       | có       |         | có      |
 | Xem, tải về, xuất ảnh, đưa layer PSD vào file thiết kế       | có              | có       | có       | có      | có      |
 | Chọn phiên bản PSD để giữ, các bản khác bị xóa sau 3 ngày    | có              | có       | có       |         |         |
 | Trang **Reviews**                                            | có              | có       | có       |         |         |
@@ -199,9 +200,41 @@ Mở PSD là thấy góp ý ghim ngay trên ảnh, và đọc, trả lời, đá
 
 **Reviews** ở thanh trái (Admin, Boss, Lead) liệt kê các bản vừa được lưu trong toàn kho, mới nhất ở trên. Nhãn **New** là bản của người khác từ sau lần bạn xem trước. Tab **With unresolved comments** chỉ hiện bản còn việc phải sửa. Bấm một dòng thì mở chính file đó; bản cũ không còn góp ý chưa xong thì mở ở trang riêng. Tab **Waiting for a pick** liệt kê các file có bản cũ chưa ai chọn và dung lượng chúng chiếm, nặng nhất ở trên.
 
-### Đưa PSD vào file thiết kế
+### Sửa PSD trên web rồi lưu lại vào PSD
 
-**Cả file:** bấm **Open as design file** trên trang xem PSD, hoặc trong menu của file ở folder. App tạo một file thiết kế mới mang tên PSD rồi mở luôn. Trong đó có một frame đúng kích thước, mỗi layer là một ảnh, group giữ nguyên, layer ẩn vẫn ẩn và layer khóa vẫn khóa. Nếu đang sắp xếp tạm trên trang xem PSD thì file mới theo cách sắp xếp đó.
+Bấm **Open as design file** trên trang xem PSD, hoặc trong menu của file ở folder. Mỗi PSD có **một** file thiết kế dùng chung cho cả team: ai bấm cũng vào đúng file đó. Sửa xong bấm **Save to PSD** hoặc `⌘S` (Ctrl+S trên Windows). Kho có phiên bản mới, và file PSD trên máy của những người đã nối cũng được cập nhật như khi có người Save bằng Photoshop.
+
+| Muốn                               | Cách làm                                                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Sửa chữ                            | Bấm đúp vào chữ, hoặc chọn layer rồi sửa ở mục **Text** bên phải. `⌘Enter` để xong. Font, viền, bóng giữ nguyên.              |
+| Đổi tên, ẩn/hiện, khóa, độ mờ      | Như trong file thiết kế thường.                                                                                                |
+| Di chuyển, đổi thứ tự, group, xóa  | Như trong file thiết kế thường.                                                                                                |
+| Thêm chữ mới                       | Phím `T`. Lưu xong là layer chữ thật, sửa tiếp được trong Photoshop.                                                           |
+| Thêm hình, ảnh                     | Vẽ hoặc thả ảnh vào trong frame của PSD. Vào PSD, mỗi hình là một layer ảnh.                                                   |
+| Biết còn gì chưa lưu               | Khung PSD ở đầu panel phải: số layer đã đổi, ai lưu lần cuối, lúc nào.                                                         |
+
+Cần biết:
+
+- **Không có gì mất âm thầm.** Nếu một layer sẽ thành ảnh hay khác đi trong Photoshop, app liệt kê trước khi lưu để bạn chọn **Save to PSD** hoặc **Cancel**. Cái gì không lưu được thì app nói rõ layer nào, vì sao, và chưa ghi gì cả.
+- Chữ và smart object đổi cỡ, xoay được. Layer ảnh thường chỉ di chuyển được; panel phải ghi lý do.
+- Chữ dọc, chữ uốn cong hoặc chữ dùng font mà máy chủ không có thì không sửa được, và app nêu lý do. Thiếu font thì nhờ người vận hành thêm vào.
+- Chỉ những gì nằm **trong frame** mang tên PSD mới vào PSD. Phần đặt bên ngoài chỉ có trong file thiết kế, và khung PSD nhắc còn bao nhiêu layer như vậy.
+- Frame phải giữ đúng kích thước của PSD.
+- Dev sửa được file thiết kế nhưng không lưu vào PSD được.
+- Lúc lưu, mỗi lần một file. File lớn mất khoảng nửa phút; trong lúc đó vẫn sửa tiếp được, phần sửa thêm sẽ nằm ở lần lưu sau.
+- Trong **Versions**, bản lưu từ web ghi **Saved from the web design** cùng tên người lưu.
+- Một số PSD không sửa được trên web (ví dụ không phải RGB 8 bit). File thiết kế vẫn mở để xem, nút lưu tắt và ghi lý do.
+
+**Khi PSD có bản mới hơn** (có người Save bằng Photoshop chẳng hạn):
+
+- File thiết kế chưa sửa gì thì tự chuyển sang bản mới.
+- Đang có phần chưa lưu thì app hỏi. **Take version …** lấy bản mới, còn phần bạn đã sửa được giữ trong một file thiết kế riêng. **Save beside it** lưu phần của bạn thành một bản riêng trong **Versions**, bản mới kia vẫn là bản đang dùng. App không bao giờ đè lên bản của người khác.
+
+**Copy to a new design file** trong menu tạo một file thiết kế riêng, không nối với PSD: sửa thoải mái mà không lưu ngược lại. Nếu đang sắp xếp tạm layer trên trang xem PSD thì **Open as design file** cũng tạo bản riêng như vậy, theo cách sắp xếp đó.
+
+### Đưa PSD vào file thiết kế khác
+
+**Cả file:** bấm **Copy to a new design file** trong menu của file. App tạo một file thiết kế mới mang tên PSD rồi mở luôn. Trong đó có một frame đúng kích thước, mỗi layer là một ảnh, group giữ nguyên, layer ẩn vẫn ẩn và layer khóa vẫn khóa.
 
 **Từng layer:** trong editor, mở **Assets** ở thanh trái, chọn folder rồi chọn PSD.
 
@@ -213,7 +246,7 @@ Mở PSD là thấy góp ý ghim ngay trên ảnh, và đọc, trả lời, đá
 | Lấy cả PSD thành một frame | Kéo hoặc bấm đúp dòng **Whole file**.                                  |
 | Tìm layer                  | Gõ tên vào ô tìm, không cần dấu.                                       |
 
-Cần biết:
+Cần biết, với layer kéo vào và với bản copy:
 
 - File thiết kế giữ ảnh riêng. Sửa, thay hoặc xóa PSD trong kho không làm nó thay đổi, kể cả khi PSD có bản mới từ Photoshop.
 - Chữ cũng thành ảnh, không sửa nội dung được. Layer trống bị bỏ qua.

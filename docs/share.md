@@ -31,7 +31,7 @@ Muốn mời người vào app mà chưa cần mở file nào, admin bấm **Cop
 - App chỉ chạy khi máy đang mở, không ngủ, ở cùng mạng với mọi người và terminal còn mở. Gập máy là mọi người mất kết nối; khi có lại, app tự nối và gửi tiếp phần chưa lưu.
 - Khi máy đổi mạng, app tự tạo chứng chỉ mới, chạy lại và in địa chỉ mới. Link cũ dùng IP cũ sẽ không mở được; địa chỉ `.local` thì không đổi.
 - Ai có tài khoản và có link đều mở và sửa được file thiết kế.
-- Kho PSD dùng chung cho cả team: ai có tài khoản đều xem và tải về được; mọi vai trò trừ Dev đều tải lên, thay và xóa được file trong đó. Mỗi lần thay đều giữ bản cũ để khôi phục. Cách dùng, kể cả cách để file trên máy mỗi người tự cập nhật, nằm trong [demo.md](demo.md#kho-psd).
+- Kho PSD dùng chung cho cả team: ai có tài khoản đều xem và tải về được; mọi vai trò trừ Dev đều tải lên, thay và xóa được file trong đó. Mỗi lần thay đều giữ bản cũ để khôi phục. Mở PSD thành file thiết kế thì sửa được ngay trên web rồi lưu lại vào PSD; muốn sửa chữ thì máy này phải có font của PSD, xem [infra/README.md](../infra/README.md#font-để-sửa-chữ-trong-psd). Cách dùng, kể cả cách để file trên máy mỗi người tự cập nhật, nằm trong [demo.md](demo.md#kho-psd).
 - Trình duyệt nhớ file PSD đã nối theo địa chỉ của app. Khi địa chỉ đổi, mỗi người mở **Files on this computer**, bấm **Reconnect** và chọn lại thư mục một lần.
 
 ## Khi nâng cấp từ bản chưa có vai trò

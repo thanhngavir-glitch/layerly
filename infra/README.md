@@ -35,17 +35,33 @@ Người đăng ký đầu tiên là admin. Người đăng ký sau là Art cho 
 ## Kho PSD
 
 - `MAX_PSD_MB` (mặc định 1024) là dung lượng tối đa của một file PSD hoặc PSB.
-- `PSD_MEMORY_MB` (mặc định 2048) là RAM tối đa cho tiến trình đọc PSD. Server xử lý mỗi lần một file trong tiến trình riêng và dừng tiến trình đó khi nó vượt mức này; chỉ file đang đọc bị lỗi.
+- `PSD_MEMORY_MB` (mặc định 2048) là RAM tối đa cho tiến trình đọc và ghi PSD. Server xử lý mỗi lần một file trong tiến trình riêng và dừng tiến trình đó khi nó vượt mức này; chỉ file đang đọc bị lỗi.
 - `APP_MEMORY_LIMIT` (mặc định `4g`) là giới hạn RAM của container `app`. Giá trị này phải lớn hơn `PSD_MEMORY_MB` cộng phần của server, nên tăng cả hai cùng lúc.
 - `PSD_VERSIONS_KEEP` (mặc định 20) và `PSD_VERSIONS_DAYS` (mặc định 90): mỗi file PSD giữ bao nhiêu phiên bản và trong bao nhiêu ngày.
 - `PSD_PICK_DAYS` (mặc định 3): khi có người chọn một phiên bản, các phiên bản khác còn được giữ bao nhiêu ngày. Đổi số này chỉ có tác dụng với những lần chọn sau.
 - `PSD_EDIT_MINUTES` (mặc định 120): dấu "is editing" tự tắt sau bao nhiêu phút không có lần Save nào.
+- `FONT_DIRS`: các thư mục font để vẽ lại chữ của PSD, xem [phần dưới](#font-để-sửa-chữ-trong-psd).
 
 App tự dọn phiên bản cũ sau mỗi lần có bản mới và mỗi giờ một lần. Một phiên bản bị xóa khi nó quá số ngày, hoặc khi nó nằm ngoài số bản được giữ và đã hơn 24 giờ. Ba loại không bị xóa: phiên bản đang dùng; phiên bản còn góp ý chưa xong; và phiên bản mà file trên máy của ai đó vẫn đang giữ, miễn là máy đó còn mở app trong số ngày trên. Phiên bản chỉ còn góp ý đã xong thì bị xóa như thường, cùng các góp ý đó.
 
 Khi có người chọn một phiên bản (**Pick this version**), mọi phiên bản khác có lúc đó bị xóa sau `PSD_PICK_DAYS` ngày, kể cả bản còn góp ý chưa xong và bản mà một máy đã nối vẫn đang giữ. Bản được chọn thì không bao giờ bị xóa. Phiên bản lưu sau đó, và mọi file chưa ai chọn, vẫn theo giới hạn ở trên. App chỉ nhớ mã SHA-256 của nội dung đã xóa, cùng một bản mô tả nhỏ về các layer nếu có máy đã nối file, để máy tắt lâu ngày không gửi lại bản cũ.
 
 Nội dung chỉ bị xóa khỏi nơi lưu trữ khi không còn file hay phiên bản nào dùng nó, kể cả file trong thùng rác. App ghi lại việc cần xóa trước khi xóa, nên nếu bị tắt giữa chừng thì lần dọn sau làm tiếp. Mỗi phiên bản là một file PSD đầy đủ, nên file 150 MB với 20 phiên bản chiếm khoảng 3 GB.
+
+### Lưu file thiết kế vào PSD
+
+Mỗi PSD có một file thiết kế dùng chung; bảng `psd_designs` giữ mối nối đó. Khi có người bấm **Save to PSD**, server áp các thay đổi lên đúng phiên bản mà file thiết kế dựa vào, đọc lại kết quả để kiểm tra, rồi mới tạo phiên bản mới. Mỗi lần lưu một file, trong tiến trình riêng có cùng giới hạn RAM và thời gian như lúc xử lý PSD. Lúc lưu, tiến trình để tạm pixel của các layer đang hiện vào `DATA_DIR/derived` và xóa ngay sau đó: 14 layer 3600 × 3600 cần khoảng 700 MB. Lỗi giữa chừng thì kho và file thiết kế giữ nguyên.
+
+Phiên bản mà file thiết kế đang dựa vào có thể bị xóa khỏi danh sách theo lịch ở trên, nhưng nội dung của nó còn được giữ cho tới khi file thiết kế chuyển sang bản khác hoặc bị xóa.
+
+### Font để sửa chữ trong PSD
+
+Server vẽ lại chữ bằng font cài trên máy chủ. `FONT_DIRS` là danh sách thư mục, cách nhau bằng dấu phẩy; app tìm cả trong thư mục con. Để trống thì:
+
+- trên macOS, app dùng font của hệ thống và của tài khoản chạy server;
+- trên hệ khác, kể cả container, chỉ có các font đi kèm app.
+
+Trong container, gắn thư mục font vào `app` (ví dụ `- ./fonts:/fonts:ro` ở `volumes`) rồi đặt `FONT_DIRS=/fonts`. Khởi động lại app sau khi đổi biến này; thêm font vào thư mục đã có thì app tự thấy sau khoảng một phút. File font không bao giờ được gửi tới trình duyệt; mọi người chỉ nhận ảnh của chữ. Hãy chỉ thêm font mà team có giấy phép dùng trên máy chủ.
 
 File gốc nằm trong `DATA_DIR/blobs`. Ảnh xem trước và PNG của layer nằm trong `DATA_DIR/derived/psd`, tạo lại được từ file gốc nên không có trong backup. Hai lệnh dưới đọc `DATABASE_URL` và `DATA_DIR` từ môi trường. Dừng app trước khi chạy, vì app cũng xử lý hàng đợi:
 

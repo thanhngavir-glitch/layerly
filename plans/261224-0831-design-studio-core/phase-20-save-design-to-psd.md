@@ -1,6 +1,6 @@
 ---
 title: "Phase 20: Lưu file thiết kế vào PSD"
-status: in-progress
+status: done
 effort: 3pw
 depends_on: [phase-16, phase-17, phase-18, phase-19]
 ---
@@ -15,15 +15,15 @@ Người dùng yêu cầu ngày 2026-12-26: bấm "Open as design file" thì và
 
 ## Requirements
 
-- [ ] **Một PSD một file thiết kế,** cả team dùng chung. Hai người bấm cùng lúc vẫn ra một file. Cách cũ còn ở menu với tên "Copy to a new design file".
-- [ ] **Mỗi node nhớ layer Photoshop của nó.** Bản sao là layer mới. Undo, nhiều người cùng sửa và mở lại không làm sai.
-- [ ] **Chữ:** node hiện ảnh do server vẽ, người dùng sửa lời, server vẽ lại bằng đúng font và hiệu ứng. Chữ không sửa được thì nói lý do. Chữ mới lưu thành layer chữ thật.
-- [ ] **Font** lấy từ các thư mục trong cấu hình, không bao giờ gửi về trình duyệt.
-- [ ] **Save to PSD** bằng nút hoặc Cmd/Ctrl+S: biết còn gì chưa lưu, ai lưu lần cuối; liệt kê trước những gì thành ảnh hoặc không lưu được.
-- [ ] **Lưu trên server** từng việc một, có tiến độ, trong tiến trình riêng có giới hạn, đọc lại để kiểm tra trước khi thành phiên bản.
-- [ ] **PSD có bản mới:** chưa sửa gì thì tự chuyển sang; đang sửa thì hỏi: lấy bản mới, hoặc lưu bên cạnh thành bản xung đột.
-- [ ] **Quyền:** Admin, Boss, Lead, Art lưu được. Dev sửa được nhưng không lưu.
-- [ ] **Danh sách phiên bản** ghi rõ bản lưu từ web.
+- [x] **Một PSD một file thiết kế,** cả team dùng chung. Hai người bấm cùng lúc vẫn ra một file. Cách cũ còn ở menu với tên "Copy to a new design file".
+- [x] **Mỗi node nhớ layer Photoshop của nó.** Bản sao là layer mới. Undo, nhiều người cùng sửa và mở lại không làm sai.
+- [x] **Chữ:** node hiện ảnh do server vẽ, người dùng sửa lời, server vẽ lại bằng đúng font và hiệu ứng. Chữ không sửa được thì nói lý do. Chữ mới lưu thành layer chữ thật.
+- [x] **Font** lấy từ các thư mục trong cấu hình, không bao giờ gửi về trình duyệt.
+- [x] **Save to PSD** bằng nút hoặc Cmd/Ctrl+S: biết còn gì chưa lưu, ai lưu lần cuối; liệt kê trước những gì thành ảnh hoặc không lưu được.
+- [x] **Lưu trên server** từng việc một, có tiến độ, trong tiến trình riêng có giới hạn, đọc lại để kiểm tra trước khi thành phiên bản.
+- [x] **PSD có bản mới:** chưa sửa gì thì tự chuyển sang; đang sửa thì hỏi: lấy bản mới, hoặc lưu bên cạnh thành bản xung đột.
+- [x] **Quyền:** Admin, Boss, Lead, Art lưu được. Dev sửa được nhưng không lưu.
+- [x] **Danh sách phiên bản** ghi rõ bản lưu từ web.
 
 ## Quyết định thiết kế
 
@@ -36,13 +36,14 @@ Người dùng yêu cầu ngày 2026-12-26: bấm "Open as design file" thì và
 - **Ghi dấu trước khi tạo phiên bản** (`pending`), để server tắt giữa chừng thì lần sau biết phiên bản đó là của chính file thiết kế.
 - **Nội dung làm mốc không bị dọn** vì `psd_designs.base_hash` được tính là đang dùng. Lịch 3 ngày và 20/90 của danh sách phiên bản không đổi.
 - **Lấy bản mới khi đang sửa:** phần sửa được giữ thành một file thiết kế riêng.
-- **Group mới** không ghi được vào PSD, nên các layer bên trong được lưu không có group, có báo trước.
+- **Group mới** thành group thật trong PSD. Bản sao của một layer là bản sao đúng của layer đó, kể cả chữ và hiệu ứng.
+- **Bộ nhớ khi lưu:** pixel của các layer đang hiện được để tạm trên đĩa và vẽ từng cái một, nên RAM không tăng theo số layer. PSB 187 MB (6000 × 6000, 14 layer) lưu trong khoảng 18 giây với giới hạn 2 GB.
 
 ## Files / modules sở hữu
 
 - `packages/engine/psd-design/**`: mốc so sánh, tìm khác biệt, dựng node.
 - `apps/server/src/modules/psd-designs/**`, `apps/server/src/db/migrations/0006_*.sql`.
-- `apps/web/src/features/psd-save/**`.
+- `apps/web/src/features/psd-design/**`.
 
 ## Implementation steps
 
