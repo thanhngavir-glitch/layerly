@@ -8,6 +8,7 @@ COPY packages/document/package.json packages/document/package.json
 COPY packages/engine/editor/package.json packages/engine/editor/package.json
 COPY packages/engine/geometry/package.json packages/engine/geometry/package.json
 COPY packages/engine/io/package.json packages/engine/io/package.json
+COPY packages/engine/psd-design/package.json packages/engine/psd-design/package.json
 COPY packages/engine/scene/package.json packages/engine/scene/package.json
 COPY packages/renderer/api/package.json packages/renderer/api/package.json
 COPY packages/renderer/canvaskit/package.json packages/renderer/canvaskit/package.json
@@ -33,7 +34,10 @@ COPY --from=build --chown=designstudio:designstudio /app/apps/server/src/db/migr
 COPY --from=build --chown=designstudio:designstudio /app/apps/web/dist ./apps/web/dist
 COPY --from=build --chown=designstudio:designstudio /app/packages/document/dist ./packages/document/dist
 COPY --from=build --chown=designstudio:designstudio /app/packages/engine/io/psd ./packages/engine/io/psd
-COPY --from=build --chown=designstudio:designstudio /app/packages/renderer/canvaskit/psd ./packages/renderer/canvaskit/psd
+COPY --from=build --chown=designstudio:designstudio /app/packages/engine/geometry ./packages/engine/geometry
+COPY --from=build --chown=designstudio:designstudio /app/packages/engine/scene ./packages/engine/scene
+COPY --from=build --chown=designstudio:designstudio /app/packages/engine/psd-design ./packages/engine/psd-design
+COPY --from=build --chown=designstudio:designstudio /app/packages/renderer ./packages/renderer
 RUN mkdir -p /data && chown designstudio:designstudio /data
 USER designstudio
 EXPOSE 4322
