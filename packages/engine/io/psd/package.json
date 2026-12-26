@@ -12,6 +12,10 @@
       "types": "./src/read.ts",
       "import": "./dist/read.js"
     },
+    "./save": {
+      "types": "./src/save/index.ts",
+      "import": "./dist/save/index.js"
+    },
     "./samples": {
       "types": "./src/samples.ts",
       "import": "./dist/samples.js"
