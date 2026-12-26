@@ -1,3 +1,4 @@
+import { Reader } from './byte-reader.js';
 import { HEADER_BYTES, PsdError, readHeader } from './limits.js';
 
 export type Fingerprint = {
@@ -8,14 +9,7 @@ export type Fingerprint = {
 };
 export type Origin = 'current' | 'older' | 'unclear';
 
-const BLOCK = '8BIM';
-const LARGE_BLOCK = '8B64';
 const XMP_RESOURCE = 1060;
-/** Blocks whose length takes eight bytes in a PSB. */
-const LONG_KEYS = new Set([
-  ...['LMsk', 'Lr16', 'Lr32', 'Layr', 'Mt16', 'Mt32', 'Mtrn'],
-  ...['Alph', 'FMsk', 'lnk2', 'FEid', 'FXid', 'PxSD'],
-]);
 /** Whether a group is open in the panel, the color of its row and its locks. */
 const CASUAL_BLOCKS = new Set(['lsct', 'lsdk', 'lclr', 'lspf']);
 /** Effects, vector masks, shapes and fills. All versions of Photoshop write these when they exist. */
@@ -24,51 +18,6 @@ const CONTENT_BLOCKS = new Set([
   ...['SoCo', 'GdFl', 'PtFl'],
 ]);
 const DETAIL = 'block ';
-
-class Reader {
-  at = 0;
-  private readonly view: DataView;
-
-  constructor(private readonly bytes: Uint8Array) {
-    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  }
-
-  /** Moves on, but never out of the file, because a damaged file can declare anything. */
-  skip(length: number): number {
-    const start = this.at;
-    if (length < 0 || start + length > this.bytes.length)
-      throw new PsdError('The file is not complete');
-    this.at = start + length;
-    return start;
-  }
-
-  u8 = () => this.view.getUint8(this.skip(1));
-  u16 = () => this.view.getUint16(this.skip(2));
-  i16 = () => this.view.getInt16(this.skip(2));
-  u32 = () => this.view.getUint32(this.skip(4));
-  i32 = () => this.view.getInt32(this.skip(4));
-  /** A length, which takes eight bytes in some places of a PSB. */
-  long = (isLong: boolean) =>
-    isLong ? Number(this.view.getBigUint64(this.skip(8))) : this.view.getUint32(this.skip(4));
-
-  take(length: number): Uint8Array {
-    const start = this.skip(length);
-    return this.bytes.subarray(start, this.at);
-  }
-
-  text(length: number): string {
-    return String.fromCharCode(...this.take(length));
-  }
-
-  /** The end is filled up with zeros. */
-  hasBlock(): boolean {
-    const start = this.at;
-    if (start + 12 > this.bytes.length) return false;
-    const signature = this.text(4);
-    this.at = start;
-    return signature === BLOCK || signature === LARGE_BLOCK;
-  }
-}
 
 /**
  * Whether everything the file announces is there. While a program is still writing, a file ends
@@ -148,9 +97,7 @@ export function fingerprint(bytes: Uint8Array, digest: (part: Uint8Array) => str
     const name = extra.u8();
     extra.skip(name + ((4 - ((name + 1) % 4)) % 4));
     while (extra.hasBlock()) {
-      extra.skip(4);
-      const key = extra.text(4);
-      const content = extra.take(extra.long(isLarge && LONG_KEYS.has(key)));
+      const { key, content } = extra.block(isLarge);
       if (key === 'lyid') layer.id = new Reader(content).u32();
       else if (!CASUAL_BLOCKS.has(key)) found.set(`${DETAIL}${key}`, digest(content));
     }
