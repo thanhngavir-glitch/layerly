@@ -19,6 +19,7 @@ import { listenToKeyboard } from './keyboard-input.js';
 import { readPalette } from './overlay-palette.js';
 import { claimSystemClipboard } from './system-clipboard.js';
 import { saveThumbnail } from './thumbnail.js';
+import { unsentChanges } from './unsent-changes.js';
 
 export type LeftView = 'file' | 'assets' | 'variables';
 export type EditorDialog = 'actions' | 'shortcuts' | 'preferences' | 'memory' | 'share' | 'export';
@@ -124,6 +125,7 @@ export class EditorSession {
       url: `${protocol}//${window.location.host}/sync`,
       fileId,
       appVersion: '0.1.0',
+      unsent: unsentChanges(fileId, user.id),
       onStatus: (status) => {
         const wasConnected = this.status.value === 'saved' || this.status.value === 'saving';
         const isConnected = status === 'saved' || status === 'saving';
@@ -261,10 +263,12 @@ export class EditorSession {
     on(window, 'offline', () => client.networkOffline());
     on(window, 'online', () => client.networkOnline());
     on(window, 'pagehide', () => {
-      client.flush();
+      client.leave();
       this.keepThumbnail();
     });
     on(window, 'beforeunload', (event: BeforeUnloadEvent) => {
+      // Firefox closes the connection before `pagehide`.
+      client.leave();
       if (this.status.value === 'offline' && client.hasUnsavedChanges) event.preventDefault();
     });
     this.cleanups.push(

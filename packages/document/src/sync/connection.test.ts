@@ -176,4 +176,79 @@ describe('sync connection', () => {
     expect(fatal).toEqual(['unauthorized']);
     expect(sockets).toHaveLength(1);
   });
+
+  describe('when the page goes away', () => {
+    let kept: Uint8Array[];
+    const unsent = {
+      read: () => kept,
+      write: (updates: readonly Uint8Array[]) => void (kept = [...updates]),
+    };
+    /** Another page with the same file. What `draw` does happens there from now on. */
+    const open = () => {
+      store = DocumentStore.replica();
+      const socket = new FakeSocket();
+      client = new DocumentSyncClient(store, {
+        ...{ url: 'ws://test/sync', fileId: 'file', appVersion: '0.1.0', unsent },
+        ...{ socketFactory: () => socket, onStatus: (status) => statuses.push(status) },
+      });
+      client.start();
+      return socket;
+    };
+    const names = (of: DocumentStore) => of.toJSON().nodes.map(({ properties }) => properties.name);
+    beforeEach(() => {
+      client.stop();
+      store.dispose();
+      kept = [];
+    });
+
+    it('sends a change at once that was still waiting', () => {
+      const socket = open();
+      socket.accept(content);
+      draw('late');
+      expect(socket.updates()).toHaveLength(0);
+      client.leave();
+      expect(socket.updates()).toHaveLength(1);
+    });
+
+    it('shows and sends a change on the next page that did not arrive', () => {
+      open().accept(content);
+      draw('late');
+      client.leave();
+      const next = open();
+      // It may be reloaded again before it has a connection.
+      client.leave();
+      expect(kept).toHaveLength(1);
+      statuses = [];
+      next.accept(content);
+      expect(names(store)).toContain('late');
+      expect(statuses).toEqual(['saving']);
+      for (const { update } of next.updates()) content.importRemote(decodeBytes(update));
+      expect(names(content)).toContain('late');
+      next.ackAll();
+      expect(statuses).toEqual(['saving', 'saved']);
+      expect(kept).toEqual([]);
+    });
+
+    it('has nothing to send for somebody who may only look by now', () => {
+      open().accept(content);
+      draw('late');
+      client.leave();
+      const next = open();
+      next.readyState = 1;
+      next.receive({ type: 'welcome', role: 'viewer', peers: [] });
+      next.deliver('sync', content);
+      expect(next.updates()).toHaveLength(0);
+      expect(names(store)).not.toContain('late');
+      expect(client.hasUnsavedChanges).toBe(false);
+      expect(kept).toEqual([]);
+    });
+
+    it('keeps nothing for a file that is gone', () => {
+      open().accept(content);
+      draw('late');
+      client.leave();
+      open().receive({ type: 'error', code: 'NOT_FOUND', message: 'gone' });
+      expect(kept).toEqual([]);
+    });
+  });
 });

@@ -16,12 +16,19 @@ type SocketFactory = (url: string) => SocketLike;
 export type SyncStatus = 'connecting' | 'offline' | 'saving' | 'saved';
 export type SyncFailure = 'not-found' | 'unauthorized';
 
+/** Where changes wait that the server had not confirmed when their page went away. */
+export type UnsentChanges = {
+  read(): Uint8Array[];
+  write(updates: readonly Uint8Array[]): void;
+};
+
 export type SyncClientOptions = {
   url: string;
   fileId: string;
   appVersion: string;
   socketFactory?: SocketFactory;
   maxBackoffMs?: number;
+  unsent?: UnsentChanges;
   onPresence?: (clientId: string, data: Uint8Array) => void;
   onEvent?: (event: string, payload: unknown) => void;
   onRole?: (role: 'editor' | 'viewer') => void;
@@ -61,6 +68,7 @@ export class DocumentSyncClient {
   start(): void {
     if (!this.stopped) return;
     this.stopped = false;
+    for (const bytes of this.options.unsent?.read() ?? []) this.pending.set(this.nextSeq++, bytes);
     this.unsubscribe = this.store.onChange((event) => {
       if (event.origin !== 'remote' && event.origin !== 'snapshot') this.scheduleFlush();
     });
@@ -139,11 +147,15 @@ export class DocumentSyncClient {
         this.welcomed = true;
         this.backoffMs = FIRST_BACKOFF_MS;
         this.options.onRole?.(message.role);
+        // Nothing of a viewer is ever confirmed.
+        if (message.role === 'viewer') this.forgetUnsent();
         for (const [clientSeq, bytes] of this.pending) this.sendUpdate(clientSeq, bytes);
         this.flush();
         break;
       case 'sync':
         this.store.importRemote(decodeBytes(message.update));
+        // Those of the page before are not part of this document yet. All others change nothing.
+        for (const bytes of this.pending.values()) this.store.importRemote(bytes);
         this.hasContent = true;
         this.reportStatus();
         break;
@@ -152,6 +164,7 @@ export class DocumentSyncClient {
         break;
       case 'ack':
         this.pending.delete(message.clientSeq);
+        if (this.pending.size === 0) this.options.unsent?.write([]);
         this.reportStatus();
         break;
       case 'presence':
@@ -174,7 +187,16 @@ export class DocumentSyncClient {
     this.reportStatus();
   }
 
-  /** Sends pending changes now, for example when the page is about to close. */
+  /**
+   * Call when the page is about to go. Sends what is waiting, and keeps what is not confirmed for
+   * the next page, because the connection may close before everything has left.
+   */
+  leave(): void {
+    this.flush();
+    this.options.unsent?.write([...this.pending.values()]);
+  }
+
+  /** Sends pending changes now. */
   flush(): void {
     clearTimeout(this.flushTimer);
     this.flushTimer = undefined;
@@ -230,8 +252,14 @@ export class DocumentSyncClient {
     }, delay);
   }
 
+  private forgetUnsent(): void {
+    this.pending.clear();
+    this.options.unsent?.write([]);
+  }
+
   private fail(reason: SyncFailure): void {
     this.stop();
+    if (reason === 'not-found') this.forgetUnsent();
     this.options.onFatal?.(reason);
   }
 

@@ -22,6 +22,51 @@ test('draws with every tool, names the layers and keeps them after a reload', as
   await expect.poll(() => first.outline()).toEqual(names);
 });
 
+test('a change made right before a reload is still there', async ({ first }) => {
+  await first.createEmptyFile();
+  for (let count = 1; count <= 5; count += 1) {
+    await first.draw('r', [100, 80 * count], [200, 80 * count + 40]);
+    await expect(first.layers).toHaveCount(1);
+    await first.page.reload();
+    await first.isReady();
+    await expect(first.layers).toHaveCount(1);
+    await first.press('ControlOrMeta+a');
+    await first.press('Delete');
+    await expect(first.layers).toHaveCount(0);
+    await first.page.reload();
+    await first.isReady();
+    await expect(first.layers).toHaveCount(0);
+  }
+});
+
+test('a change that the connection did not carry before a reload comes back', async ({
+  first,
+  second,
+}) => {
+  let connections = 0;
+  let broken = 0;
+  await first.page.routeWebSocket(/\/sync$/, (socket) => {
+    const number = (connections += 1);
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      const isUpdate = (JSON.parse(String(message)) as { type: string }).type === 'update';
+      if (!(isUpdate && number === broken)) server.send(message);
+    });
+  });
+  const url = await first.createEmptyFile();
+  await expect(first.status).toHaveText('Saved');
+  broken = connections;
+  await first.draw('r', [100, 100], [200, 160]);
+  await expect.poll(() => first.outline()).toEqual(['Rectangle']);
+  await expect(first.status).toHaveText('Saving…');
+  await first.page.reload();
+  await first.isReady();
+  expect(connections).toBeGreaterThan(broken);
+  await expect.poll(() => first.outline()).toEqual(['Rectangle']);
+  await second.open(url);
+  await expect.poll(() => second.outline()).toEqual(['Rectangle']);
+});
+
 test('a line is one stroke, and only an arrow has a head', async ({ first }) => {
   await first.createEmptyFile();
   const background = await first.colorAt([700, 600]);
