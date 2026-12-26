@@ -15,6 +15,7 @@
     "@design-studio/editor-engine": "workspace:*",
     "@design-studio/geometry": "workspace:*",
     "@design-studio/io": "workspace:*",
+    "@design-studio/psd-design": "workspace:*",
     "@design-studio/psd-io": "workspace:*",
     "@design-studio/psd-render": "workspace:*",
     "@design-studio/renderer-api": "workspace:*",

@@ -96,12 +96,12 @@ export function FolderPage({ folderId }: { folderId: string }) {
   const canEdit = content?.project.role === 'editor';
 
   const open = (file: PsdFile) => navigate(viewerPath(file.id));
-  const openDesign = async (file: PsdFile) => {
-    showToast(`Opening ${file.name} as a design file…`);
+  const openDesign = async (file: PsdFile, isCopy = false) => {
+    showToast(isCopy ? `Copying ${file.name} to a design file…` : `Opening ${file.name} as a design file…`);
     try {
       // Drawing layers takes a lot of code that this page does not need for anything else.
-      const { openFileAsDesign } = await import('../psd-design/open-design.js');
-      const path = await openFileAsDesign(file);
+      const designs = await import('../psd-design/open-design.js');
+      const path = await (isCopy ? designs.copyFileToDesign : designs.openDesign)(file);
       // The person may have gone somewhere else in the meantime.
       if (window.location.pathname === folderPath(folderId)) navigate(path);
     } catch (error) {
@@ -123,7 +123,10 @@ export function FolderPage({ folderId }: { folderId: string }) {
       menu: (): MenuItem[] => [
         { label: 'Open', run: () => open(file) },
         ...(file.status === 'ready'
-          ? [{ label: 'Open as design file', run: () => void openDesign(file) }]
+          ? [
+              { label: 'Open as design file', run: () => void openDesign(file) },
+              { label: 'Copy to a new design file', run: () => void openDesign(file, true) },
+            ]
           : []),
         ...(mayEdit ? editItems(file, content!.project.name) : []),
         { label: 'Download original', run: () => download(fileUrl(file, 'original')) },

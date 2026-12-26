@@ -54,6 +54,7 @@ export class DesignError extends Error {
   }
 }
 
+export type OpenedDesign = { fileId: string; isNew: boolean };
 export type SaveJob = { id: string; by: Person; step: SaveStep | 'waiting' };
 /** How a save ended. */
 export type SaveOutcome = { id: string } & (
@@ -86,7 +87,7 @@ export const designName = (fileName: string) => fileName.replace(/\.(psd|psb)$/i
 /** The design files that belong to PSDs, and everything that goes from one to the other. */
 export class PsdDesigns {
   private readonly db: Database;
-  private readonly creating = new Map<string, Promise<string>>();
+  private readonly creating = new Map<string, Promise<OpenedDesign>>();
   private readonly catchingUp = new Map<string, Promise<void>>();
   private readonly jobs = new Map<string, SaveJob>();
   private readonly outcomes = new Map<string, SaveOutcome>();
@@ -119,9 +120,9 @@ export class PsdDesigns {
   // ---- Opening
 
   /** The design file of a PSD. It is made when nobody has opened it before. */
-  async open(asset: PsdAsset, user: User): Promise<string> {
+  async open(asset: PsdAsset, user: User): Promise<OpenedDesign> {
     const known = await this.find(eq(psdDesigns.assetId, asset.id));
-    if (known) return known.fileId;
+    if (known) return { fileId: known.fileId, isNew: false };
     let making = this.creating.get(asset.id);
     if (!making) {
       making = this.create(asset, user).finally(() => this.creating.delete(asset.id));
@@ -130,7 +131,7 @@ export class PsdDesigns {
     return making;
   }
 
-  private async create(asset: PsdAsset, user: User): Promise<string> {
+  private async create(asset: PsdAsset, user: User): Promise<OpenedDesign> {
     const { files, rooms } = this.options;
     const draft = await this.draftOf(asset);
     const name = designName(asset.name);
@@ -146,13 +147,13 @@ export class PsdDesigns {
             ...{ baseHash: asset.hash, baseVersion: asset.version },
           }),
       );
-      return file.id;
+      return { fileId: file.id, isNew: true };
     } catch (error) {
       await files.remove(file.id);
       await rooms.closeFile(file.id);
       // Another server made one at the same moment.
       const other = isTaken(error) && (await this.find(eq(psdDesigns.assetId, asset.id)));
-      if (other) return other.fileId;
+      if (other) return { fileId: other.fileId, isNew: false };
       throw error;
     }
   }

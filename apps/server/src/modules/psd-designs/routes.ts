@@ -46,7 +46,7 @@ export async function registerDesignRoutes(
     const { psdId = '' } = request.params as Record<string, string>;
     const asset = UUID.test(psdId) ? await library.get(psdId) : undefined;
     if (!asset || !mayLook(user, asset)) return reply.code(404).send({ error: 'not_found' });
-    return orExplain(reply, async () => ({ fileId: await designs.open(asset, user) }));
+    return orExplain(reply, () => designs.open(asset, user));
   });
 
   const requireDesign = async (request: FastifyRequest, reply: FastifyReply) => {

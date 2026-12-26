@@ -123,3 +123,139 @@
   padding-left: var(--sp-5);
   overflow-wrap: anywhere;
 }
+
+/* The PSD that the open design belongs to */
+.psd-bar {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-5) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-12);
+  line-height: 1.45;
+}
+.psd-bar__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+.psd-bar__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  font-weight: var(--fw-semibold);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.psd-bar__name:hover {
+  text-decoration: underline;
+}
+.psd-bar__version,
+.psd-bar small {
+  color: var(--text-secondary);
+}
+.psd-bar small {
+  display: block;
+  font-size: var(--fs-11);
+}
+.psd-bar__line {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.psd-bar__line.is-open {
+  color: var(--text);
+}
+.psd-bar__line.is-problem {
+  color: var(--warning);
+}
+.psd-bar__action {
+  margin-left: var(--sp-2);
+  color: var(--accent-text);
+  font-weight: var(--fw-medium);
+}
+.psd-bar__action:hover {
+  text-decoration: underline;
+}
+.psd-bar__save {
+  display: grid;
+  border-radius: var(--r-md);
+}
+.psd-bar__save .btn {
+  justify-content: center;
+}
+
+/* Questions before the design goes into the PSD */
+.save-list {
+  display: grid;
+  gap: var(--sp-4);
+  max-height: 320px;
+  margin: var(--sp-4) 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.save-list b,
+.save-list span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.save-list span {
+  color: var(--text-secondary);
+}
+.save-choices {
+  display: grid;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+}
+.save-choice {
+  display: grid;
+  gap: var(--sp-1);
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--border-input);
+  border-radius: var(--r-md);
+  text-align: left;
+}
+.save-choice:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+.save-choice:disabled {
+  opacity: 0.5;
+}
+.save-choice span {
+  color: var(--text-secondary);
+}
+
+/* The words of a layer of the PSD */
+.words {
+  display: grid;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-5) var(--sp-3);
+}
+.words__name {
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.words__field {
+  height: auto;
+  padding: var(--sp-3) var(--sp-4);
+  font-size: var(--fs-12);
+  line-height: 1.45;
+  resize: vertical;
+}
+.words__field:read-only {
+  color: var(--text-secondary);
+}
+.words__note {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.words__note.is-problem {
+  color: var(--danger);
+}

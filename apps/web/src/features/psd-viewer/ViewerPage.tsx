@@ -12,7 +12,7 @@ import { toggleMenu, type MenuItem } from '../../ui/Menu.js';
 import { showToast } from '../../ui/Toast.js';
 import { usePage } from '../../ui/use-page.js';
 import { useSignal } from '../../ui/use-signal.js';
-import { openAsDesign } from '../psd-design/open-design.js';
+import { copyToDesign, openDesign } from '../psd-design/open-design.js';
 import { DeleteDialog } from '../psd-library/dialogs.js';
 import {
   counted,
@@ -255,15 +255,22 @@ function OpenFile({
   };
 
   const [isConverting, setConverting] = useState(false);
-  const openDesign = async () => {
+  /** Layers that were rearranged here are not in the PSD, so they can only go into a copy. */
+  const showDesign = async (isCopy: boolean) => {
     if (!viewer) return;
+    const isArranged = viewer.arrangement.isMoved.value;
     setConverting(true);
     try {
-      const path = await openAsDesign(file, viewer.manifest, {
-        nodes: viewer.nodes,
-        isVisible: viewer.isVisible,
-        readPicture: (picture) => viewer.pictures.read(picture),
-      });
+      const path =
+        isCopy || isArranged
+          ? await copyToDesign(file, viewer.manifest, {
+              nodes: viewer.nodes,
+              isVisible: viewer.isVisible,
+              readPicture: (picture) => viewer.pictures.read(picture),
+            })
+          : await openDesign(file, viewer.manifest.children);
+      if (isArranged && !isCopy)
+        showToast('The layers were rearranged, so this is a design file of its own.');
       // The person may have gone somewhere else in the meantime.
       if (!isOpen.current) return;
       // The new file has the arrangement, so leaving this page does not lose it.
@@ -289,7 +296,12 @@ function OpenFile({
     {
       label: 'Open as design file',
       disabled: !viewer || isConverting,
-      run: () => void openDesign(),
+      run: () => void showDesign(false),
+    },
+    {
+      label: 'Copy to a new design file',
+      disabled: !viewer || isConverting,
+      run: () => void showDesign(true),
     },
     { label: 'Download original', run: () => download(fileUrl(file, 'original')) },
     { label: 'Copy link', run: () => copyLink(viewerPath(file.id)) },
@@ -469,8 +481,8 @@ function OpenFile({
               className="btn btn--secondary btn--md panel-btn"
               type="button"
               disabled={isConverting}
-              data-tip="Make a design file with a picture for each layer"
-              onClick={() => void openDesign()}
+              data-tip="Change this PSD here, together with your team"
+              onClick={() => void showDesign(false)}
             >
               {isConverting ? 'Opening…' : 'Open as design file'}
             </button>

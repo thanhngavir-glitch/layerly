@@ -10,6 +10,7 @@ import {
 import type { SceneDiff } from '@design-studio/renderer-api';
 import type { CanvasKitRenderer } from '@design-studio/renderer-canvaskit';
 import type { User } from '../app/store.js';
+import { PsdLink } from '../features/psd-design/psd-link.js';
 import { theme } from '../ui/theme.js';
 import { showToast } from '../ui/Toast.js';
 import { Comments } from './comments.js';
@@ -33,6 +34,8 @@ export type EditorLayout = {
 const SETTINGS_KEY = 'ds-editor-settings';
 const CLIPBOARD_KEY = 'ds-clipboard';
 const THUMBNAIL_DELAY_MS = 800;
+const SEND_CHECK_MS = 25;
+const SEND_LIMIT_MS = 15_000;
 
 /** Lets people copy between tabs and files. Falls back to this tab when storage is full. */
 class SharedClipboard implements ClipboardPort {
@@ -84,6 +87,8 @@ export class EditorSession {
   });
   readonly mac = isMac();
   readonly comments: Comments;
+  /** The PSD that this file belongs to, if there is one. */
+  readonly psd: PsdLink;
   canvas?: HTMLCanvasElement;
   /** Receives the keys while a text is being edited. */
   textField?: HTMLTextAreaElement;
@@ -113,6 +118,7 @@ export class EditorSession {
       controller,
       new URLSearchParams(window.location.search).get('thread') ?? undefined,
     );
+    this.psd = new PsdLink(fileId, controller, () => this.sendChanges());
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     this.client = new DocumentSyncClient(store, {
       url: `${protocol}//${window.location.host}/sync`,
@@ -125,6 +131,7 @@ export class EditorSession {
         if (isConnected && !wasConnected) {
           presence.announce();
           void this.comments.load();
+          void this.psd.load();
         }
         if (!isConnected && wasConnected) presence.clear();
       },
@@ -135,6 +142,7 @@ export class EditorSession {
         if (event === 'presence_joined') presence.announce();
         if (event === 'presence_left' && clientId) presence.leave(clientId);
         this.comments.receive(event, payload);
+        this.psd.receive(event, payload);
       },
     });
     presence.connect({ id: user.id, name: user.name }, (data) => this.client.sendPresence(data));
@@ -155,12 +163,24 @@ export class EditorSession {
     for (const cleanup of this.cleanups) cleanup();
     this.client.stop();
     this.comments.dispose();
+    this.psd.dispose();
     this.controller.dispose();
     this.renderer = undefined;
   }
 
   /** Shortcuts such as Tab and the arrow keys go to the canvas after using a button. */
   readonly focusCanvas = (): void => (this.textField ?? this.canvas)?.focus({ preventScroll: true });
+
+  /** Waits until the server has every change. Returns whether it has them now. */
+  private async sendChanges(): Promise<boolean> {
+    const { client, status } = this;
+    client.flush();
+    for (let waited = 0; waited < SEND_LIMIT_MS && status.value !== 'offline'; waited += SEND_CHECK_MS) {
+      if (status.value === 'saved' && !client.hasUnsavedChanges) return true;
+      await new Promise((resolve) => setTimeout(resolve, SEND_CHECK_MS));
+    }
+    return false;
+  }
 
   changeLayout(change: Partial<EditorLayout>): void {
     this.layout.publish({ ...this.layout.value, ...change });

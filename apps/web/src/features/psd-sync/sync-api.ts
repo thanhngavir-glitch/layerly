@@ -8,7 +8,7 @@ export type Version = {
   number: number;
   hash: string;
   size: number;
-  source: 'upload' | 'computer' | 'restore';
+  source: 'upload' | 'computer' | 'restore' | 'design';
   restoredFrom: number | null;
   /** It was not made from the version that was the newest one then. */
   isConflict: boolean;

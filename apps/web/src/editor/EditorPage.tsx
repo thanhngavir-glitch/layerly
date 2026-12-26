@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { api, errorMessage, type FileRecord } from '../app/api.js';
 import { navigate } from '../app/router.js';
 import { useAppStore } from '../app/store.js';
-import { ImportCard } from '../features/psd-design/index.js';
+import { ImportCard, SaveDialogs } from '../features/psd-design/index.js';
 import { filePath } from '../app/links.js';
 import { ShareDialog } from '../ui/ShareDialog.js';
 import { usePage } from '../ui/use-page.js';
@@ -100,6 +100,7 @@ function Editor({ session, file, onRename }: EditorProps) {
         <ImportCard fileId={session.fileId} />
       </main>
       <RightPanel session={session} controller={controller} />
+      <SaveDialogs link={session.psd} onClose={session.focusCanvas} />
       {layout.dialog === 'actions' && <CommandPalette session={session} onClose={close} />}
       {layout.dialog === 'shortcuts' && <ShortcutsSheet session={session} onClose={close} />}
       {layout.dialog === 'preferences' && <PreferencesDialog session={session} onClose={close} />}

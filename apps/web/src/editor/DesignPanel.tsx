@@ -18,6 +18,7 @@ import {
   PropertiesSection,
   VariantSection,
 } from '../features/components/index.js';
+import { WordsSection } from '../features/psd-design/index.js';
 import { Icon } from '../ui/Icon.js';
 import { toggleMenu } from '../ui/Menu.js';
 import { NumberField } from '../ui/NumberField.js';
@@ -77,6 +78,7 @@ export function DesignPanel({ session }: { session: EditorSession }) {
   useSignal(controller.revision);
   useSignal(controller.selection);
   useSignal(controller.modes);
+  useSignal(session.psd.open);
   useTextSelection(controller);
   const nodes = controller.selectedNodes();
   if (nodes.length === 0) return <PagePanel session={session} />;
@@ -99,6 +101,7 @@ export function DesignPanel({ session }: { session: EditorSession }) {
     // A new selection starts with fresh fields.
     <div key={nodes.map(({ id }) => id).join()}>
       <SelectionName session={session} nodes={nodes} />
+      {only && <WordsSection session={session} node={only.id} />}
       {isInner && <InnerLayerSection session={session} nodes={nodes} />}
       {nodes.every(({ component }) => component !== undefined) && (
         <InstanceSection session={session} nodes={nodes} />
@@ -112,7 +115,7 @@ export function DesignPanel({ session }: { session: EditorSession }) {
         <>
           <PositionSection session={session} nodes={nodes} />
           <ConstraintsSection controller={controller} nodes={nodes} />
-          <LayoutSection controller={controller} nodes={nodes} canClip={allHave(WITH_CLIP)} />
+          <LayoutSection session={session} nodes={nodes} canClip={allHave(WITH_CLIP)} />
         </>
       )}
       <AppearanceSection
@@ -296,6 +299,7 @@ function PositionSection({ session, nodes }: SessionProps) {
           lead={<Icon name="rotate-cw" />}
           suffix="°"
           value={common(nodes, (node) => node.properties.transform.rotation)}
+          disabled={session.psd.whyFixed(ids) !== undefined}
           onCommit={(degrees) => commands.setRotation(ids, degrees)}
           {...scrubbing(controller)}
         />
@@ -321,9 +325,11 @@ function PositionSection({ session, nodes }: SessionProps) {
   );
 }
 
-function LayoutSection({ controller, nodes, canClip }: SectionProps & { canClip: boolean }) {
+function LayoutSection({ session, nodes, canClip }: SessionProps & { canClip: boolean }) {
+  const { controller } = session;
   const { commands } = controller;
   const ids = nodes.map((node) => node.id);
+  const whyFixed = session.psd.whyFixed(ids);
   const isLocked = nodes.every((node) => node.properties.lockAspectRatio);
   const clips = common(nodes, (node) => node.properties.clipContent);
   const size = (key: 'width' | 'height') =>
@@ -340,6 +346,7 @@ function LayoutSection({ controller, nodes, canClip }: SectionProps & { canClip:
           label="Width"
           lead="W"
           min={least}
+          disabled={whyFixed !== undefined}
           value={size('width')}
           onCommit={(width) => commands.setSize(ids, { width }, isLocked)}
           {...scrubbing(controller)}
@@ -348,6 +355,7 @@ function LayoutSection({ controller, nodes, canClip }: SectionProps & { canClip:
           label="Height"
           lead="H"
           min={least}
+          disabled={whyFixed !== undefined}
           value={size('height')}
           onCommit={(height) => commands.setSize(ids, { height }, isLocked)}
           {...scrubbing(controller)}
@@ -363,6 +371,7 @@ function LayoutSection({ controller, nodes, canClip }: SectionProps & { canClip:
           <Icon name="link-2" />
         </button>
       </div>
+      {whyFixed && <p className="ps__hint">{whyFixed}</p>}
       {nodes.every(({ type }) => type === 'TEXT') && (
         <TextResizing controller={controller} nodes={nodes} />
       )}

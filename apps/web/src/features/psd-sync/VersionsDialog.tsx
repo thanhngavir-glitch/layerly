@@ -21,6 +21,7 @@ import { PickNote, VersionBadges } from './VersionBadges.js';
 
 export function sourceOf({ source, restoredFrom }: Version): string {
   if (source === 'restore') return `Version ${restoredFrom} again`;
+  if (source === 'design') return 'Saved from the web design';
   return source === 'computer' ? 'Saved in Photoshop' : 'Uploaded';
 }
 

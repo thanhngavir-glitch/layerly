@@ -7,8 +7,11 @@ import { copyAsPng, copyAsSvg } from './export/export-jobs.js';
 import { choosePictures, placePictures } from './pictures.js';
 import type { EditorSession } from './session.js';
 
+/** Saving to a PSD is added when the file turns out to belong to one. */
+type EveryFile = Exclude<AppActionId, 'save-to-psd'>;
+
 /** What the window around the canvas does for the actions that belong to it. */
-export function hostActions(session: EditorSession): Record<AppActionId, () => void> {
+export function hostActions(session: EditorSession): Record<EveryFile, () => void> {
   const { layout } = session;
   return {
     'place-image': () =>

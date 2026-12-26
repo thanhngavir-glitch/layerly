@@ -345,6 +345,9 @@ importers:
       '@design-studio/io':
         specifier: workspace:*
         version: link:../../packages/engine/io
+      '@design-studio/psd-design':
+        specifier: workspace:*
+        version: link:../../packages/engine/psd-design
       '@design-studio/psd-io':
         specifier: workspace:*
         version: link:../../packages/engine/io/psd

@@ -1,5 +1,6 @@
 import { toDesignNodes, type PsdManifest, type PsdNode } from '@design-studio/psd-io';
 import { api, send, type FileRecord } from '../../app/api.js';
+import { filePath } from '../../app/links.js';
 import { fileUrl, type PsdFile } from '../psd-library/library.js';
 import { toFrame, toTrees } from './design-tree.js';
 import { report } from './import-status.js';
@@ -25,8 +26,19 @@ export const pictureReader =
 export const loadManifest = (file: Pick<PsdFile, 'id' | 'hash'>) =>
   api<PsdManifest>(fileUrl(file, 'manifest'));
 
-/** Makes a design file with everything that is in a Photoshop file, and returns its address. */
-export async function openAsDesign(
+/** Opens the design file that belongs to a PSD for the whole team, and returns its address. */
+export async function openDesign(file: PsdFile, layers?: readonly PsdNode[]): Promise<string> {
+  const path = `/api/psds/${file.id}/design`;
+  const { fileId, isNew } = await send<{ fileId: string; isNew: boolean }>('POST', path);
+  if (isNew) {
+    const { notes } = toDesignNodes(layers ?? (await loadManifest(file)).children);
+    report(fileId, file.name, notes);
+  }
+  return filePath(fileId);
+}
+
+/** Makes a design file of its own, which has nothing to do with the PSD, and returns its address. */
+export async function copyToDesign(
   file: PsdFile,
   size: { width: number; height: number },
   { nodes, isVisible, readPicture }: Arranged,
@@ -37,13 +49,13 @@ export async function openAsDesign(
   const content = [toFrame(name, size, toTrees(design.nodes, pictureOf))];
   const { id } = await send<FileRecord>('POST', '/api/files', { name, content });
   report(id, file.name, design.notes);
-  return `/editor/${id}`;
+  return filePath(id);
 }
 
 /** The same for a file that is not open here. */
-export async function openFileAsDesign(file: PsdFile): Promise<string> {
+export async function copyFileToDesign(file: PsdFile): Promise<string> {
   const { width, height, children } = await loadManifest(file);
-  return openAsDesign(
+  return copyToDesign(
     file,
     { width, height },
     { nodes: children, isVisible: ({ visible }) => visible, readPicture: pictureReader(file.id) },

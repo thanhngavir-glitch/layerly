@@ -1,7 +1,8 @@
 import type { EditorController } from '@design-studio/editor-engine';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAppStore } from '../app/store.js';
 import { accountItems } from '../auth/account-menu.js';
+import { PsdBar } from '../features/psd-design/index.js';
 import { Avatar } from '../ui/Avatar.js';
 import { Icon } from '../ui/Icon.js';
 import { toggleMenu } from '../ui/Menu.js';
@@ -26,10 +27,15 @@ export function RightPanel({
   const [tab, setTab] = useState<Tab>('design');
   const camera = useSignal(controller.camera);
   const tool = useSignal(controller.tool);
+  const wantedWords = useSignal(session.psd.wanted);
+  useEffect(() => {
+    if (wantedWords) setTab('design');
+  }, [wantedWords]);
   if (tool === 'comment')
     return (
       <aside className="rp" aria-label="Comments" data-testid="right-panel">
         <TopBar session={session} />
+        <PsdBar link={session.psd} isMac={session.mac} />
         <CommentList session={session} />
       </aside>
     );
@@ -48,6 +54,7 @@ export function RightPanel({
   return (
     <aside className="rp" aria-label="Properties" data-testid="right-panel">
       <TopBar session={session} />
+      <PsdBar link={session.psd} isMac={session.mac} />
       <div className="rp__tabs">
         <div className="tabs" role="tablist" aria-label="Properties panel">
           {tabButton('design', 'Design')}

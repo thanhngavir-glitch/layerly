@@ -24,6 +24,7 @@ export function listenToKeyboard(session: EditorSession): () => void {
   const { controller } = session;
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target instanceof Element ? event.target : document.body;
+    if (isSaving(event)) return saveToPsd(event);
     if (event.defaultPrevented || event.isComposing || !session.isLoaded.value) return;
     if (target.closest(TYPING)) return;
     const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
@@ -49,6 +50,20 @@ export function listenToKeyboard(session: EditorSession): () => void {
     }
     if (isPasting(event)) return waitForPaste(event);
     if (controller.keyDown(event)) event.preventDefault();
+  };
+  /** Works everywhere, because browsers would save the page instead. */
+  const isSaving = (event: KeyboardEvent) => {
+    const { keyboardLayout: layout } = controller.settings.value;
+    return Boolean(session.psd.state.value) && matchesKeys('⌘S', event, { mac: session.mac, layout });
+  };
+  const saveToPsd = (event: KeyboardEvent) => {
+    event.preventDefault();
+    if (event.repeat || controller.gesture || session.layout.value.dialog) return;
+    // A field keeps what was typed when it loses the focus.
+    const { activeElement } = document;
+    if (activeElement?.closest(TYPING) && activeElement !== session.textField)
+      (activeElement as HTMLElement).blur();
+    void session.psd.save();
   };
   const isPasting = (event: KeyboardEvent) => {
     const { keyboardLayout: layout } = controller.settings.value;

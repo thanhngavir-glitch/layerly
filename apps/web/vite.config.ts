@@ -8,6 +8,7 @@ export default defineConfig({
     { find: '@design-studio/document', replacement: resolve(root, '../../packages/document/src/index.ts') },
     { find: '@design-studio/scene', replacement: resolve(root, '../../packages/engine/scene/src/index.ts') },
     { find: '@design-studio/editor-engine', replacement: resolve(root, '../../packages/engine/editor/src/index.ts') },
+    { find: /^@design-studio\/psd-design$/, replacement: resolve(root, '../../packages/engine/psd-design/src/index.ts') },
     { find: /^@design-studio\/psd-io$/, replacement: resolve(root, '../../packages/engine/io/psd/src/index.ts') },
     { find: /^@design-studio\/psd-render$/, replacement: resolve(root, '../../packages/renderer/canvaskit/psd/src/index.ts') },
     { find: 'loro-crdt/nodejs/index.js', replacement: resolve(root, '../../packages/document/node_modules/loro-crdt/browser/index.js') },
