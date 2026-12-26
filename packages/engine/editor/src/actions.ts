@@ -10,6 +10,7 @@ export type AppActionId =
   | 'actions'
   | 'place-image'
   | 'export'
+  | 'save-to-psd'
   | 'copy-as-png'
   | 'copy-as-svg'
   | 'toggle-ui'
@@ -39,6 +40,8 @@ export type EditorAction = {
 
 const hasSelection = (c: EditorController) => c.selection.value.nodeIds.length > 0;
 const selected = (c: EditorController) => c.selection.value.nodeIds;
+/** Whether nothing that is selected can only be moved. */
+const canTurn = (c: EditorController) => hasSelection(c) && !selected(c).some((id) => c.isFixed(id));
 
 /** Actions of the window that work on the selected layers. */
 const ON_SELECTION: readonly AppActionId[] = ['rename', 'copy-as-png', 'copy-as-svg'];
@@ -396,7 +399,7 @@ export const ACTIONS: EditorAction[] = [
     group: 'Arrange',
     keys: ['⇧H'],
     run: (c) => c.commands.flip(selected(c), 'x'),
-    isEnabled: hasSelection,
+    isEnabled: canTurn,
   },
   {
     id: 'flip-vertical',
@@ -404,7 +407,7 @@ export const ACTIONS: EditorAction[] = [
     group: 'Arrange',
     keys: ['⇧V'],
     run: (c) => c.commands.flip(selected(c), 'y'),
-    isEnabled: hasSelection,
+    isEnabled: canTurn,
   },
   {
     id: 'rotate-90',
@@ -412,7 +415,7 @@ export const ACTIONS: EditorAction[] = [
     group: 'Arrange',
     keys: [],
     run: (c) => c.commands.rotateBy(selected(c), 90),
-    isEnabled: hasSelection,
+    isEnabled: canTurn,
   },
   {
     id: 'rotate-clockwise',
@@ -421,7 +424,7 @@ export const ACTIONS: EditorAction[] = [
     keys: ['⌘⌥↑'],
     repeats: true,
     run: (c) => c.commands.rotateBy(selected(c), 1),
-    isEnabled: hasSelection,
+    isEnabled: canTurn,
   },
   {
     id: 'rotate-counterclockwise',
@@ -430,7 +433,7 @@ export const ACTIONS: EditorAction[] = [
     keys: ['⌘⌥↓'],
     repeats: true,
     run: (c) => c.commands.rotateBy(selected(c), -1),
-    isEnabled: hasSelection,
+    isEnabled: canTurn,
   },
   {
     id: 'edit-points',
@@ -534,6 +537,7 @@ export const ACTIONS: EditorAction[] = [
 
   app('new-file', 'New design file', 'File'),
   app('export', 'Export…', 'File', ['⇧⌘E']),
+  app('save-to-psd', 'Save to PSD', 'File', ['⌘S']),
   app('back-to-files', 'Back to files', 'File'),
 ];
 

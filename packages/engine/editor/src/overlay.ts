@@ -224,7 +224,7 @@ function selectionItems(controller: EditorController, screen: Matrix): OverlayIt
   const isDrawing = toolById(controller.activeTool).canRepeat;
   if (!isDrawing && frame.line)
     items.push(...lineEndsInWorld(frame.line).map((end) => handle(applyMatrix(screen, end), true)));
-  else if (!isDrawing) items.push(...corners.map((corner) => handle(corner)));
+  else if (!isDrawing && !frame.isFixed) items.push(...corners.map((corner) => handle(corner)));
 
   const around = transformRect(transform, frame.box);
   const length = (value: number) => String(Math.round(value * 100) / 100);

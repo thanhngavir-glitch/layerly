@@ -92,6 +92,10 @@ export class EditorController {
   readonly settings: Signal<EditorSettings>;
   /** What the app does for actions outside the canvas. */
   host: Partial<Record<AppActionId, () => void>> = {};
+  /** Opens a layer in a way of its own instead of showing its points. Returns whether it did. */
+  openLayer?: (id: string) => boolean;
+  /** Whether a layer can only be moved, because of what it stands for elsewhere. */
+  isFixed: (id: string) => boolean = () => false;
   /** Called with a place in the world and the layer that is there when the comment tool is used. */
   onComment?: (at: Point, nodeId?: string) => void;
   palette: OverlayPalette = DEFAULT_PALETTE;
@@ -306,6 +310,7 @@ export class EditorController {
     const nodes = this.selectedNodes();
     const [node] = nodes;
     if (nodes.length === 1 && node!.type === 'TEXT') this.editText(node!.id);
+    else if (nodes.length === 1 && this.openLayer?.(node!.id)) return;
     else if (nodes.length === 1 && hasPoints(node) && !isInsideInstance(node.id))
       this.editVector(node.id);
     else this.selectChildren();
@@ -770,7 +775,7 @@ export class EditorController {
     const target = this.targetFor(leaf, { deep: mod, enter: clicks > 1 });
     if (clicks > 1 && !shift && this.selection.has(target) && target === leaf) {
       if (this.scene.getNode(leaf)?.type === 'TEXT') return this.editText(leaf, { at: input });
-      if (this.editVector(leaf)) return;
+      if (this.openLayer?.(leaf) || this.editVector(leaf)) return;
     }
     if (shift) this.selection.select(target, true);
     else this.selection.set([target]);

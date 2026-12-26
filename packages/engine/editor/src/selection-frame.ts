@@ -20,6 +20,8 @@ export type SelectionFrame = {
   box: Rect;
   /** Set when a single line is selected, which has a handle at each end instead. */
   line?: SceneNode;
+  /** It cannot be resized or turned, so it has no handles. */
+  isFixed: boolean;
 };
 export type Side = -1 | 0 | 1;
 export type Handle =
@@ -38,16 +40,18 @@ const ROTATE_REACH = 24;
 export function selectionFrame(controller: EditorController): SelectionFrame | undefined {
   const nodes = controller.selectedNodes().filter((node) => node.visible && !node.locked && !isInsideInstance(node.id));
   if (nodes.length === 0) return undefined;
+  const isFixed = nodes.some(({ id }) => controller.isFixed(id));
   if (nodes.length === 1) {
     const [node] = nodes as [SceneNode];
     return {
       nodes,
+      isFixed,
       transform: node.transform,
       box: node.box,
       ...(node.type === 'LINE' ? { line: node } : {}),
     };
   }
-  return { nodes, transform: [1, 0, 0, 1, 0, 0], box: unionRects(nodes.map((n) => n.bounds))! };
+  return { nodes, isFixed, transform: [1, 0, 0, 1, 0, 0], box: unionRects(nodes.map((n) => n.bounds))! };
 }
 
 export function lineEndsInWorld(line: SceneNode): [Point, Point] {
@@ -75,7 +79,7 @@ function sideAt(value: number, size: number, reach: number): Side {
 
 export function handleAt(controller: EditorController, screen: Point): Handle | undefined {
   const frame = selectionFrame(controller);
-  if (!frame) return undefined;
+  if (!frame || frame.isFixed) return undefined;
   const { camera } = controller;
   if (frame.line) {
     const ends = lineEndsInWorld(frame.line).map((end) => camera.worldToScreen(end));

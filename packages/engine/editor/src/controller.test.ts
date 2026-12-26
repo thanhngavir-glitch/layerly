@@ -421,6 +421,35 @@ describe('handles', () => {
   });
 });
 
+describe('a layer that stands for something else', () => {
+  it('can be moved, but has no handles when it is fixed', () => {
+    const e = editor();
+    const id = e.draw('rectangle', [100, 100], [200, 200]);
+    e.c.isFixed = (each) => each === id;
+    expect(e.c.overlay().some(({ kind }) => kind === 'handle')).toBe(false);
+    e.drag([200, 200], [260, 260]);
+    expect(e.box(id)).toEqual([100, 100, 100, 100]);
+    e.drag([150, 150], [160, 170]);
+    expect(e.box(id)).toEqual([110, 120, 100, 100]);
+    const isEnabled = (action: string) =>
+      ACTIONS.find((each) => each.id === action)!.isEnabled!(e.c);
+    expect(['rotate-90', 'flip-horizontal', 'duplicate'].map(isEnabled)).toEqual([
+      ...[false, false, true],
+    ]);
+  });
+
+  it('opens in its own way with a double click and with Enter', () => {
+    const e = editor();
+    const id = e.draw('rectangle', [100, 100], [200, 200]);
+    const opened: string[] = [];
+    e.c.openLayer = (each) => opened.push(each) > 0;
+    e.click([150, 150], { clicks: 2 });
+    e.c.enterSelection();
+    expect(opened).toEqual([id, id]);
+    expect(e.c.vectorEditing).toBeUndefined();
+  });
+});
+
 describe('keeping a tool after use', () => {
   const REPEATING = TOOL_REGISTRY.filter(({ canRepeat }) => canRepeat).map(({ id }) => id);
   const drawThree = (e: ReturnType<typeof editor>) => {

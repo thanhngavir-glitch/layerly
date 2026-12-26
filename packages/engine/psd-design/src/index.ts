@@ -6,3 +6,4 @@ export type { Ref } from './order.js';
 export * from './plan.js';
 export * from './settle.js';
 export { compact } from './properties.js';
+export * from './words.js';
