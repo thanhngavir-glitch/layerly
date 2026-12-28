@@ -41,6 +41,8 @@ export type BlobStoreOptions = {
   /** Files are put together here, and stored when they are complete and right. */
   dataDir: string;
   kinds: BlobKind[];
+  /** Where the files are in the storage. */
+  folder?: string;
   /** Proxies often refuse requests above 100 MB, so large files arrive in parts of this size. */
   partSize?: number;
   /** How long an unfinished upload is kept after its last part. */
@@ -55,7 +57,8 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const MANIFEST = 'upload.json';
 const MAX_OPEN_UPLOADS = 20;
 
-export const blobKey = (hash: string) => `blobs/${hash}`;
+const FOLDER = 'blobs';
+export const blobKey = (hash: string) => `${FOLDER}/${hash}`;
 
 export function isBlobHash(value: unknown): value is string {
   return typeof value === 'string' && HASH.test(value);
@@ -79,6 +82,8 @@ export class BlobStore {
     // Backups skip `derived`, and moving a finished file inside one volume is instant.
     this.unfinished = join(options.dataDir, 'derived', 'uploads');
   }
+
+  readonly keyOf = (hash: string): string => `${this.options.folder ?? FOLDER}/${hash}`;
 
   /** Reads the content once: checks its kind and size, hashes it and stores it. */
   async save(
@@ -116,8 +121,8 @@ export class BlobStore {
       await file.sync();
       await file.close();
       const { storage } = this.options;
-      const known = await storage.head(blobKey(digest));
-      if (known?.size !== size) await storage.adopt(blobKey(digest), draft);
+      const known = await storage.head(this.keyOf(digest));
+      if (known?.size !== size) await storage.adopt(this.keyOf(digest), draft);
       return { hash: digest, size, type: kind!.type };
     } finally {
       await file.close().catch(() => undefined);
@@ -132,8 +137,8 @@ export class BlobStore {
   async find(hash: string, mayBeCached = false): Promise<StoredBlob | undefined> {
     if (!isBlobHash(hash)) return undefined;
     const { storage } = this.options;
-    if (!mayBeCached && !(await storage.head(blobKey(hash)))) return undefined;
-    const start = await storage.read(blobKey(hash), { start: 0, end: HEAD_BYTES - 1 });
+    if (!mayBeCached && !(await storage.head(this.keyOf(hash)))) return undefined;
+    const start = await storage.read(this.keyOf(hash), { start: 0, end: HEAD_BYTES - 1 });
     const kind = start && this.kindOf(await collect(start.stream));
     return kind && { hash, size: start.size, type: kind.type, inline: kind.inline };
   }

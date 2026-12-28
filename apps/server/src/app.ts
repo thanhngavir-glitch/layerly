@@ -33,6 +33,7 @@ import {
   registerPsdLibrary,
 } from './modules/psd-library/index.js';
 import { registerPsdDesigns } from './modules/psd-designs/index.js';
+import { registerPsdEffects } from './modules/psd-effects/index.js';
 import { isAllowedOrigin, registerSecurity } from './security.js';
 import { openStorage, StorageError, type ObjectStorage } from './storage/index.js';
 import { RoomManager } from './sync/room-manager.js';
@@ -432,6 +433,11 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     currentUser,
     requireUser,
     hasAllowedOrigin: ({ headers }) => mayConnect(headers),
+  });
+
+  await registerPsdEffects(fastify, {
+    ...{ db: options.db, storage, dataDir: options.config.DATA_DIR, library, requireUser },
+    roleFor: options.roleFor ?? roleFor,
   });
 
   const designs = await registerPsdDesigns(fastify, {

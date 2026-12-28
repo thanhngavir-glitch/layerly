@@ -1,6 +1,7 @@
 import { loadEnv } from '../env.mjs';
 import { loadConfig } from './config.js';
 import { closeDatabase, createDatabase, migrateDatabase } from './db/index.js';
+import { effectFiles, PsdEffects } from './modules/psd-effects/index.js';
 import { PROCESSING_TIMEOUT_MS, PsdLibrary, psdVersionSettings } from './modules/psd-library/index.js';
 import { openStorage } from './storage/index.js';
 
@@ -33,8 +34,10 @@ try {
   });
   if (isPurge) {
     const { entries, originals } = await library.purge(new Date(Date.now() - days * 86_400_000));
+    const files = effectFiles(storage, config.DATA_DIR);
+    const effects = await new PsdEffects({ db, storage, files }).cleanUp();
     console.log(
-      `Removed ${entries} deleted files and ${originals} originals nobody uses any more.`,
+      `Removed ${entries} deleted files and ${originals} originals and ${effects} files of effects that nobody uses any more.`,
     );
   } else {
     const { ready, lost } = await library.rebuild();

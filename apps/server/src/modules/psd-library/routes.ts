@@ -66,7 +66,7 @@ export function attachment(name: string): string {
   return `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`;
 }
 
-type Around = { editors: Editor[]; uploader: Person | null; openComments: number };
+type Around = { editors: Editor[]; uploader: Person | null; openComments: number; effectCount: number };
 const publicAsset = (asset: PsdAsset, role: Role, around: Around) => ({
   id: asset.id,
   projectId: asset.projectId,
@@ -102,12 +102,14 @@ export async function registerPsdRoutes(
     const ids = assets.map(({ id }) => id);
     const editors = await library.team.editors(ids);
     const open = await library.reviews.openInFiles(ids);
+    const effects = await library.effectsOn(ids);
     const names = await library.team.names(assets.map(({ uploadedBy }) => uploadedBy));
     return assets.map((asset) =>
       publicAsset(asset, role, {
         editors: editors.get(asset.id) ?? [],
         uploader: names.get(asset.uploadedBy ?? '') ?? null,
         openComments: open.get(asset.id) ?? 0,
+        effectCount: effects.get(asset.id) ?? 0,
       }),
     );
   };

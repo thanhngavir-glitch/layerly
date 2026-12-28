@@ -2,12 +2,12 @@ import { createHash } from 'node:crypto';
 import { eachOf, StorageError, type Content, type ListedObject, type ObjectStorage } from './types.js';
 
 /** Everything that lasts. Uploads and other files in progress stay where they are. */
-const FOLDERS = ['blobs/', 'snapshots/', 'derived/psd/', 'derived/thumbnails/'];
+const FOLDERS = ['blobs/', 'effects/', 'snapshots/', 'derived/psd/', 'derived/thumbnails/'];
 /** These never change under their key. The others may be made again. */
-const IS_FINAL = /^(blobs|snapshots)\/|^derived\/psd\/[^/]+\/pictures\//;
+const IS_FINAL = /^(blobs|effects|snapshots)\/|^derived\/psd\/[^/]+\/pictures\//;
 /** Whoever finds one takes everything next to it for complete. */
 const IS_MANIFEST = /\/manifest-\d+\.json$/;
-const BLOB = /^blobs\/([0-9a-f]{64})$/;
+const BLOB = /^(?:blobs|effects)\/([0-9a-f]{64})$/;
 const AT_ONCE = 8;
 
 async function* hashing(content: Content, whenDone: (digest: string) => void) {

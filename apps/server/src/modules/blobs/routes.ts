@@ -1,7 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sendObject, type ObjectStorage } from '../../storage/index.js';
 import {
-  blobKey,
   BlobError,
   isBlobHash,
   type BlobErrorCode,
@@ -21,6 +20,8 @@ const STATUS: Record<BlobErrorCode, number> = {
 const CLEANUP_INTERVAL_MS = 3_600_000;
 
 export type BlobRouteOptions<Person extends { id: string }> = {
+  /** The address of the files, without a slash at the end. */
+  path?: string;
   storage: ObjectStorage;
   store: BlobStore;
   /** Answers the request itself and returns nothing when nobody is signed in. */
@@ -34,7 +35,7 @@ type PartParams = { Params: { id: string; part: string } };
 /** Uploading and reading files. Content is always sent as `application/octet-stream`. */
 export async function registerBlobRoutes<Person extends { id: string }>(
   app: FastifyInstance,
-  { storage, store, requireUser, checkType }: BlobRouteOptions<Person>,
+  { path = '/api/blobs', storage, store, requireUser, checkType }: BlobRouteOptions<Person>,
 ): Promise<void> {
   await app.register(async (scope) => {
     // Content goes to disk while it arrives, so it is never held in memory as a whole.
@@ -57,7 +58,7 @@ export async function registerBlobRoutes<Person extends { id: string }>(
       return reply.code(STATUS[error.code]).send({ error: error.code, message: error.message });
     });
 
-    scope.post('/api/blobs', async (request, reply) => {
+    scope.post(path, async (request, reply) => {
       const user = await requireUser(request, reply);
       if (!user) return request.raw.resume() && reply;
       if (Number(request.headers['content-length']) > store.maxBytes) return refuseLarge(store);
@@ -68,7 +69,7 @@ export async function registerBlobRoutes<Person extends { id: string }>(
     });
 
     // Fastify answers HEAD requests from the same route.
-    scope.get<{ Params: { hash: string } }>('/api/blobs/:hash', async (request, reply) => {
+    scope.get<{ Params: { hash: string } }>(`${path}/:hash`, async (request, reply) => {
       if (!(await requireUser(request, reply))) return reply;
       const blob = await store.find(request.params.hash, true);
       if (!blob) return reply.code(404).send({ error: 'not_found' });
@@ -77,14 +78,14 @@ export async function registerBlobRoutes<Person extends { id: string }>(
         .header('content-disposition', blob.inline ? 'inline' : 'attachment');
       return sendObject(request, reply, {
         storage,
-        key: blobKey(blob.hash),
+        key: store.keyOf(blob.hash),
         type: blob.type,
         version: blob.hash,
         cacheControl: 'private, max-age=31536000, immutable',
       });
     });
 
-    scope.post('/api/blobs/uploads', async (request, reply) => {
+    scope.post(`${path}/uploads`, async (request, reply) => {
       const user = await requireUser(request, reply);
       if (!user) return reply;
       const { size, sha256 } = (request.body ?? {}) as { size?: unknown; sha256?: unknown };
@@ -97,22 +98,22 @@ export async function registerBlobRoutes<Person extends { id: string }>(
       if (blob) return reply.send({ blob: { hash: blob.hash, size: blob.size, type: blob.type } });
       return reply.code(201).send(await store.startUpload(user.id, size as number, sha256));
     });
-    scope.get<UploadParams>('/api/blobs/uploads/:id', async (request, reply) => {
+    scope.get<UploadParams>(`${path}/uploads/:id`, async (request, reply) => {
       const user = await requireUser(request, reply);
       return user ? store.uploadStatus(user.id, request.params.id) : reply;
     });
-    scope.put<PartParams>('/api/blobs/uploads/:id/parts/:part', async (request, reply) => {
+    scope.put<PartParams>(`${path}/uploads/:id/parts/:part`, async (request, reply) => {
       const user = await requireUser(request, reply);
       if (!user) return request.raw.resume() && reply;
       const { id, part } = request.params;
       return store.savePart(user.id, id, Number(part), contentOf(request), checkFor(user));
     });
-    scope.post<UploadParams>('/api/blobs/uploads/:id/complete', async (request, reply) => {
+    scope.post<UploadParams>(`${path}/uploads/:id/complete`, async (request, reply) => {
       const user = await requireUser(request, reply);
       if (!user) return reply;
       return reply.code(201).send(await store.completeUpload(user.id, request.params.id, checkFor(user)));
     });
-    scope.delete<UploadParams>('/api/blobs/uploads/:id', async (request, reply) => {
+    scope.delete<UploadParams>(`${path}/uploads/:id`, async (request, reply) => {
       const user = await requireUser(request, reply);
       if (!user) return reply;
       await store.cancelUpload(user.id, request.params.id);

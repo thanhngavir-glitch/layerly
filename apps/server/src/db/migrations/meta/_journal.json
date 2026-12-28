@@ -50,6 +50,13 @@
       "when": 1798209000000,
       "tag": "0006_psd_designs",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798440000000,
+      "tag": "0007_psd_effects",
+      "breakpoints": true
     }
   ]
 }

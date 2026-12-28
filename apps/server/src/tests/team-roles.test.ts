@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { makeWebp } from '@design-studio/effects/samples';
 import { makePsd } from '@design-studio/psd-io/samples';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
@@ -102,6 +103,18 @@ const newThread = async (kind: keyof typeof discussions) => {
   return { at, comment: `${at}/replies/${thread.comments[0].id}` };
 };
 
+const newEffect = async () => {
+  const frame = { width: 4, height: 4, color: [1, 2, 3, 255] as const };
+  const content = makeWebp({ width: 4, height: 4, frames: [frame, frame] });
+  const { hash } = await made(call(owner, 'POST', '/effect-files', content));
+  return { kind: 'picture', name: 'Glow', files: [{ role: 'picture', name: 'a.webp', hash }] };
+};
+/** The address of an effect that lies on a file. */
+const addedEffect = async () => {
+  const to = `/psds/${(await newPsd()).id}/effects`;
+  return `${to}/${(await made(call(owner, 'POST', to, await newEffect()))).id}`;
+};
+
 type Ability = {
   allowed: readonly AccountRole[];
   /** The reason that is given to everybody else. */
@@ -154,6 +167,17 @@ const libraryWrites: Record<string, (who: Person) => Promise<Reply>> = {
   'POST /api/psds/links': async (who) => {
     const { id: psdId, hash } = await newPsd();
     return call(who, 'POST', '/psds/links', { links: [{ id: randomUUID(), psdId, hash }] });
+  },
+  'POST /api/psds/:psdId/effects': async (who) =>
+    call(who, 'POST', `/psds/${(await newPsd()).id}/effects`, await newEffect()),
+  'PATCH /api/psds/:psdId/effects/:effectId': async (who) =>
+    call(who, 'PATCH', await addedEffect(), { look: { x: 5 } }),
+  'DELETE /api/psds/:psdId/effects/:effectId': async (who) =>
+    call(who, 'DELETE', await addedEffect()),
+  'POST /api/psds/:psdId/effects/:effectId/restore': async (who) => {
+    const effect = await addedEffect();
+    await made(call(owner, 'DELETE', effect));
+    return call(who, 'POST', `${effect}/restore`);
   },
 };
 /** These change nothing in the library, or only what somebody has or wrote themselves. */
@@ -242,6 +266,7 @@ const abilities: Record<string, Ability> = {
     tries: {
       ...libraryWrites,
       'POST /api/blobs': (who) => call(who, 'POST', '/blobs', makeFile()),
+      'POST /api/effect-files': (who) => call(who, 'POST', '/effect-files', makeFile()),
       'an upload in parts': async (who) => {
         const content = makeFile();
         const upload = { size: content.length, sha256: sha256(content) };
@@ -273,6 +298,9 @@ const abilities: Record<string, Ability> = {
       'a file': lookAt(''),
       versions: lookAt('/versions'),
       comments: lookAt('/comments'),
+      effects: lookAt('/effects'),
+      'an export of effects': async (who) =>
+        call(who, 'GET', (await addedEffect()).replace(/[^/]+$/, 'export')),
       'a download': lookAt('/original'),
     },
   },

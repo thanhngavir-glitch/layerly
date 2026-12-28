@@ -7,6 +7,7 @@ import { capabilitiesOf } from '../permissions/index.js';
 import { projects } from '../projects/tables.js';
 import { BlobError, type BlobStore } from '../blobs/index.js';
 import { psdDesigns } from '../psd-designs/tables.js';
+import { countEffects } from '../psd-effects/service.js';
 import { eachOf, StorageError, type ObjectStorage } from '../../storage/index.js';
 import { PsdQueue, type QueueLog } from './queue.js';
 import { ProcessingError, runWorker, type WorkerLimits } from './run-worker.js';
@@ -51,8 +52,8 @@ export type NewPsd = {
 };
 export type OnConflict = 'replace' | 'keep-both';
 export type AddResult = { asset: PsdAsset } | { taken: PsdAsset };
-/** What is different in a folder: the files, or only what people say about them. */
-export type LibraryChange = { projectId: string; comments?: true };
+/** What is different in a folder: the files, or only what people say about them or lay on them. */
+export type LibraryChange = { projectId: string; comments?: true; effects?: true };
 export type DiscussedVersion = {
   id: string;
   number: number;
@@ -144,6 +145,11 @@ export class PsdLibrary {
   /** The same for comments. Computers that follow files have nothing to do then. */
   commented(projectId: string): void {
     this.changes.emit('change', { projectId, comments: true } satisfies LibraryChange);
+  }
+
+  /** And for the effects on a file, which are not a part of it either. */
+  effectsChanged(projectId: string): void {
+    this.changes.emit('change', { projectId, effects: true } satisfies LibraryChange);
   }
 
   /** Somebody may do more or less than before, or was locked out. */
@@ -254,6 +260,11 @@ export class PsdLibrary {
       const file = files.get(assetId);
       return file ? [{ ...file, versions, bytes }] : [];
     });
+  }
+
+  /** How many effects lie on each of these files. */
+  async effectsOn(assetIds: readonly string[]): Promise<Map<string, number>> {
+    return countEffects(this.db, assetIds);
   }
 
   // ---- Changing

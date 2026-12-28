@@ -1,6 +1,6 @@
 # Nơi để file: ổ đĩa hoặc S3
 
-App lưu dữ liệu ở hai chỗ. PostgreSQL giữ tài khoản, danh sách file, comment và những thay đổi mới nhất của tài liệu. Phần còn lại là file: ảnh và PSD gốc, gồm cả các phiên bản cũ của PSD (`blobs/`), snapshot tài liệu (`snapshots/`), ảnh layer và ảnh xem trước (`derived/psd/`), ảnh thu nhỏ (`derived/thumbnails/`).
+App lưu dữ liệu ở hai chỗ. PostgreSQL giữ tài khoản, danh sách file, comment và những thay đổi mới nhất của tài liệu. Phần còn lại là file: ảnh và PSD gốc, gồm cả các phiên bản cũ của PSD (`blobs/`), file gốc của hiệu ứng động đặt trên PSD (`effects/`), snapshot tài liệu (`snapshots/`), ảnh layer và ảnh xem trước (`derived/psd/`), ảnh thu nhỏ (`derived/thumbnails/`).
 
 `STORAGE_DRIVER` chọn nơi để file:
 
@@ -27,7 +27,7 @@ MinIO ở đây **chỉ để phát triển và test**. Dự án gốc đã lưu
 App không tự tạo bucket. Khi khởi động, app kiểm bucket có truy cập được không và dừng với lý do rõ ràng nếu không được.
 
 1. Tạo bucket, chặn mọi truy cập công khai.
-2. **Bật versioning.** Khi lỡ xóa hoặc ghi đè, bản cũ vẫn lấy lại được. Bản sao lưu của app không chứa ảnh và PSD gốc, nên versioning là lớp bảo vệ duy nhất cho chúng.
+2. **Bật versioning.** Khi lỡ xóa hoặc ghi đè, bản cũ vẫn lấy lại được. Bản sao lưu của app không chứa ảnh, PSD gốc và file hiệu ứng, nên versioning là lớp bảo vệ duy nhất cho chúng.
 3. Đặt lifecycle rule: xóa phiên bản cũ sau 30 ngày, và hủy multipart upload dở sau 7 ngày. App cũng tự hủy upload dở của nó sau 24 giờ.
 4. Tạo khóa chỉ dùng được với bucket này:
 
@@ -96,7 +96,7 @@ docker compose -f infra/docker-compose.yml run --rm app node apps/server/dist/st
 
 ## Sao lưu và khôi phục khi dùng S3
 
-`pnpm share:backup` và `infra/backup.sh` lưu database vào máy, đồng thời đẩy lên `backups/<thời điểm>/` trong cùng bucket và giữ 14 bản. Bản trên bucket có kèm snapshot tài liệu của lúc đó, vì app xóa snapshot cũ sau 24 giờ. Ảnh và PSD gốc không được chép thêm lần nữa vì đã ở trong bucket.
+`pnpm share:backup` và `infra/backup.sh` lưu database vào máy, đồng thời đẩy lên `backups/<thời điểm>/` trong cùng bucket và giữ 14 bản. Bản trên bucket có kèm snapshot tài liệu của lúc đó, vì app xóa snapshot cũ sau 24 giờ. Ảnh, PSD gốc và file hiệu ứng không được chép thêm lần nữa vì đã ở trong bucket.
 
 Bản sao lưu nằm cùng bucket với dữ liệu, nên không bảo vệ được khi mất cả bucket hoặc lộ khóa. Hãy bật versioning, và thỉnh thoảng chép thư mục `backups/` trên máy sang nơi khác.
 
@@ -129,5 +129,7 @@ pnpm share
 ## Kiến trúc trong code
 
 Mọi module dùng interface `ObjectStorage` trong `apps/server/src/storage/`, có hai bản cài là `local.ts` và `s3.ts`. Cả hai chạy chung một bộ test trong `storage.test.ts`. SDK mặc định gửi loại checksum mới mà vài dịch vụ tương thích không nhận, nên app tắt nó và gửi `Content-MD5` thay thế.
+
+File hiệu ứng để riêng trong `effects/`, vì app xóa chúng sau 24 giờ khi không hiệu ứng nào còn dùng. Ảnh trong `blobs/` có thể thuộc về một file thiết kế nên không bao giờ bị xóa. Khi lưu trên ổ đĩa, bản sao lưu gồm toàn bộ `DATA_DIR` trừ `derived/`, nên có cả `effects/`.
 
 Đã kiểm với MinIO `2025-10-15`. Chưa kiểm với AWS S3 thật và các dịch vụ khác.
