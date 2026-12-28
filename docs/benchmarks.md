@@ -151,6 +151,22 @@ Năm client cùng sửa một file thiết kế, đo từ lúc gửi đến lúc
 
 Cả 8 file đã được sắp xếp thử rồi xuất cả canvas. Ảnh xuất ra trùng với ảnh ghép riêng bằng Node, không điểm ảnh nào lệch quá 1/255.
 
+### Hiệu ứng động trên PSD
+
+Đo ngày 2026-12-28 bằng `pnpm bench:effects` trên cùng máy, màn hình 2x, trình duyệt chạy ở chế độ không cửa sổ. PSD 1080 × 1920 có 40 layer, trong đó 4 layer dùng Multiply. 20 hiệu ứng nằm xen giữa các layer, 5 cái hòa màu Additive. Số là frame mỗi giây khi đứng yên / khi đang di chuyển ảnh.
+
+| 20 hiệu ứng | Chromium | Firefox | WebKit |
+|---|---:|---:|---:|
+| Không có hiệu ứng | 60 / 60 | 118 / 119 | 60 / 58 |
+| 20 WebP nhỏ, 180 × 164, 75 frame | 60 / 60 | 106 / 99 | 59 / 59 |
+| 17 WebP nhỏ và 3 WebP 1080 × 1080, 372 frame | 60 / 60 | 106 / 106 | 60 / 60 |
+| 20 nhân vật Spine (10 bản 3.8, 10 bản 4.2), mỗi nhân vật 60 mesh, 1.920 tam giác | 60 / 60 | 119 / 120 | 58 / 59 |
+
+- Máy đang chạy nhiều chương trình khác nên số của Firefox và WebKit dao động mạnh. Khi tải của máy trên 10, cảnh có 3 WebP lớn xuống còn 28–75 trên Firefox và 38–51 trên WebKit, cảnh 20 WebP nhỏ xuống tới 31 trên WebKit. Chromium giữ 60 trong mọi lần đo bản cuối.
+- Lúc nhiều nhất có khoảng 220 MB ảnh đã giải nén trong bộ nhớ, kể cả ảnh layer. Riêng 3 WebP lớn nếu giải nén hết sẽ cần khoảng 5,2 GB. App chỉ giải nén trước vài frame, và giữ lại cả vòng chỉ với hiệu ứng nhỏ, tối đa 96 MB cho cả trang.
+- Ảnh được giải nén trong worker, vì Safari giải nén ngay trên luồng của trang: cảnh có 3 WebP lớn khi đó chỉ đạt 23 frame mỗi giây.
+- Hiệu ứng được vẽ thẳng vào canvas của trang xem PSD, không xếp nhiều canvas chồng lên nhau. Additive và layer có blend mode nằm trên hiệu ứng phải trộn màu với phần bên dưới, điều mà các canvas riêng không làm được. Cách xếp nhiều canvas chưa được đo.
+
 ### Mở PSD thành file thiết kế
 
 Đo ngày 2026-12-25 trên app thật: tải file lên, bấm **Open as design file**, rồi so với ảnh ghép mà Photoshop lưu trong PSD. Mỗi file được so hai lần, một lần với ảnh export PNG 1x và một lần với ảnh chụp canvas ở 100%. Hai cách và cả ba engine cho cùng số. "Lệch" tính như bảng độ khớp ở trên, ngưỡng 0,5%.

@@ -45,6 +45,7 @@ Layerly runs in the browser and on your own server. Several people can draw in t
 - **Feedback on every version**, pinned to the picture, without touching the file
 - **Pick the version to keep** and let the others be deleted a few days later
 - **Use PSD layers in a design** one by one, or open a whole PSD as a design file
+- **Play animated effects on a PSD.** Drop a WebP, GIF, APNG, a PNG sequence or a Spine 3.8 or 4.2 export between its layers. Developers download the original files together with a description of where each effect belongs
 
 Layerly stores and passes on the exact bytes that Photoshop saved. It does not modify PSD files.
 
@@ -156,3 +157,5 @@ These guides are in Vietnamese for now: [using the demo and the PSD library](doc
 ## License
 
 [MIT](LICENSE). The fonts and icons in this repository keep their own licenses, which are next to them in [`apps/web/public`](apps/web/public).
+
+**Spine is not covered by the MIT license.** To play Spine files, Layerly installs `@esotericsoftware/spine-core`, `@pixi-spine/base` and `@pixi-spine/runtime-3.8` from npm. They are under the [Spine Runtimes License](apps/web/public/licenses/spine-runtimes.txt), which asks that everyone who uses a product with these runtimes has a [Spine license](https://esotericsoftware.com/spine-purchase) of their own. None of their code is in this repository, and browsers only load it when a PSD has a Spine effect. Without a Spine license, take out these packages, the folder [`psd-effects/spine`](apps/web/src/features/psd-effects/spine) and the two places that load it before you use or pass on a build.

@@ -45,6 +45,8 @@ Mỗi tài khoản có một vai trò. Admin chọn ở cột **Role** của tra
 | Xóa góp ý của người khác                                     | có              | có       | có       |         |         |
 | Tải lên, lưu bản mới, khôi phục, đổi tên, xóa trong kho PSD  | có              | có       | có       |         | có      |
 | Lưu file thiết kế vào PSD (**Save to PSD**)                  | có              | có       | có       |         | có      |
+| Thêm, sửa, xóa hiệu ứng động trên PSD                        | có              | có       | có       |         | có      |
+| Xem và export hiệu ứng động                                  | có              | có       | có       | có      | có      |
 | Xem, tải về, xuất ảnh, đưa layer PSD vào file thiết kế       | có              | có       | có       | có      | có      |
 | Chọn phiên bản PSD để giữ, các bản khác bị xóa sau 3 ngày    | có              | có       | có       |         |         |
 | Trang **Reviews**                                            | có              | có       | có       |         |         |
@@ -199,6 +201,37 @@ Mở PSD là thấy góp ý ghim ngay trên ảnh, và đọc, trả lời, đá
 - Bản còn góp ý chưa xong không bị dọn khi quá hạn 20 bản/90 ngày, nhưng vẫn bị xóa khi có người chọn bản khác. Bản chỉ còn góp ý đã xong thì được dọn như thường, cùng các góp ý đó.
 
 **Reviews** ở thanh trái (Admin, Boss, Lead) liệt kê các bản vừa được lưu trong toàn kho, mới nhất ở trên. Nhãn **New** là bản của người khác từ sau lần bạn xem trước. Tab **With unresolved comments** chỉ hiện bản còn việc phải sửa. Bấm một dòng thì mở chính file đó; bản cũ không còn góp ý chưa xong thì mở ở trang riêng. Tab **Waiting for a pick** liệt kê các file có bản cũ chưa ai chọn và dung lượng chúng chiếm, nặng nhất ở trên.
+
+### Đặt hiệu ứng động lên PSD
+
+Mở PSD rồi thả file hiệu ứng vào ảnh, hoặc bấm **+** ở tab **Effects** bên phải. Mọi người đang mở file thấy hiệu ứng chạy ngay tại chỗ, không phải tải lại. Hiệu ứng không nằm trong PSD: file PSD, các phiên bản và máy đã nối không đổi gì.
+
+App nhận bốn loại:
+
+- **Ảnh động:** WebP, GIF hoặc APNG.
+- **Chuỗi PNG đánh số**, ví dụ `glow_001.png`, `glow_002.png`. Thả cả thư mục cũng được. Số hình mỗi giây chọn lúc thêm, sửa sau được.
+- **Spine 3.8 và 4.2:** thả cùng lúc `.skel`, `.skel.bytes` hoặc `.json`, `.atlas` hoặc `.atlas.txt`, và mọi ảnh của atlas. Thiếu ảnh hay sai phiên bản thì app nói rõ trước khi lưu.
+- **File khác**, ví dụ `.unitypackage`: app chỉ giữ để tải về, và cần một ảnh động đi kèm để cho thấy nó trông thế nào.
+
+| Muốn                          | Cách làm                                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Di chuyển                     | Kéo trên ảnh, dùng phím mũi tên (giữ `⇧` để đi 10 pixel), hoặc nhập X, Y.                                   |
+| Phóng to, xoay                | Kéo góc hoặc núm tròn phía trên. Giữ `⇧` để xoay từng 15°.                                                  |
+| Đặt xuống dưới một layer      | Kéo dòng **FX** màu tím trong danh sách layer bên trái tới chỗ cần, kể cả vào hay ra khỏi group.            |
+| Lùi, tiến từng layer          | `⌘[` và `⌘]`, hoặc chuột phải. App bỏ qua layer không có gì ở chỗ hiệu ứng.                                  |
+| Xuống dưới cùng, lên trên cùng | `[` và `]`.                                                                                                 |
+| Chỉ đúng layer trên ảnh       | Bấm ô đang ghi **On top of everything**, chọn **Below a layer…** hoặc **Above a layer…**, rồi bấm vào layer. |
+| Đổi độ mờ, cách hòa màu, tốc độ, độ trễ | Tab **Effects**, khi hiệu ứng đang được chọn. Spine có thêm animation và skin.                      |
+| Nhân đôi, xóa, hoàn tác       | `⌘D`, `Delete`, `⌘Z`.                                                                                       |
+| Dừng, chạy lại từ đầu         | `P` và `⇧P`, hoặc hai nút ở thanh công cụ.                                                                  |
+| Lấy file cho game             | **Export** trong tab **Effects**.                                                                           |
+
+- **File export** là một zip có đúng các file gốc, từng byte, và `effects.json` ghi vị trí, tỉ lệ, góc xoay, cách hòa màu, tốc độ, animation, skin, layer nằm ngay bên dưới và thứ tự vẽ. Đơn vị và gốc tọa độ được ghi ngay trong file đó.
+- **PSD có phiên bản mới** thì hiệu ứng vẫn còn. Nếu layer mà hiệu ứng bám vào không còn, hiệu ứng nằm trên cùng và có dấu cảnh báo.
+- Hiệu ứng trong một group chịu mask và độ mờ của group, và ẩn cùng group.
+- Viền Spine quá tối hoặc quá sáng: đổi ô **Premultiplied colors**.
+- Ai bật chế độ giảm chuyển động trong hệ điều hành thì hiệu ứng đứng yên lúc mở, bấm `P` để chạy.
+- Dev xem và export được, nhưng không thêm hay sửa. Xóa nhầm thì bấm `⌘Z` khi trang còn mở. App xóa hẳn file của hiệu ứng sau 24 giờ.
 
 ### Sửa PSD trên web rồi lưu lại vào PSD
 
