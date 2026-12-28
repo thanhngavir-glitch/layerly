@@ -63,6 +63,8 @@ const keyOf = (name: string) => name.split(/[/\\]/).at(-1)!.normalize('NFC').toL
 /** A Spine skeleton that plays one of its animations. */
 export class SpineMedia implements EffectMedia {
   readonly isBroken = false;
+  /** Its box is that of the skeleton as it was drawn, and an animation can reach further. */
+  readonly staysInBox = false;
   readonly choices: { animations: readonly string[]; skins: readonly string[] };
   private parts: SpinePart[] = [];
   private pages: { of: Map<string, any>; release: () => void };

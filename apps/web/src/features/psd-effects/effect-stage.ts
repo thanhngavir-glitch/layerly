@@ -77,7 +77,7 @@ export class EffectStage {
           isMoving = true;
           continue;
         }
-        if (!media || !isInView(look, media.box, view)) continue;
+        if (!media || !isInView(look, media, view)) continue;
         isMoving = media.goTo(mine, look) || isMoving;
         if (media.isBroken) this.report(id, 'failed');
       }
@@ -88,7 +88,7 @@ export class EffectStage {
     const { ck, canvas, view } = context;
     for (const { id, look } of this.bySlot.get(key) ?? []) {
       const media = this.loaded.get(id)?.media;
-      if (!media || this.waiting.has(id) || !isInView(look, media.box, view)) continue;
+      if (!media || this.waiting.has(id) || !isInView(look, media, view)) continue;
       canvas.save();
       canvas.translate(look.x, look.y);
       canvas.rotate(look.rotation, 0, 0);
@@ -164,8 +164,6 @@ async function openMedia(effect: Effect, onReady: () => void): Promise<EffectMed
   return SpineMedia.open(effect, onReady);
 }
 
-/** A skeleton may not say how large it is, and then it is always drawn. */
-function isInView(look: EffectLook, box: Rect, view: Rect): boolean {
-  if (box.width === 0 || box.height === 0) return true;
-  return intersectRect(boundsOf(look, box), view) !== undefined;
+function isInView(look: EffectLook, { box, staysInBox }: EffectMedia, view: Rect): boolean {
+  return !staysInBox || intersectRect(boundsOf(look, box), view) !== undefined;
 }

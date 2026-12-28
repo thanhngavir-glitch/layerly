@@ -11,6 +11,8 @@ import { SharedThings, type Lease } from './shared.js';
 export interface EffectMedia {
   /** How large it is, seen from its pivot. */
   readonly box: Rect;
+  /** Whether nothing of it is ever drawn outside of its box. */
+  readonly staysInBox: boolean;
   /** Goes to a moment, in the seconds of the effect. Returns whether something will still move. */
   goTo(time: number, look: EffectLook): boolean;
   /** `paint` has the opacity and the blending of the effect. */
@@ -41,6 +43,7 @@ let pixel: OffscreenCanvasRenderingContext2D | undefined;
 
 /** An animated picture or a sequence. */
 export class PictureMedia implements EffectMedia {
+  readonly staysInBox = true;
   private readonly player: FramePlayer;
   private texture?: { image: any; version: number; gpu: any };
 
