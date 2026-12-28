@@ -14,6 +14,7 @@
     "bench:components": "tsx packages/engine/scene/src/bench.ts",
     "bench:render": "playwright test --config playwright.bench.config.ts",
     "bench:layers": "node scripts/bench-layers.mjs",
+    "bench:effects": "tsx scripts/bench-effects.mts",
     "build:wasm": "wasm-pack build crates/layout --target web --out-dir ../../packages/engine/layout-wasm",
     "demo": "node scripts/demo.mjs",
     "demo:stop": "node scripts/demo-stop.mjs",
