@@ -37,6 +37,7 @@ export type SourceMask = {
 
 export type SourceLayer = {
   id: number;
+  photoshopId?: number;
   name: string;
   kind: PsdNodeKind;
   visible: boolean;
@@ -126,6 +127,7 @@ export function openPsd(bytes: Uint8Array, limits: PsdLimits = DEFAULT_LIMITS): 
     if (kind === 'fill' && !solid && isEmpty) warnings.add('fill');
     return {
       id,
+      ...(layer.id !== undefined && { photoshopId: layer.id }),
       name,
       kind,
       visible: !layer.hidden,

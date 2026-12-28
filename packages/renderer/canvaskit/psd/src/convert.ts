@@ -101,8 +101,12 @@ export async function convertPsd(
   };
 }
 
-function describe({ id, name, kind, visible, locked, opacity, blend, clipped }: SourceLayer) {
-  return { id, name, kind, visible, ...(locked && { locked }), opacity, blend, clipped };
+function describe({ id, photoshopId, name, kind, visible, locked, ...look }: SourceLayer) {
+  const { opacity, blend, clipped } = look;
+  return {
+    ...{ id, ...(photoshopId !== undefined && { photoshopId }), name, kind, visible },
+    ...{ ...(locked && { locked }), opacity, blend, clipped },
+  };
 }
 
 async function convertMask(

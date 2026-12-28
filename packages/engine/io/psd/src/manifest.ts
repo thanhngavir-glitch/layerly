@@ -12,6 +12,11 @@ export type PsdMask = { picture?: PsdPicture; outside: number };
 export type PsdNode = {
   /** The place in the file, counted from the back. The same file always gives the same numbers. */
   id: number;
+  /**
+   * The number that Photoshop gave to the layer. It stays when the layer moves or gets another
+   * name. Missing in files that were processed before it was read, and where Photoshop wrote none.
+   */
+  photoshopId?: number;
   name: string;
   kind: PsdNodeKind;
   visible: boolean;

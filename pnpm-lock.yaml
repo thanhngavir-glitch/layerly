@@ -266,6 +266,9 @@ importers:
       '@design-studio/document':
         specifier: workspace:*
         version: link:../../packages/document
+      '@design-studio/effects':
+        specifier: workspace:*
+        version: link:../../packages/engine/effects
       '@design-studio/psd-design':
         specifier: workspace:*
         version: link:../../packages/engine/psd-design
@@ -299,6 +302,9 @@ importers:
       fastify:
         specifier: 5.12.10
         version: 5.12.10
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
       pino:
         specifier: 10.4.0
         version: 10.4.0
@@ -406,6 +412,12 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@22.10.2)(vite@8.4.5(@types/node@22.10.2)(esbuild@0.28.2)(tsx@4.19.2))
+
+  packages/engine/effects:
+    dependencies:
+      '@design-studio/psd-io':
+        specifier: workspace:*
+        version: link:../io/psd
 
   packages/engine/geometry: {}
 

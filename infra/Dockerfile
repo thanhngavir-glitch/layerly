@@ -6,6 +6,7 @@ COPY apps/server/package.json apps/server/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/document/package.json packages/document/package.json
 COPY packages/engine/editor/package.json packages/engine/editor/package.json
+COPY packages/engine/effects/package.json packages/engine/effects/package.json
 COPY packages/engine/geometry/package.json packages/engine/geometry/package.json
 COPY packages/engine/io/package.json packages/engine/io/package.json
 COPY packages/engine/psd-design/package.json packages/engine/psd-design/package.json
@@ -34,6 +35,7 @@ COPY --from=build --chown=designstudio:designstudio /app/apps/server/src/db/migr
 COPY --from=build --chown=designstudio:designstudio /app/apps/web/dist ./apps/web/dist
 COPY --from=build --chown=designstudio:designstudio /app/packages/document/dist ./packages/document/dist
 COPY --from=build --chown=designstudio:designstudio /app/packages/engine/io/psd ./packages/engine/io/psd
+COPY --from=build --chown=designstudio:designstudio /app/packages/engine/effects ./packages/engine/effects
 COPY --from=build --chown=designstudio:designstudio /app/packages/engine/geometry ./packages/engine/geometry
 COPY --from=build --chown=designstudio:designstudio /app/packages/engine/scene ./packages/engine/scene
 COPY --from=build --chown=designstudio:designstudio /app/packages/engine/psd-design ./packages/engine/psd-design
