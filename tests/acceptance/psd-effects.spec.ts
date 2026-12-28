@@ -137,6 +137,55 @@ test('effects play between the layers, for everybody and after a reload', async 
   await expect(card(second, 'a.psd')).toContainText('4 effects');
 });
 
+test('soft effects have the right colors from their first round on', async ({ first, folder }) => {
+  await openInViewer(first, folder, poster());
+  await showEffects(first);
+  const [GLOW, SPARK]: Rgba[] = [
+    [240, 120, 0, 128],
+    [0, 60, 200, 64],
+  ];
+  // The second frame only changes a part of the first one. It stays until the test is over.
+  const soft: MadeAnimation = {
+    ...{ width: 80, height: 60 },
+    frames: [
+      { width: 80, height: 60, color: GLOW, duration: 100 },
+      { x: 20, y: 10, width: 40, height: 40, color: SPARK, duration: 60_000, isBlended: false },
+    ],
+  };
+  const over = ([red, green, blue, alpha]: Rgba, below: Rgba, isAdditive: boolean): Rgba => {
+    const share = alpha / 255;
+    const mix = (color: number, at: number) =>
+      Math.min(255, color * share + below[at]! * (isAdditive ? 1 : 1 - share));
+    return [mix(red, 0), mix(green, 1), mix(blue, 2), 255];
+  };
+  const isRight = async (isAdditive: boolean) => {
+    // On the white page and on the blue card, next to the changed part and within it.
+    for (const [x, y, color, below] of [
+      ...([
+        [170, 150, GLOW, WHITE],
+        [230, 150, GLOW, BLUE],
+      ] as const),
+      ...([[200, 150, SPARK, BLUE]] as const),
+    ])
+      await expect
+        .poll(async () => near(await colorAt(first, x, y), over(color, below, isAdditive), 4))
+        .toBe(true);
+  };
+  for (const [name, make] of [
+    ['soft.webp', makeWebp],
+    ['soft.png', makeApng],
+  ] as const) {
+    await add(first, [file(name, make(soft))]);
+    await isRight(false);
+    await button(first, 'Blending: Normal').click();
+    await first.page.getByRole('menuitemcheckbox', { name: 'Additive' }).click();
+    await isRight(true);
+    await first.canvas.focus();
+    await first.press('Delete');
+    await expect(effects(first)).toHaveCount(0);
+  }
+});
+
 test('effects can be moved, turned, copied and deleted, and all of it taken back', async ({
   first,
   folder,

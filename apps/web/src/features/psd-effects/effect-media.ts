@@ -85,16 +85,18 @@ export class PictureMedia implements EffectMedia {
     // The textures of a graphics context that was lost are gone with it.
     if (this.texture?.gpu !== gpu) this.texture = undefined;
     const { width, height } = this.animation;
+    // Browsers undo the premultiplying when they copy a canvas, but not with these pictures.
+    const isPremultiplied = current.source instanceof ImageBitmap;
     if (!this.texture) {
       const info = {
         ...{ width, height, colorType: ck.ColorType.RGBA_8888 },
         ...{ alphaType: ck.AlphaType.Premul, colorSpace: ck.ColorSpace.SRGB },
       };
-      const image = surface.makeImageFromTextureSource(current.source, info, true);
+      const image = surface.makeImageFromTextureSource(current.source, info, isPremultiplied);
       if (!image) return;
       this.texture = { image, version: current.version, gpu };
     } else if (this.texture.version !== current.version) {
-      surface.updateTextureFromSource(this.texture.image, current.source, true);
+      surface.updateTextureFromSource(this.texture.image, current.source, isPremultiplied);
       this.texture.version = current.version;
     }
     const { x, y } = this.box;
