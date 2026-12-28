@@ -87,6 +87,7 @@ async function layBelow(person: Person, layer: string): Promise<void> {
   const { page } = person;
   await button(person, /^Lies:/).click();
   await page.getByRole('menuitem', { name: 'Below a layer…' }).click();
+  await button(person, 'Choose from a list').click();
   const picker = page.getByRole('dialog', { name: 'Lay below' });
   await picker.getByRole('searchbox').fill(layer);
   await picker.getByRole('option', { name: layer, exact: true }).click();
@@ -473,4 +474,174 @@ test('a skeleton that cannot be played is explained', async ({ first, folder }) 
   const [skeleton, ...others] = spineFiles({ isBinary: true });
   const cut = { ...skeleton!, buffer: skeleton!.buffer.subarray(0, 60) };
   expect(await reasonFor([cut, ...others])).toContain('cannot be read');
+});
+
+/** A page with a group. The hole is as large as the page and only has pixels at its edge. */
+const scene = () =>
+  psd('a.psd', [
+    box('Back', 0, 0, 400, 300, WHITE),
+    {
+      name: 'Popup',
+      children: [box('Panel', 140, 80, 120, 140, VIOLET), box('Card', 180, 100, 100, 100, BLUE)],
+    },
+    box('Far', 10, 10, 30, 30, LIME),
+    box('Hole', 0, 0, 400, 300, (x, y) => (x < 5 || y < 5 ? RED : [0, 0, 0, 0])),
+  ]);
+const row = ({ page }: Person, name: string) =>
+  page.getByRole('tree', { name: 'Layers' }).getByRole('treeitem', { name, exact: true });
+const GLOW = 'glow, effect';
+const shows = (person: Person, x: number, y: number, color: Rgba) =>
+  expect.poll(async () => near(await colorAt(person, x, y), color)).toBe(true);
+const addGlow = (person: Person) => add(person, [file('glow.webp', makeWebp(blinking(RED, RED)))]);
+/** Drags with the mouse. `at` is the height within the row, from 0 to 1. */
+const dragRow = async (person: Person, name: string, target: string, at: number) =>
+  row(person, name).dragTo(row(person, target), { targetPosition: { x: 60, y: 32 * at } });
+
+test('an effect is a row between the layers and can be dragged there', async ({
+  first,
+  dev,
+  folder,
+}) => {
+  const id = await openInViewer(first, folder, scene());
+  await showEffects(first);
+  await addGlow(first);
+  await goTo(dev, `/psd/${id}`);
+  await layersAreDrawn(dev);
+  await row(first, 'Popup').locator('.layer__twisty').click();
+  await expect
+    .poll(() => first.outline())
+    .toEqual([...[GLOW, 'Hole', 'Far', 'Popup', '-Card', '-Panel', 'Back']]);
+
+  // Between two layers of a group, then out of it, then to its front from the middle of its row.
+  await dragRow(first, GLOW, 'Card', 0.85);
+  await expect
+    .poll(() => first.outline())
+    .toEqual([...['Hole', 'Far', 'Popup', '-Card', `-${GLOW}`, '-Panel', 'Back']]);
+  for (const person of [first, dev]) {
+    await shows(person, 210, 150, BLUE);
+    await shows(person, 170, 150, RED);
+  }
+  await dragRow(first, GLOW, 'Back', 0.15);
+  await expect
+    .poll(() => first.outline())
+    .toEqual([...['Hole', 'Far', 'Popup', '-Card', '-Panel', GLOW, 'Back']]);
+  for (const person of [first, dev]) await shows(person, 170, 150, VIOLET);
+  await dragRow(first, GLOW, 'Popup', 0.5);
+  await expect
+    .poll(() => first.outline())
+    .toEqual([...['Hole', 'Far', 'Popup', `-${GLOW}`, '-Card', '-Panel', 'Back']]);
+  await shows(dev, 210, 150, RED);
+  await first.press('ControlOrMeta+z');
+  await shows(dev, 170, 150, VIOLET);
+  await first.press('ControlOrMeta+Shift+z');
+  await shows(dev, 210, 150, RED);
+
+  // Both lists select the same, and layers can still be dragged.
+  await row(first, 'Far').click();
+  await expect(effect(first, 'glow')).toHaveAttribute('aria-selected', 'false');
+  await row(first, GLOW).click();
+  await expect(effect(first, 'glow')).toHaveAttribute('aria-selected', 'true');
+  expect(await first.selected()).toEqual([GLOW]);
+  // The effect stays directly above its layer.
+  await dragRow(first, 'Far', GLOW, 0.5);
+  await expect
+    .poll(() => first.outline())
+    .toEqual([...['Hole', 'Popup', '-Far', `-${GLOW}`, '-Card', '-Panel', 'Back']]);
+  await expect(first.page.getByText('Arrangement changed')).toBeVisible();
+
+  await row(dev, 'Popup').locator('.layer__twisty').click();
+  await expect(row(dev, GLOW)).toBeVisible();
+  await dragRow(dev, GLOW, 'Back', 0.85);
+  await dev.page.waitForTimeout(300);
+  expect(await dev.outline()).toEqual([
+    ...['Hole', 'Far', 'Popup', `-${GLOW}`, '-Card', '-Panel', 'Back'],
+  ]);
+  await row(dev, GLOW).click({ button: 'right' });
+  await expect(dev.page.getByRole('menuitem', { name: 'Export' })).toBeVisible();
+  await expect(dev.page.getByRole('menuitem', { name: /^(Send|Bring)/ })).toHaveCount(0);
+});
+
+test('an effect goes one visible layer down or up, by menu and by keys', async ({
+  first,
+  folder,
+}) => {
+  await openInViewer(first, folder, scene());
+  await showEffects(first);
+  await addGlow(first);
+  const { page } = first;
+  const pick = (name: string) => page.getByRole('menuitem', { name }).click();
+  const outline = (...names: string[]) => expect.poll(() => first.outline()).toEqual(names);
+  await page.mouse.click(...(await first.at(await place(first, 210, 150))), { button: 'right' });
+  // The hole and the layer far away have nothing to see here.
+  await pick('Send below the layer under it');
+  await outline('Hole', 'Far', 'Popup', '-Card', `-${GLOW}`, '-Panel', 'Back');
+  await shows(first, 210, 150, BLUE);
+  await row(first, GLOW).click({ button: 'right' });
+  await pick('Send below the layer under it');
+  await outline('Hole', 'Far', 'Popup', '-Card', '-Panel', `-${GLOW}`, 'Back');
+  await effect(first, 'glow').click({ button: 'right' });
+  await pick('Bring above the layer over it');
+  await outline('Hole', 'Far', 'Popup', '-Card', `-${GLOW}`, '-Panel', 'Back');
+
+  await first.canvas.focus();
+  await first.press('ControlOrMeta+BracketLeft');
+  await first.press('ControlOrMeta+BracketLeft');
+  await outline('Hole', 'Far', 'Popup', '-Card', '-Panel', 'Back', GLOW);
+  await first.press('ControlOrMeta+BracketLeft');
+  await expect(page.getByText('There is no other layer under this effect.')).toBeVisible();
+  await first.press('ControlOrMeta+BracketRight');
+  await outline('Hole', 'Far', 'Popup', '-Card', '-Panel', GLOW, 'Back');
+  await first.press('BracketRight');
+  await outline(GLOW, 'Hole', 'Far', 'Popup', '-Card', '-Panel', 'Back');
+  await shows(first, 210, 150, RED);
+  await first.press('BracketLeft');
+  await outline('Hole', 'Far', 'Popup', '-Card', '-Panel', 'Back', GLOW);
+  await first.press('ControlOrMeta+z');
+  await outline(GLOW, 'Hole', 'Far', 'Popup', '-Card', '-Panel', 'Back');
+  await first.press('ControlOrMeta+z');
+  await outline('Hole', 'Far', 'Popup', '-Card', '-Panel', GLOW, 'Back');
+});
+
+test('the layer for an effect is chosen on the picture or in a list with pictures', async ({
+  first,
+  folder,
+}) => {
+  await openInViewer(first, folder, scene());
+  await showEffects(first);
+  await addGlow(first);
+  const { page } = first;
+  const start = async (name: string) => {
+    await button(first, /^Lies:/).click();
+    await page.getByRole('menuitem', { name }).click();
+  };
+  await start('Below a layer…');
+  await page.mouse.move(...(await first.at(await place(first, 200, 190))));
+  await expect(page.locator('.layer-tag')).toHaveText('Card');
+  await page.mouse.move(...(await first.at(await place(first, 150, 190))));
+  await expect(page.locator('.layer-tag')).toHaveText('Panel');
+  await clickAt(first, 150, 190);
+  await expect(button(first, 'Lies: Below Panel')).toBeVisible();
+  await expect(page.locator('.layer-tag')).toHaveCount(0);
+  await shows(first, 170, 150, VIOLET);
+
+  await start('Above a layer…');
+  await first.canvas.focus();
+  await first.press('Escape');
+  await expect(button(first, 'Choose from a list')).toHaveCount(0);
+  await expect(effect(first, 'glow')).toHaveAttribute('aria-selected', 'true');
+
+  await start('Above a layer…');
+  await button(first, 'Choose from a list').click();
+  const picker = page.getByRole('dialog', { name: 'Lay above' });
+  const names = (group: string) =>
+    picker
+      .getByRole('group', { name: group })
+      .getByRole('option')
+      .evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')));
+  await expect.poll(() => names('Where the effect is')).toEqual(['Card', 'Panel', 'Back']);
+  expect(await names('Other layers')).toEqual(['Hole', 'Far', 'Popup']);
+  await expect(picker.getByRole('option', { name: 'Card' }).locator('img')).toBeVisible();
+  await picker.getByRole('option', { name: 'Card' }).click();
+  await expect(button(first, 'Lies: Above Card')).toBeVisible();
+  await shows(first, 210, 150, RED);
 });

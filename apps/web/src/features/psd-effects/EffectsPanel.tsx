@@ -1,7 +1,7 @@
-import type { Effect, EffectKind, PlacedEffect } from '@design-studio/effects';
+import type { Effect, PlacedEffect } from '@design-studio/effects';
 import { useState } from 'react';
 import { NO_LIBRARY_CHANGES } from '../../app/roles.js';
-import { Icon, type IconName } from '../../ui/Icon.js';
+import { Icon } from '../../ui/Icon.js';
 import { openMenuAt } from '../../ui/Menu.js';
 import { RenameInput } from '../../ui/RenameInput.js';
 import { useSignal } from '../../ui/use-signal.js';
@@ -9,13 +9,9 @@ import { counted, download } from '../psd-library/library.js';
 import { effectMenu } from './effect-menu.js';
 import type { EffectsApi } from './effects-api.js';
 import { EffectSettings } from './EffectSettings.js';
+import { EFFECT_ICONS, LOST_LAYER } from './EffectTreeRow.js';
 import type { PageEffects } from './page-effects.js';
 import './effects.css';
-
-const ICONS: Record<EffectKind, IconName> = {
-  ...{ picture: 'film', sequence: 'images', spine: 'bone', file: 'file' },
-};
-const LOST = 'Its layer is not in this version of the file, so it lies on top of everything';
 
 /** The effects on the file from front to back, and how the selected one looks and plays. */
 export function EffectsPanel({
@@ -152,7 +148,7 @@ function Row({
         page.select(id);
       }}
     >
-      <Icon name={ICONS[kind]} className="effect__kind" />
+      <Icon name={EFFECT_ICONS[kind]} className="effect__kind" />
       {isRenaming ? (
         <RenameInput
           value={name}
@@ -171,8 +167,8 @@ function Row({
         <span
           className="layer__warning"
           role="img"
-          aria-label={hasFailed ? 'This effect could not be loaded' : LOST}
-          data-tip={hasFailed ? 'This effect could not be loaded' : LOST}
+          aria-label={hasFailed ? 'This effect could not be loaded' : LOST_LAYER}
+          data-tip={hasFailed ? 'This effect could not be loaded' : LOST_LAYER}
         >
           <Icon name="triangle-alert" />
         </span>

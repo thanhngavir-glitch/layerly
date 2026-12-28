@@ -17,6 +17,8 @@ export function EffectOverlay({ page, mayEdit }: { page: PageEffects; mayEdit: b
   const effects = useSignal(store.effects);
   const selectedId = useSignal(store.selectedId);
   useSignal(stage.states);
+  // Handles would be in the way of the layers that somebody wants to click.
+  const hasHandles = useSignal(page.picking) === undefined && mayEdit;
   const layer = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag>(undefined);
   const effect = effects?.find(({ id }) => id === selectedId);
@@ -89,13 +91,13 @@ export function EffectOverlay({ page, mayEdit }: { page: PageEffects; mayEdit: b
           className="outline"
           points={corners.map((corner) => `${corner.x},${corner.y}`).join(' ')}
         />
-        {mayEdit && <line className="outline" x1={top.x} y1={top.y} x2={knob.x} y2={knob.y} />}
+        {hasHandles && <line className="outline" x1={top.x} y1={top.y} x2={knob.x} y2={knob.y} />}
       </svg>
-      {mayEdit &&
+      {hasHandles &&
         corners.map((corner, index) =>
           handle('scale', corner, `Resize from corner ${index + 1}`, index % 2 ? 'is-rising' : ''),
         )}
-      {mayEdit && handle('turn', knob, 'Rotate', 'effect-handle--turn')}
+      {hasHandles && handle('turn', knob, 'Rotate', 'effect-handle--turn')}
     </div>
   );
 }

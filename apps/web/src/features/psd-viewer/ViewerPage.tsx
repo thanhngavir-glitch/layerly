@@ -1,4 +1,5 @@
 import { formatKeys, isMac, Signal } from '@design-studio/editor-engine';
+import type { Effect } from '@design-studio/effects';
 import type { PsdManifest } from '@design-studio/psd-io';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { api, ApiError, errorMessage } from '../../app/api.js';
@@ -19,6 +20,7 @@ import { EffectOverlay } from '../psd-effects/EffectOverlay.js';
 import { effectsApi } from '../psd-effects/effects-api.js';
 import { EffectsPanel } from '../psd-effects/EffectsPanel.js';
 import type { PageEffects } from '../psd-effects/page-effects.js';
+import { PickLayer } from '../psd-effects/PickLayer.js';
 import { filesOf, type DroppedFile } from '../psd-effects/plan-drop.js';
 import { useEffects, usePageEffects, type FileEffects } from '../psd-effects/use-effects.js';
 import { DeleteDialog } from '../psd-library/dialogs.js';
@@ -362,6 +364,9 @@ function OpenFile({
     ];
   };
 
+  const effectMenuFor = (effect: Effect): MenuItem[] =>
+    page ? effectMenu(page, effect, { exportUrl: exportUrl(effect.id) }) : [];
+
   let stage: ReactNode;
   if (file.status === 'failed')
     stage = (
@@ -406,11 +411,12 @@ function OpenFile({
           isPanning={isPanning}
           menuFor={menuFor}
           effects={page}
-          effectMenuFor={(effect) => effectMenu(page!, effect, { exportUrl: exportUrl(effect.id) })}
+          effectMenuFor={effectMenuFor}
           onEffect={() => onTab('effects')}
           onComment={onComment}
         />
         {page && <EffectOverlay page={page} mayEdit={canEdit} />}
+        {page && <PickLayer page={page} />}
         <ViewerToolbar viewer={viewer} effects={page} onComment={keys.start} />
       </>
     );
@@ -443,7 +449,15 @@ function OpenFile({
             <div className="file-head__meta">{viewer && <LoadState viewer={viewer} />}</div>
           </div>
         </div>
-        {viewer && <LayerTree viewer={viewer} linkOf={pictureOf} menuFor={menuFor} />}
+        {viewer && (
+          <LayerTree
+            viewer={viewer}
+            effects={page}
+            effectMenuFor={effectMenuFor}
+            linkOf={pictureOf}
+            menuFor={menuFor}
+          />
+        )}
       </aside>
       <main className="stage" ref={drop.stage}>
         {stage}

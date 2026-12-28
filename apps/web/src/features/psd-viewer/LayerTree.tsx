@@ -1,3 +1,5 @@
+import { Signal } from '@design-studio/editor-engine';
+import type { Effect, PlacedEffect } from '@design-studio/effects';
 import { warningText, type PsdNode } from '@design-studio/psd-io';
 import {
   memo,
@@ -14,24 +16,39 @@ import { Icon } from '../../ui/Icon.js';
 import { openMenuAt, type MenuItem } from '../../ui/Menu.js';
 import { useSignal } from '../../ui/use-signal.js';
 import { useVisibleRows } from '../../ui/use-visible-rows.js';
+import { EffectTreeRow } from '../psd-effects/EffectTreeRow.js';
+import type { PageEffects } from '../psd-effects/page-effects.js';
+import type { EffectDrop } from '../psd-effects/placing.js';
 import { canDragOut, LAYERS_TYPE, setDownload, type PictureLink } from './drag-out.js';
 import { KIND_ICONS } from './kind-icons.js';
 import { treeDropAt, type DropMark, type TreeDrop } from './tree-drop.js';
-import { treeRows, type TreeRow } from './tree-rows.js';
+import { isLayerRow, layerPosition, listRows, type ListRow, type TreeRow } from './tree-rows.js';
 import type { PsdViewer } from './viewer.js';
 
 const ROW_HEIGHT = 32;
+const EFFECT_TYPE = 'application/x-layerly-effect';
+/** Until the effects are there. */
+const NOTHING_PLACED = new Signal<readonly PlacedEffect[]>([]);
+const NOTHING_SELECTED = new Signal<string | undefined>(undefined);
+/** Layers have numbers and effects have texts, so they are never mixed up. */
+const keyOf = (row: ListRow): string | number =>
+  isLayerRow(row) ? row.node.id : row.placed.effect.id;
 
 /**
  * The layers of the file. They can be selected, switched on and off and put in another order for
- * as long as the page is open. Dragged out of the window, one becomes a picture.
+ * as long as the page is open. Dragged out of the window, one becomes a picture. Effects are
+ * between them where they are drawn, and moving those is saved for everybody.
  */
 export function LayerTree({
   viewer,
+  effects,
+  effectMenuFor,
   linkOf,
   menuFor,
 }: {
   viewer: PsdViewer;
+  effects?: PageEffects;
+  effectMenuFor: (effect: Effect) => MenuItem[];
   linkOf: (id: number) => PictureLink | undefined;
   menuFor: (id: number) => MenuItem[];
 }) {
@@ -40,46 +57,63 @@ export function LayerTree({
   const changes = useSignal(viewer.arrangement.changes);
   const nodes = useSignal(viewer.arrangement.nodes);
   const isMoved = useSignal(viewer.arrangement.isMoved);
+  const placed = useSignal(effects?.stage.placed ?? NOTHING_PLACED);
+  const selectedEffect = useSignal(effects?.store.selectedId ?? NOTHING_SELECTED);
   const scroller = useRef<HTMLDivElement>(null);
   const { view, update: updateView } = useVisibleRows(scroller, ROW_HEIGHT);
   const rows = useMemo(
-    () => treeRows(nodes, expanded, viewer.isVisible),
-    [viewer, nodes, expanded, changes],
+    () => listRows(nodes, expanded, viewer.isVisible, placed),
+    [viewer, nodes, expanded, changes, placed],
   );
   const dragged = useRef<ReadonlySet<number>>(undefined);
   /** How that looks. `source` is the row that was grabbed. */
   const [drag, setDrag] = useState<{ ids: ReadonlySet<number>; source: number }>();
-  const [drop, setDrop] = useState<TreeDrop>();
+  const [drop, setDrop] = useState<TreeDrop | EffectDrop>();
+  const draggedEffect = useRef<Effect>(undefined);
+  const [effectDrag, setEffectDrag] = useState<string>();
 
   // A layer picked on the canvas opens its groups and scrolls into view.
   const current = selection.ids.size === 1 ? [...selection.ids][0] : undefined;
   useEffect(() => {
     if (current !== undefined) viewer.reveal(current);
   }, [viewer, current]);
-  const revealed = useRef<number>(undefined);
+  // An effect that is selected, or goes into a group, opens that group as well. Somebody who closes
+  // it afterwards wants it to stay closed.
+  const groupAround = placed.find(({ effect }) => effect.id === selectedEffect)?.slot.parentId;
   useEffect(() => {
-    if (current === revealed.current) return;
-    const index = rows.findIndex(({ node }) => node.id === current);
+    if (groupAround === undefined) return;
+    viewer.reveal(groupAround);
+    if (!viewer.expanded.value.has(groupAround)) viewer.toggleExpanded(groupAround);
+  }, [viewer, selectedEffect, groupAround]);
+  const shownOne = current ?? selectedEffect;
+  const revealed = useRef<string | number>(undefined);
+  useEffect(() => {
+    if (shownOne === revealed.current) return;
+    const index = rows.findIndex((row) => keyOf(row) === shownOne);
     if (index < 0) {
-      if (current === undefined) revealed.current = undefined;
+      if (shownOne === undefined) revealed.current = undefined;
       return;
     }
-    revealed.current = current;
+    revealed.current = shownOne;
     const element = scroller.current!;
     const top = index * ROW_HEIGHT;
     if (top < element.scrollTop) element.scrollTop = top;
     else if (top + ROW_HEIGHT > element.scrollTop + element.clientHeight)
       element.scrollTop = top + ROW_HEIGHT - element.clientHeight;
     updateView();
-  }, [current, rows]);
+  }, [shownOne, rows]);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.target !== event.currentTarget || event.metaKey || event.ctrlKey) return;
-    const at = rows.findIndex(({ node }) => node.id === (selection.anchor ?? current));
-    const row = rows[at];
+    const active = selectedEffect ?? selection.anchor ?? current;
+    const at = rows.findIndex((row) => keyOf(row) === active);
+    const found = rows[at];
+    const row = found && isLayerRow(found) ? found : undefined;
+    const placedHere = found && !isLayerRow(found) ? found.placed : undefined;
     const go = (index: number) => {
       const next = rows[Math.max(0, Math.min(rows.length - 1, index))];
-      if (next) viewer.select([next.node.id]);
+      if (next && isLayerRow(next)) viewer.select([next.node.id]);
+      else if (next) effects!.select(next.placed.effect.id);
     };
     const handled: Record<string, () => void> = {
       ArrowDown: () => go(at + 1),
@@ -93,9 +127,13 @@ export function LayerTree({
       },
       ArrowLeft: () => {
         if (row?.isExpanded) viewer.toggleExpanded(row.node.id);
+        else if (placedHere?.slot.parentId !== undefined) viewer.select([placedHere.slot.parentId]);
         else viewer.selectParent();
       },
-      ' ': () => row && viewer.toggleVisible([row.node.id]),
+      ' ': () => {
+        if (row) viewer.toggleVisible([row.node.id]);
+        else if (placedHere && effects!.mayEdit()) effects!.toggleHidden(placedHere.effect);
+      },
     };
     if (!handled[event.key]) return;
     event.preventDefault();
@@ -103,31 +141,47 @@ export function LayerTree({
     handled[event.key]!();
   };
 
+  const positionOf = (event: DragEvent) => {
+    const { top } = scroller.current!.getBoundingClientRect();
+    return (event.clientY - top + scroller.current!.scrollTop) / ROW_HEIGHT;
+  };
   const dropAt = (event: DragEvent) => {
     if (!dragged.current || !event.dataTransfer.types.includes(LAYERS_TYPE)) return undefined;
-    const { top } = scroller.current!.getBoundingClientRect();
-    const position = (event.clientY - top + scroller.current!.scrollTop) / ROW_HEIGHT;
-    return treeDropAt(nodes, rows, position, dragged.current);
+    const position = layerPosition(rows, positionOf(event));
+    return treeDropAt(nodes, rows.filter(isLayerRow), position, dragged.current);
+  };
+  const effectDropAt = (event: DragEvent) => {
+    const effect = draggedEffect.current;
+    if (!effect || !event.dataTransfer.types.includes(EFFECT_TYPE)) return undefined;
+    return effects?.dropAt(effect, rows, positionOf(event));
   };
   const onDragOver = (event: DragEvent) => {
-    const target = dropAt(event);
+    const target = dropAt(event) ?? effectDropAt(event);
     setDrop((old) => (old?.row === target?.row && old?.mark === target?.mark ? old : target));
     if (!target) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
   };
   const onDrop = (event: DragEvent) => {
+    const effect = draggedEffect.current;
+    const effectTarget = effectDropAt(event);
     const target = dropAt(event);
     const ids = dragged.current;
     endDrag();
+    if (effect && effectTarget) {
+      event.preventDefault();
+      effects!.put(effect, effectTarget.place);
+      viewer.focus();
+    }
     if (!target || !ids) return;
     event.preventDefault();
     viewer.place(ids, target.place);
     viewer.focus();
   };
   const endDrag = () => {
-    dragged.current = undefined;
+    dragged.current = draggedEffect.current = undefined;
     setDrag(undefined);
+    setEffectDrag(undefined);
     setDrop(undefined);
   };
 
@@ -169,8 +223,31 @@ export function LayerTree({
     },
   };
 
+  const effectActions = {
+    onPick: ({ id }: Effect) => {
+      effects!.select(id);
+      viewer.focus();
+    },
+    onToggle: (effect: Effect) => effects!.toggleHidden(effect),
+    onMenu: (effect: Effect, event: MouseEvent) => {
+      event.preventDefault();
+      effects!.select(effect.id);
+      openMenuAt(event.clientX, event.clientY, effectMenuFor(effect));
+    },
+    onDragStart: (effect: Effect, event: DragEvent) => {
+      effects!.select(effect.id);
+      draggedEffect.current = effect;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData(EFFECT_TYPE, effect.id);
+      requestAnimationFrame(() => {
+        if (draggedEffect.current === effect) setEffectDrag(effect.id);
+      });
+    },
+  };
+
   // The row that is dragged has to stay, or the browser would not tell when the drag ends.
-  const source = drag ? rows.findIndex(({ node }) => node.id === drag.source) : -1;
+  const sourceKey = drag?.source ?? effectDrag;
+  const source = sourceKey === undefined ? -1 : rows.findIndex((row) => keyOf(row) === sourceKey);
   const shown = rows.map((_, index) => index).slice(view.first, view.first + view.count);
   if (source >= 0 && !shown.includes(source)) shown.push(source);
   return (
@@ -216,6 +293,21 @@ export function LayerTree({
         >
           {shown.map((index) => {
             const row = rows[index]!;
+            if (!isLayerRow(row)) {
+              const { id } = row.placed.effect;
+              return (
+                <EffectTreeRow
+                  key={id}
+                  row={row}
+                  top={index * ROW_HEIGHT}
+                  isSelected={id === selectedEffect}
+                  isDragged={id === effectDrag}
+                  drop={drop?.row === id ? drop.mark : undefined}
+                  mayEdit={effects!.mayEdit()}
+                  {...effectActions}
+                />
+              );
+            }
             return (
               <Row
                 key={row.node.id}

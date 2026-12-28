@@ -1,11 +1,10 @@
 import { LOOK_LIMITS, type Effect, type EffectLook } from '@design-studio/effects';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { Icon } from '../../ui/Icon.js';
 import { toggleMenu, type MenuItem } from '../../ui/Menu.js';
 import { NumberField } from '../../ui/NumberField.js';
 import { useSignal } from '../../ui/use-signal.js';
 import { tidyDegrees } from './geometry.js';
-import { LayerPicker } from './LayerPicker.js';
 import type { PageEffects } from './page-effects.js';
 
 type NumberKey = 'x' | 'y' | 'scale' | 'rotation' | 'opacity' | 'speed' | 'delay' | 'fps';
@@ -24,7 +23,6 @@ export function EffectSettings({
 }) {
   const { look, kind, facts } = effect;
   const { place, scale, speed, fps, delay } = LOOK_LIMITS;
-  const [picking, setPicking] = useState<'above' | 'below'>();
   useSignal(page.stage.states);
   /** What a drag on a label has reached. It becomes one step at the end. */
   const scrubbed = useRef<{ value?: Partial<EffectLook> }>(undefined);
@@ -128,10 +126,10 @@ export function EffectSettings({
           {choice('Lies', placeText, () => [
             {
               ...{ label: 'On top of everything', checked: !anchor },
-              run: () => page.tieTo(effect),
+              run: () => page.toFront(effect),
             },
-            { label: 'Above a layer…', run: () => setPicking('above') },
-            { label: 'Below a layer…', run: () => setPicking('below') },
+            { label: 'Above a layer…', run: () => page.startPicking(effect, 'above') },
+            { label: 'Below a layer…', run: () => page.startPicking(effect, 'below') },
           ])}
         </div>
         {isLost && (
@@ -213,17 +211,6 @@ export function EffectSettings({
           )}
         </dl>
       </section>
-      {picking && (
-        <LayerPicker
-          nodes={page.viewer.manifest.children}
-          title={picking === 'above' ? 'Lay above' : 'Lay below'}
-          onClose={() => setPicking(undefined)}
-          onPick={(id) => {
-            page.tieTo(effect, id, picking);
-            setPicking(undefined);
-          }}
-        />
-      )}
     </>
   );
 }

@@ -1,17 +1,23 @@
-import {
-  anchorTo,
-  keyOf,
-  type Anchor,
-  type Effect,
-  type EffectLook,
-  type PlacedEffect,
-} from '@design-studio/effects';
-import type { Rect } from '@design-studio/psd-io';
+import { Signal } from '@design-studio/editor-engine';
+import type { Anchor, Effect, EffectLook } from '@design-studio/effects';
+import type { PsdNode, Rect } from '@design-studio/psd-io';
+import { showToast } from '../../ui/Toast.js';
 import { StepOrder } from '../psd-viewer/step-order.js';
 import type { PsdViewer } from '../psd-viewer/viewer.js';
 import { EffectStage } from './effect-stage.js';
 import type { EffectStore } from './effect-store.js';
-import { boundsOf, toEffect, type Point } from './geometry.js';
+import { boundsOf, cornersOf, toEffect, type Point } from './geometry.js';
+import {
+  atBack,
+  beside,
+  effectDropAt,
+  inFront,
+  unitsBeyond,
+  unitsIn,
+  type EffectDrop,
+  type EffectPlace,
+  type Surroundings,
+} from './placing.js';
 import type { Playback } from './playback.js';
 
 /** Copies are put a little to the side, so that both can be seen. */
@@ -24,6 +30,8 @@ export class PageEffects {
   readonly stage: EffectStage;
   /** Layers and effects are taken back in the order in which they were changed. */
   readonly steps: StepOrder;
+  /** Somebody chooses the layer on the picture that this effect should lie above or below. */
+  readonly picking = new Signal<{ id: string; side: Anchor['side'] } | undefined>(undefined);
   private readonly stops: (() => void)[];
 
   constructor(
@@ -63,6 +71,7 @@ export class PageEffects {
   }
 
   select(id: string | undefined): void {
+    if (this.picking.value && this.picking.value.id !== id) this.stopPicking();
     if (id !== undefined) this.viewer.clear();
     this.store.selectedId.publish(id);
   }
@@ -147,37 +156,98 @@ export class PageEffects {
     this.select(added.id);
   }
 
-  /** Ties an effect to a layer, or lays it on top of everything. */
-  tieTo(effect: Effect, layerId?: number, side: Anchor['side'] = 'above'): void {
-    const anchor =
-      layerId === undefined ? null : anchorTo(this.viewer.manifest.children, layerId, side);
-    if (anchor !== undefined) this.change(effect, { anchor });
+  // ---- Between the layers
+
+  /** What decides about the place of an effect. */
+  private around({ id }: Effect): Surroundings {
+    const { nodes, manifest } = this.viewer;
+    return { nodes, original: manifest.children, placed: this.stage.placed.value, id };
   }
 
-  /** The effects at the same place, from back to front. */
-  private neighbours({ id }: Effect): PlacedEffect[] {
-    const all = this.stage.placed.value;
-    const mine = all.find(({ effect }) => effect.id === id);
-    const isFree = (one: PlacedEffect) => one.effect.look.anchor === null || one.isLost;
-    return mine
-      ? all.filter((one) => keyOf(one.slot) === keyOf(mine.slot) && isFree(one) === isFree(mine))
-      : [];
+  put(effect: Effect, place: EffectPlace | undefined): void {
+    if (place) this.change(effect, place);
   }
 
-  canShift(effect: Effect, by: 1 | -1): boolean {
-    const all = this.neighbours(effect);
-    const at = all.findIndex((one) => one.effect.id === effect.id);
-    return at >= 0 && all[at + by] !== undefined;
+  dropAt(
+    effect: Effect,
+    rows: Parameters<typeof effectDropAt>[1],
+    position: number,
+  ): EffectDrop | undefined {
+    return effectDropAt(this.around(effect), rows, position);
   }
 
-  /** Swaps places with the next effect in front or behind. */
-  shift(effect: Effect, by: 1 | -1): void {
-    const orders = this.neighbours(effect).map((one) => one.effect);
-    const at = orders.findIndex(({ id }) => id === effect.id);
-    const next = orders[at + by];
-    if (at < 0 || !next) return;
-    const beyond = orders[at + 2 * by];
-    const order = beyond ? (next.look.order + beyond.look.order) / 2 : next.look.order + by;
-    this.change(effect, { order });
+  tieTo(effect: Effect, layerId: number, side: Anchor['side']): void {
+    this.put(effect, beside(this.around(effect), layerId, side));
+  }
+
+  toFront(effect: Effect): void {
+    this.put(effect, inFront(this.around(effect)));
+  }
+
+  toBack(effect: Effect): void {
+    this.put(effect, atBack(this.around(effect)));
+  }
+
+  private lastStep: Promise<void> = Promise.resolve();
+
+  /**
+   * Passes the next layer that has something to see where the effect is. Others are left out,
+   * because nobody could tell what the step did. Quick steps follow each other.
+   */
+  step({ id }: Effect, side: Anchor['side']): Promise<void> {
+    this.lastStep = this.lastStep.then(async () => {
+      const effect = this.store.get(id);
+      if (!effect) return;
+      const corners = this.cornersOf(effect);
+      const around = this.around(effect);
+      for (const unit of unitsBeyond(around, side, this.viewer.isVisible))
+        if (await this.viewer.hasPixelsIn(unit, corners))
+          return this.put(effect, beside(around, unit.base.id, side));
+      showToast(
+        side === 'below'
+          ? 'There is no other layer under this effect.'
+          : 'There is no other layer over this effect.',
+      );
+    });
+    return this.lastStep;
+  }
+
+  /** The layers with something to see where the effect is, the front one first. */
+  async layersAt(effect: Effect): Promise<PsdNode[]> {
+    const corners = this.cornersOf(effect);
+    const units = unitsIn(this.viewer.nodes, this.viewer.isVisible).reverse();
+    const found = await Promise.all(
+      units.map(async (unit) =>
+        (await this.viewer.hasPixelsIn(unit, corners)) ? [unit.base] : [],
+      ),
+    );
+    return found.flat();
+  }
+
+  private cornersOf(effect: Effect): Point[] {
+    return cornersOf(effect.look, this.stage.boxOf(effect));
+  }
+
+  // ---- Choosing a layer on the picture
+
+  startPicking(effect: Effect, side: Anchor['side']): void {
+    this.select(effect.id);
+    this.viewer.tool.publish('select');
+    this.picking.publish({ id: effect.id, side });
+  }
+
+  /** Returns whether somebody was choosing. */
+  stopPicking(): boolean {
+    if (!this.picking.value) return false;
+    this.picking.publish(undefined);
+    this.viewer.hovered.publish(undefined);
+    return true;
+  }
+
+  finishPicking(layerId: number): void {
+    const { value } = this.picking;
+    const effect = value && this.store.get(value.id);
+    this.stopPicking();
+    if (effect) this.tieTo(effect, layerId, value.side);
   }
 }

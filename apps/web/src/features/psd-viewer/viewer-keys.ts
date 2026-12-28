@@ -43,6 +43,14 @@ function pressForEffects(effects: PageEffects, event: KeyboardEvent): boolean {
   if (!effects.mayEdit()) return false;
   if (mod && !shift && key === 'd') return run(() => copyEffect(effects, selected));
   if (mod && shift && code === 'KeyH') return run(() => effects.toggleHidden(selected));
+  // The place of the key counts, because some keyboards need others to write these characters.
+  const side = ({ BracketLeft: 'below', BracketRight: 'above' } as const)[code];
+  if (side && !shift && !alt)
+    return run(() => {
+      if (mod) void effects.step(selected, side);
+      else if (side === 'above') effects.toFront(selected);
+      else effects.toBack(selected);
+    });
   if (!isPlain) return false;
   if (key === 'Delete' || key === 'Backspace') return run(() => store.remove(selected.id));
   const [x, y] = ARROWS[key] ?? [];
@@ -81,7 +89,7 @@ function press(
   if (shift && key === 'Enter') return run(() => viewer.selectParent());
   if (key === 'Escape')
     return run(() => {
-      if (effects?.cancelDrag()) return;
+      if (effects?.cancelDrag() || effects?.stopPicking()) return;
       if (viewer.arrangement.isDragging) viewer.arrangement.cancelDrag();
       else if (!comments.stepBack()) {
         viewer.clear();
@@ -112,7 +120,8 @@ export function listenToKeys(
     const target = event.target instanceof Element ? event.target : document.body;
     if (event.defaultPrevented || event.isComposing || target.closest(TYPING)) return;
     const isPlain = !event.metaKey && !event.ctrlKey;
-    if (isPlain && target.closest(CONTROLS) && !/^[a-z]$|^Escape$|^Digit/i.test(event.key)) return;
+    if (isPlain && target.closest(CONTROLS) && !/^[a-z[\]]$|^Escape$|^Digit/i.test(event.key))
+      return;
     if (event.key === ' ') {
       event.preventDefault();
       holdSpace(true);

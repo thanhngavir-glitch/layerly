@@ -1,4 +1,4 @@
-import { isMac } from '@design-studio/editor-engine';
+import { isMac, Signal } from '@design-studio/editor-engine';
 import { loadCanvasKit } from '@design-studio/renderer-canvaskit';
 import { shownFrame } from '@design-studio/psd-render';
 import type { Rect } from '@design-studio/psd-io';
@@ -15,6 +15,7 @@ import type { PsdViewer } from './viewer.js';
 /** Moving less than this is still a click. */
 const DRAG_DISTANCE = 4;
 
+const NOT_PICKING = new Signal(undefined);
 const CURSORS = { select: 'default', hand: 'grab', comment: 'copy' };
 
 type Drag = {
@@ -69,6 +70,7 @@ export function ViewerCanvas({
   const [failure, setFailure] = useState(false);
   const [isGrabbing, setGrabbing] = useState(false);
   const tool = useSignal(viewer.tool);
+  const picking = useSignal(effects?.picking ?? NOT_PICKING);
   const showsLayers = useSignal(viewer.showsLayers);
 
   useEffect(() => {
@@ -126,6 +128,17 @@ export function ViewerCanvas({
       else viewer.select([node.id]);
     } else if (!isAdding) viewer.clear();
   };
+  /** While somebody chooses a layer for an effect, the one under the pointer is outlined. */
+  const latest = useRef(0);
+  const showLayerAt = async (point: Point) => {
+    const mine = (latest.current += 1);
+    const node = await viewer.layerAt(viewer.camera.screenToWorld(point));
+    if (mine === latest.current && effects?.picking.value) viewer.hovered.publish(node?.id);
+  };
+  const choose = async (point: Point) => {
+    const node = await viewer.layerAt(viewer.camera.screenToWorld(point));
+    if (node) effects!.finishPicking(node.id);
+  };
   const endDrag = () => {
     drag.current = undefined;
     setGrabbing(false);
@@ -133,7 +146,7 @@ export function ViewerCanvas({
   /** What a drag does is decided by where it starts. */
   const modeOf = (current: Drag): Drag['mode'] => {
     const { origin, isArea } = current;
-    if (tool === 'comment') return 'pan';
+    if (tool === 'comment' || picking) return 'pan';
     if (isArea) return 'area';
     // Nobody can see yet what is a layer.
     if (!viewer.showsLayers.value) return 'idle';
@@ -156,7 +169,9 @@ export function ViewerCanvas({
         tabIndex={0}
         aria-label="Canvas"
         data-shows={showsLayers ? 'layers' : 'preview'}
-        style={{ cursor: isGrabbing ? 'grabbing' : isHand ? 'grab' : CURSORS[tool] }}
+        style={{
+          cursor: isGrabbing ? 'grabbing' : isHand ? 'grab' : picking ? 'crosshair' : CURSORS[tool],
+        }}
         onPointerDown={(event) => {
           const opensMenu = isMac() && event.ctrlKey && !event.metaKey;
           if (event.button === 2 || (opensMenu && event.button === 0)) return;
@@ -176,6 +191,7 @@ export function ViewerCanvas({
         }}
         onPointerMove={(event) => {
           const current = drag.current;
+          if (!current && picking) void showLayerAt(pointOf(event));
           if (!current) return;
           const point = pointOf(event);
           const { start, last, origin } = current;
@@ -206,7 +222,8 @@ export function ViewerCanvas({
           viewer.arrangement.endDrag();
           effects?.endDrag();
           if (!isClick) return;
-          if (tool === 'comment') onComment(viewer.camera.screenToWorld(pointOf(event)));
+          if (picking) void choose(pointOf(event));
+          else if (tool === 'comment') onComment(viewer.camera.screenToWorld(pointOf(event)));
           else void pick(pointOf(event), event.shiftKey || event.metaKey || event.ctrlKey);
         }}
         onPointerCancel={() => {
@@ -216,6 +233,7 @@ export function ViewerCanvas({
         }}
         onContextMenu={(event) => {
           event.preventDefault();
+          if (picking) return;
           const { clientX, clientY } = event;
           const point = pointOf(event);
           const place = viewer.camera.screenToWorld(point);
