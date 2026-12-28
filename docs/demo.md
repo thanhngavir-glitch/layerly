@@ -223,14 +223,15 @@ App nhận bốn loại:
 | Chỉ đúng layer trên ảnh       | Bấm ô đang ghi **On top of everything**, chọn **Below a layer…** hoặc **Above a layer…**, rồi bấm vào layer. |
 | Đổi độ mờ, cách hòa màu, tốc độ, độ trễ | Tab **Effects**, khi hiệu ứng đang được chọn. Spine có thêm animation và skin.                      |
 | Nhân đôi, xóa, hoàn tác       | `⌘D`, `Delete`, `⌘Z`.                                                                                       |
-| Dừng, chạy lại từ đầu         | `P` và `⇧P`, hoặc hai nút ở thanh công cụ.                                                                  |
+| Tắt, bật hiệu ứng             | Nút **Effects** ở thanh công cụ, hoặc `P`. Chạy lại từ đầu khi đang bật: `⇧P`.                                |
 | Lấy file cho game             | **Export** trong tab **Effects**.                                                                           |
 
 - **File export** là một zip có đúng các file gốc, từng byte, và `effects.json` ghi vị trí, tỉ lệ, góc xoay, cách hòa màu, tốc độ, animation, skin, layer nằm ngay bên dưới và thứ tự vẽ. Đơn vị và gốc tọa độ được ghi ngay trong file đó.
 - **PSD có phiên bản mới** thì hiệu ứng vẫn còn. Nếu layer mà hiệu ứng bám vào không còn, hiệu ứng nằm trên cùng và có dấu cảnh báo.
 - Hiệu ứng trong một group chịu mask và độ mờ của group, và ẩn cùng group.
 - Viền Spine quá tối hoặc quá sáng: đổi ô **Premultiplied colors**.
-- Ai bật chế độ giảm chuyển động trong hệ điều hành thì hiệu ứng đứng yên lúc mở, bấm `P` để chạy.
+- **Tắt** thì mọi hiệu ứng đứng yên ở hình đầu tiên, kể cả hiệu ứng có độ trễ. **Bật** thì tất cả chạy lại từ đầu. Nút này chỉ đổi màn hình của chính bạn, ai cũng dùng được, kể cả Dev.
+- Ai bật chế độ giảm chuyển động trong hệ điều hành thì hiệu ứng tắt sẵn lúc mở file.
 - Dev xem và export được, nhưng không thêm hay sửa. Xóa nhầm thì bấm `⌘Z` khi trang còn mở. App xóa hẳn file của hiệu ứng sau 24 giờ.
 
 ### Sửa PSD trên web rồi lưu lại vào PSD

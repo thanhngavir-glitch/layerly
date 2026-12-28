@@ -3,22 +3,31 @@ import { expect, it } from 'vitest';
 import { boundsOf, tidyDegrees, toDocument, toEffect } from './geometry.js';
 import { ownTime, placeIn, Playback } from './playback.js';
 
-it('goes on where it was after a pause or a long time without pictures', () => {
+it('goes on where it was after a long time without pictures', () => {
   const playback = new Playback(true);
   expect(playback.advance(1000)).toBe(0);
   expect(playback.advance(1100)).toBeCloseTo(0.1);
-  playback.toggle();
-  expect(playback.advance(9000)).toBeCloseTo(0.1);
-  playback.toggle();
-  expect(playback.advance(9100)).toBeCloseTo(0.1);
+  // The page was hidden in between.
   expect(playback.advance(99_000)).toBeCloseTo(0.35);
   playback.restart();
   expect(playback.advance(99_100)).toBe(0);
 });
 
-it('waits once, then plays at its own speed', () => {
+it('has no time while effects are off, and starts from the beginning afterwards', () => {
+  const playback = new Playback(true);
+  playback.advance(1000);
+  playback.advance(1200);
+  playback.toggle();
+  expect([playback.advance(1300), playback.advance(1400)]).toEqual([undefined, undefined]);
+  playback.toggle();
+  expect(playback.advance(9000)).toBe(0);
+  expect(playback.advance(9100)).toBeCloseTo(0.1);
+});
+
+it('waits once, then plays at its own speed, and does not wait while effects are off', () => {
   const look = { ...DEFAULT_LOOK, delay: 2, speed: 3 };
-  expect([0, 1, 2.5].map((time) => ownTime(time, look))).toEqual([0, undefined, 1.5]);
+  const times = [undefined, 0, 1, 2.5].map((time) => ownTime(time, look));
+  expect(times).toEqual([0, undefined, undefined, 1.5]);
   expect(placeIn(2.5, 1, true)).toEqual({ at: 0.5, isOver: false });
   expect(placeIn(2.5, 1, false)).toEqual({ at: 1, isOver: true });
 });

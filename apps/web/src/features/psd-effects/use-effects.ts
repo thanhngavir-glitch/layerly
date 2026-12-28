@@ -5,7 +5,7 @@ import type { PsdViewer } from '../psd-viewer/viewer.js';
 import { EffectStore } from './effect-store.js';
 import { effectsApi } from './effects-api.js';
 import { PageEffects } from './page-effects.js';
-import { Playback, startsPlaying } from './playback.js';
+import { Playback, startsOn } from './playback.js';
 
 export type FileEffects = { store: EffectStore; playback: Playback };
 
@@ -14,7 +14,7 @@ export function useEffects(psdId: string, folderId?: string): FileEffects {
   const effects = useMemo(
     () => ({
       store: new EffectStore(effectsApi(psdId), showToast),
-      playback: new Playback(startsPlaying()),
+      playback: new Playback(startsOn()),
     }),
     [psdId],
   );

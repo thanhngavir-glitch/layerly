@@ -81,7 +81,7 @@ export class EffectStage {
         isMoving = media.goTo(mine, look) || isMoving;
         if (media.isBroken) this.report(id, 'failed');
       }
-    return isMoving && this.playback.isPlaying.value;
+    return isMoving && this.playback.isOn.value;
   }
 
   readonly drawSlot = (key: string, context: StageContext): void => {

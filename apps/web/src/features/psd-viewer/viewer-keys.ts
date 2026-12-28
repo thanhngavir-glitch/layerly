@@ -36,7 +36,10 @@ function pressForEffects(effects: PageEffects, event: KeyboardEvent): boolean {
   const { store, playback } = effects;
   const isPlain = !mod && !alt;
   if (isPlain && (key === 'p' || key === 'P') && store.effects.value?.length)
-    return run(() => (shift ? effects.restart() : playback.toggle()));
+    return run(() => {
+      if (!shift) playback.toggle();
+      else if (playback.isOn.value) effects.restart();
+    });
   const { selected } = store;
   if (!selected) return false;
   if (isPlain && shift && code === 'Digit2') return run(() => effects.zoomTo(selected));

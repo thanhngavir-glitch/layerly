@@ -35,6 +35,8 @@ type Rgba = readonly [number, number, number, number];
 const RED: Rgba = [230, 40, 40, 255];
 const LIME: Rgba = [40, 200, 90, 255];
 const VIOLET: Rgba = [140, 50, 200, 255];
+/** Of the skeletons that are made for tests. */
+const ORANGE: Rgba = [240, 120, 0, 255];
 /** 80 × 60 pixels in two colors. */
 const blinking = (first = RED, second = LIME, duration = 200): MadeAnimation => ({
   ...{ width: 80, height: 60 },
@@ -77,6 +79,8 @@ async function colorsAt(person: Person, x: number, y: number, wanted: readonly R
       .poll(async () => near(await colorAt(person, x, y), color), { intervals: [60] })
       .toBe(true);
 }
+const shows = (person: Person, x: number, y: number, color: Rgba) =>
+  expect.poll(async () => near(await colorAt(person, x, y), color)).toBe(true);
 async function stays(person: Person, x: number, y: number, color: Rgba): Promise<void> {
   for (let round = 0; round < 6; round += 1) {
     expect(near(await colorAt(person, x, y), color)).toBe(true);
@@ -244,7 +248,106 @@ test('effects can be moved, turned, copied and deleted, and all of it taken back
   await expect(effects(first)).toHaveCount(2);
 });
 
-test('playing can be stopped, and starts stopped for people who prefer less movement', async ({
+const effectSwitch = ({ page }: Person) =>
+  page
+    .getByRole('toolbar', { name: 'Tools' })
+    .getByRole('button', { name: 'Effects', exact: true });
+const switchTo = async (person: Person, isOn: boolean) => {
+  await effectSwitch(person).click();
+  await expect(effectSwitch(person)).toHaveAttribute('aria-pressed', String(isOn));
+};
+/** How often the page draws within half a second. */
+const drawings = ({ page }: Person) =>
+  page.evaluate(async () => {
+    const original = window.requestAnimationFrame;
+    let count = 0;
+    window.requestAnimationFrame = (callback) => {
+      count += 1;
+      return original.call(window, callback);
+    };
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    window.requestAnimationFrame = original;
+    return count;
+  });
+
+test('switched off, every effect shows how it starts, and switched on it starts again', async ({
+  artist,
+  dev,
+  folder,
+}) => {
+  const id = await openInViewer(artist, folder, psd('a.psd', [box('Back', 0, 0, 400, 300, WHITE)]));
+  await expect(effectSwitch(artist)).toHaveCount(0);
+  await showEffects(artist);
+  const pictures = [LIME, VIOLET, RED].map((color, index) =>
+    file(
+      `wide_${index + 1}.png`,
+      makePng(80, 60, () => color),
+    ),
+  );
+  await add(artist, [file('glow.webp', makeWebp(blinking(RED, LIME, 700)))]);
+  await add(artist, pictures);
+  await add(artist, spineFiles({ version: '3.8.99' }));
+  await add(artist, spineFiles({ version: '4.2.40' }));
+  const { request } = artist.page.context();
+  const path = `/api/psds/${id}/effects`;
+  const all = (await (await request.get(path)).json()).effects as { id: string }[];
+  const change = async (index: number, look: object) =>
+    expect((await request.patch(`${path}/${all[index]!.id}`, { data: { look } })).ok()).toBe(true);
+  await change(0, { x: 60, y: 60 });
+  await change(1, { x: 200, y: 60, fps: 1 });
+  await change(2, { x: 60, y: 200, animation: 'slide' });
+  await change(3, { x: 260, y: 200, animation: 'slide' });
+  /** A place in each effect, what it shows first, and what is there later. */
+  const PLACES = [
+    ...([
+      [60, 60, RED, LIME],
+      [200, 60, LIME, VIOLET],
+    ] as const),
+    ...([
+      [80, 220, ORANGE, WHITE],
+      [280, 220, ORANGE, WHITE],
+    ] as const),
+  ];
+  const showsStart = async (person: Person) => {
+    for (const [x, y, first] of PLACES) await shows(person, x, y, first);
+  };
+
+  await goTo(dev, `/psd/${id}`);
+  await layersAreDrawn(dev);
+  for (const person of [artist, dev]) {
+    await expect(effectSwitch(person)).toHaveAttribute('aria-pressed', 'true');
+    for (const [x, y, , later] of PLACES) await colorsAt(person, x, y, [later]);
+    expect(await drawings(person)).toBeGreaterThan(5);
+    await switchTo(person, false);
+    await showsStart(person);
+    for (const [x, y, first] of PLACES) await stays(person, x, y, first);
+    expect(await drawings(person)).toBeLessThan(3);
+    await expect(button(person, 'Start effects again')).toBeDisabled();
+  }
+
+  // A delay hides nothing while effects are off, and another animation shows its own start.
+  await change(0, { delay: 2 });
+  await change(2, { animation: 'spin' });
+  await expect.poll(async () => (await drawings(dev)) < 3).toBe(true);
+  await showsStart(dev);
+  await switchTo(dev, true);
+  await shows(dev, 60, 60, WHITE);
+  await colorsAt(dev, 60, 60, [RED, LIME]);
+  // Only this person has switched them on.
+  await expect(effectSwitch(artist)).toHaveAttribute('aria-pressed', 'false');
+  await stays(artist, 200, 60, LIME);
+
+  await change(0, { delay: 0 });
+  await artist.canvas.focus();
+  await artist.press('p');
+  await expect(effectSwitch(artist)).toHaveAttribute('aria-pressed', 'true');
+  // From the beginning, and not from where it was switched off.
+  await colorsAt(artist, 200, 60, [LIME, VIOLET, RED, LIME]);
+  await button(artist, 'Start effects again').click();
+  await colorsAt(artist, 200, 60, [LIME, VIOLET]);
+});
+
+test('effects start switched off for people who prefer less movement', async ({
   first,
   second,
   folder,
@@ -252,23 +355,17 @@ test('playing can be stopped, and starts stopped for people who prefer less move
   const id = await openInViewer(first, folder, poster());
   await showEffects(first);
   await add(first, [file('glow.webp', makeWebp(blinking()))]);
-  await colorsAt(first, 210, 150, [RED, LIME]);
-  await button(first, 'Pause effects').click();
-  await button(first, 'Start effects again').click();
-  await expect.poll(async () => near(await colorAt(first, 210, 150), RED)).toBe(true);
-  await stays(first, 210, 150, RED);
-  await button(first, 'Play effects').click();
-  await colorsAt(first, 210, 150, [LIME, RED]);
-
   await second.page.emulateMedia({ reducedMotion: 'reduce' });
   await goTo(second, `/psd/${id}`);
   await layersAreDrawn(second);
-  await expect(button(second, 'Play effects')).toBeVisible();
-  await expect.poll(async () => near(await colorAt(second, 210, 150), RED)).toBe(true);
+  await expect(effectSwitch(second)).toHaveAttribute('aria-pressed', 'false');
+  await shows(second, 210, 150, RED);
   await stays(second, 210, 150, RED);
   // Selecting and moving around goes on as usual.
   await clickAt(second, 250, 190);
   expect(await second.selected()).toEqual(['Card']);
+  await switchTo(second, true);
+  await colorsAt(second, 210, 150, [LIME, RED]);
 });
 
 test('a developer sees and exports effects, but cannot change them', async ({
@@ -378,7 +475,6 @@ test('files that make no effect are explained before anything is saved', async (
   await expect(dialog).toHaveCount(0);
 });
 
-const ORANGE: Rgba = [240, 120, 0, 255];
 const SKELETONS = {
   'Spine 3.8, binary, from Unity': {
     made: { version: '3.8.99', isBinary: true },
@@ -408,10 +504,8 @@ for (const [title, { made, rename }] of Object.entries(SKELETONS))
     expect(new Set(runtimes)).toEqual(
       new Set([made.version === '3.8.99' ? 'runtime-38' : 'runtime-42']),
     );
-    await button(first, 'Pause effects').click();
-    await button(second, 'Pause effects').click();
     for (const person of [first, second]) {
-      await button(person, 'Start effects again').click();
+      await switchTo(person, false);
       // The middle of the skeleton is in the middle of the file, and its corner is white.
       await expect.poll(async () => near(await colorAt(person, 180, 130), WHITE)).toBe(true);
       await expect.poll(async () => near(await colorAt(person, 220, 170), ORANGE)).toBe(true);
@@ -422,11 +516,10 @@ for (const [title, { made, rename }] of Object.entries(SKELETONS))
 
     await button(first, /^Animation: spin$/).click();
     await page.getByRole('menuitemcheckbox', { name: 'slide' }).click();
-    await button(first, 'Play effects').click();
+    await switchTo(first, true);
     // It slides away from here and comes back.
     await colorsAt(first, 226, 170, [ORANGE, BLUE, ORANGE]);
-    await button(first, 'Pause effects').click();
-    await button(first, 'Start effects again').click();
+    await switchTo(first, false);
     await button(first, /^Skin: default$/).click();
     await page.getByRole('menuitemcheckbox', { name: 'small' }).click();
     await expect.poll(async () => near(await colorAt(second, 220, 170), BLUE)).toBe(true);
@@ -490,8 +583,6 @@ const scene = () =>
 const row = ({ page }: Person, name: string) =>
   page.getByRole('tree', { name: 'Layers' }).getByRole('treeitem', { name, exact: true });
 const GLOW = 'glow, effect';
-const shows = (person: Person, x: number, y: number, color: Rgba) =>
-  expect.poll(async () => near(await colorAt(person, x, y), color)).toBe(true);
 const addGlow = (person: Person) => add(person, [file('glow.webp', makeWebp(blinking(RED, RED)))]);
 /** Drags with the mouse. `at` is the height within the row, from 0 to 1. */
 const dragRow = async (person: Person, name: string, target: string, at: number) =>

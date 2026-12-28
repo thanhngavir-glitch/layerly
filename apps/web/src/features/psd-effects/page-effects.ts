@@ -53,7 +53,7 @@ export class PageEffects {
     this.stops = [
       store.effects.subscribe(update),
       arrangement.nodes.subscribe(update),
-      playback.isPlaying.subscribe(viewer.schedule),
+      playback.isOn.subscribe(viewer.schedule),
       // Either layers or an effect are selected.
       selection.subscribe(() => {
         if (selection.value.ids.size > 0) store.selectedId.publish(undefined);

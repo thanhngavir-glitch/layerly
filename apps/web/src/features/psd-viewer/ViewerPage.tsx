@@ -846,41 +846,46 @@ function ViewerToolbar({
       {button('select', 'mouse-pointer-2', 'Select', 'V')}
       {button('hand', 'hand', 'Hand', 'H')}
       {mayStart && button('comment', 'message-circle', 'Comment', 'C', onComment)}
-      {effects && <PlayButtons effects={effects} />}
+      {effects && <EffectSwitch effects={effects} />}
     </div>
   );
 }
 
-/** Only there when something can be played. */
-function PlayButtons({ effects }: { effects: PageEffects }) {
+/** Whether effects run for this person. Only there when the file has some. */
+function EffectSwitch({ effects }: { effects: PageEffects }) {
   const count = useSignal(effects.store.effects)?.length ?? 0;
-  const isPlaying = useSignal(effects.playback.isPlaying);
+  const isOn = useSignal(effects.playback.isOn);
   if (count === 0) return null;
-  const button = (
-    icon: 'play' | 'pause' | 'rotate-ccw',
-    name: string,
-    key: string,
-    run: () => void,
-  ) => (
-    <button
-      className="tool"
-      type="button"
-      aria-label={name}
-      data-tip={name}
-      data-keys={key}
-      data-tip-place="top-center"
-      onClick={run}
-    >
-      <Icon name={icon} />
-    </button>
-  );
   return (
     <>
       <span className="toolbar__sep" aria-hidden="true" />
-      {isPlaying
-        ? button('pause', 'Pause effects', 'P', () => effects.playback.toggle())
-        : button('play', 'Play effects', 'P', () => effects.playback.toggle())}
-      {button('rotate-ccw', 'Start effects again', '⇧P', () => effects.restart())}
+      <button
+        className="tool effect-switch"
+        type="button"
+        aria-pressed={isOn}
+        data-tip={isOn ? 'Stop effects and show how they start' : 'Run effects from the start'}
+        data-keys="P"
+        data-tip-place="top-center"
+        onClick={() => effects.playback.toggle()}
+      >
+        <Icon name="sparkles" />
+        Effects
+        <span className="effect-switch__state" aria-hidden="true">
+          {isOn ? 'On' : 'Off'}
+        </span>
+      </button>
+      <button
+        className="tool"
+        type="button"
+        disabled={!isOn}
+        aria-label="Start effects again"
+        data-tip="Start effects again"
+        data-keys="⇧P"
+        data-tip-place="top-center"
+        onClick={() => effects.restart()}
+      >
+        <Icon name="rotate-ccw" />
+      </button>
     </>
   );
 }

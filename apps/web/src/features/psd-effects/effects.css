@@ -62,6 +62,39 @@
   opacity: 0.45;
 }
 
+/* The switch in the toolbar */
+.tool.effect-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: auto;
+  padding: 0 var(--sp-4);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-medium);
+}
+.effect-switch__state {
+  min-width: 26px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-full);
+  background: var(--bg-field);
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+  line-height: 18px;
+  text-align: center;
+}
+/* Another color than the tool that is taken, because both can be on. */
+.tool.effect-switch[aria-pressed='true'] {
+  background: var(--component-soft);
+  color: var(--component);
+}
+.effect-switch[aria-pressed='true'] .effect-switch__state {
+  background: var(--component-badge);
+  color: #fff;
+}
+.toolbar .tool:disabled {
+  opacity: 0.4;
+}
+
 /* On the picture */
 .effect-overlay {
   overflow: hidden;
