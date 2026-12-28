@@ -94,7 +94,7 @@ export class EffectStage {
       canvas.rotate(look.rotation, 0, 0);
       canvas.scale(look.scale, look.scale);
       const blend = look.blend === 'additive' ? ck.BlendMode.Plus : ck.BlendMode.SrcOver;
-      withPaint(ck, { blend, alpha: look.opacity }, (paint) => media.draw(context, paint));
+      withPaint(ck, { blend, alpha: look.opacity }, (paint) => media.draw(context, paint, look));
       canvas.restore();
     }
   };
@@ -102,6 +102,11 @@ export class EffectStage {
   /** How large an effect is, seen from its pivot. */
   boxOf({ id, facts }: Effect): Rect {
     return this.loaded.get(id)?.media?.box ?? facts.box;
+  }
+
+  /** The animations and skins of a skeleton, as soon as it is loaded. */
+  choicesOf(id: string): EffectMedia['choices'] {
+    return this.loaded.get(id)?.media?.choices;
   }
 
   /** The front effect with something to see here, unless this layer covers it. */
@@ -154,7 +159,9 @@ export class EffectStage {
 }
 
 async function openMedia(effect: Effect, onReady: () => void): Promise<EffectMedia> {
-  return PictureMedia.open(effect, onReady);
+  if (effect.kind !== 'spine') return PictureMedia.open(effect, onReady);
+  const { SpineMedia } = await import('./spine/spine-media.js');
+  return SpineMedia.open(effect, onReady);
 }
 
 /** A skeleton may not say how large it is, and then it is always drawn. */

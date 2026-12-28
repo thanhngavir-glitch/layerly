@@ -204,6 +204,7 @@ export function joinWebp(
 
 export type MadeSpine = {
   version?: string;
+  isBinary?: boolean;
   /** More of them make an atlas with several pictures. */
   pages?: number;
   isPremultiplied?: boolean;
@@ -211,80 +212,216 @@ export type MadeSpine = {
 export type MadeFile = { name: string; content: Buffer };
 
 const PAGE = 64;
-/** A half transparent edge shows whether the colors are read the right way. */
+const CORNER = 24;
+/**
+ * Orange, then blue. The top left corner is white, which shows whether the picture is the right
+ * way round. The half transparent edge shows whether the colors are read the right way.
+ */
 const pagePaint =
   (page: number, isPremultiplied: boolean) =>
   (x: number, y: number): Rgba => {
-    const alpha = x < 4 || y < 4 || x >= PAGE - 4 || y >= PAGE - 4 ? 128 : 255;
-    const color = page === 0 ? [240, 120, 0] : [0, 120, 240];
-    const factor = isPremultiplied ? alpha / 255 : 1;
-    return [...color.map((value) => Math.round(value * factor)), alpha] as unknown as Rgba;
+    const isEdge = x < 4 || y < 4 || x >= PAGE - 4 || y >= PAGE - 4;
+    const alpha = isEdge ? 128 : 255;
+    const color = x < CORNER && y < CORNER ? [255, 255, 255] : PAGE_COLORS[page % 2]!;
+    const [red, green, blue] = color.map((value) =>
+      Math.round(isPremultiplied ? (value * alpha) / 255 : value),
+    );
+    return [red!, green!, blue!, alpha];
   };
+const PAGE_COLORS = [
+  [240, 120, 0],
+  [0, 120, 240],
+];
+const SKINS = [
+  { name: 'default', side: PAGE },
+  { name: 'small', side: PAGE / 2 },
+];
+const pageName = (index: number) => `sample${index === 0 ? '' : index + 1}.png`;
 
 /**
  * A skeleton with one square for every picture of its atlas, side by side. In `spin` they turn
- * around, in `slide` they move 100 to the right. The skin `small` has them at half the size.
+ * around within a second, in `slide` they move 100 to the right. The skin `small` has them at half
+ * the size.
  */
 export function makeSpine({
   version = '4.2.40',
+  isBinary = false,
   pages = 1,
   isPremultiplied = false,
 }: MadeSpine = {}): { skeleton: MadeFile; atlas: MadeFile; pages: MadeFile[] } {
   const isNew = !version.startsWith('3.');
+  const skeleton = isBinary
+    ? { name: 'sample.skel', content: binarySkeleton(version, isNew, pages) }
+    : { name: 'sample.json', content: Buffer.from(jsonSkeleton(version, isNew, pages)) };
   const all = Array.from({ length: pages }, (_, index) => index);
-  const pageName = (index: number) => `sample${index === 0 ? '' : index + 1}.png`;
-  const skin = (name: string, side: number) => ({
-    name,
-    attachments: Object.fromEntries(
-      all.map((index) => [
-        `slot${index}`,
-        { [`square${index}`]: { x: index * PAGE, width: side, height: side } },
-      ]),
-    ),
+  const atlas = all.map((index) => atlasPage(index, isNew, isPremultiplied)).join('\n\n');
+  return {
+    skeleton,
+    atlas: { name: 'sample.atlas', content: Buffer.from(`${atlas}\n`) },
+    pages: all.map((index) => ({
+      name: pageName(index),
+      content: makePng(PAGE, PAGE, pagePaint(index, isPremultiplied)),
+    })),
+  };
+}
+
+function atlasPage(index: number, isNew: boolean, isPremultiplied: boolean): string {
+  const lines = isNew
+    ? [
+        ...[`size:${PAGE},${PAGE}`, 'filter:Linear,Linear'],
+        ...(isPremultiplied ? ['pma:true'] : []),
+        ...[`square${index}`, `bounds:0,0,${PAGE},${PAGE}`],
+      ]
+    : [
+        ...[`size: ${PAGE},${PAGE}`, 'format: RGBA8888', 'filter: Linear,Linear'],
+        ...['repeat: none', `square${index}`, '  rotate: false', '  xy: 0, 0'],
+        ...[`  size: ${PAGE}, ${PAGE}`, `  orig: ${PAGE}, ${PAGE}`, '  offset: 0, 0'],
+        '  index: -1',
+      ];
+  return [pageName(index), ...lines].join('\n');
+}
+
+function jsonSkeleton(version: string, isNew: boolean, pages: number): string {
+  const all = Array.from({ length: pages }, (_, index) => index);
+  const turned = (part: number) => ({
+    ...{ time: part / 3, [isNew ? 'value' : 'angle']: part * 120 },
   });
-  const turned = (time: number, angle: number) => ({ time, [isNew ? 'value' : 'angle']: angle });
-  const skeleton = {
+  return JSON.stringify({
     skeleton: {
       ...{ hash: 'made-here', spine: version },
       ...{ x: -PAGE / 2, y: -PAGE / 2, width: PAGE * pages, height: PAGE },
     },
     bones: [{ name: 'root' }, { name: 'body', parent: 'root' }],
     slots: all.map((index) => ({
-      name: `slot${index}`,
-      bone: 'body',
-      attachment: `square${index}`,
+      ...{ name: `slot${index}`, bone: 'body', attachment: `square${index}` },
     })),
-    skins: [skin('default', PAGE), skin('small', PAGE / 2)],
+    skins: SKINS.map(({ name, side }) => ({
+      name,
+      attachments: Object.fromEntries(
+        all.map((index) => [
+          `slot${index}`,
+          { [`square${index}`]: { x: index * PAGE, width: side, height: side } },
+        ]),
+      ),
+    })),
     animations: {
-      spin: {
-        bones: { body: { rotate: [0, 1, 2, 3].map((part) => turned(part / 3, part * 120)) } },
-      },
+      spin: { bones: { body: { rotate: [0, 1, 2, 3].map(turned) } } },
       slide: { bones: { body: { translate: [{}, { time: 1, x: 100 }] } } },
     },
+  });
+}
+
+/** Writes numbers and texts in the way that Spine does. */
+class SpineWriter {
+  private readonly parts: Buffer[] = [];
+
+  /** Small numbers take a single byte. */
+  count(...values: number[]): this {
+    for (const value of values) {
+      const bytes: number[] = [];
+      let left = value;
+      while (left > 127) {
+        bytes.push((left & 127) | 128);
+        left >>>= 7;
+      }
+      this.parts.push(Buffer.of(...bytes, left));
+    }
+    return this;
+  }
+
+  text(value: string): this {
+    const bytes = Buffer.from(value);
+    this.count(bytes.length + 1);
+    this.parts.push(bytes);
+    return this;
+  }
+
+  floats(...values: number[]): this {
+    const bytes = Buffer.alloc(values.length * 4);
+    values.forEach((value, index) => bytes.writeFloatBE(value, index * 4));
+    this.parts.push(bytes);
+    return this;
+  }
+
+  /** White, or no color at all. */
+  white(): this {
+    this.parts.push(Buffer.alloc(4, 255));
+    return this;
+  }
+
+  bytes(): Buffer {
+    return Buffer.concat(this.parts);
+  }
+}
+
+/** The same skeleton as the one above. */
+function binarySkeleton(version: string, isNew: boolean, pages: number): Buffer {
+  const all = Array.from({ length: pages }, (_, index) => index);
+  const to = new SpineWriter();
+  if (isNew) to.floats(1, 2);
+  else to.text('made-here');
+  to.text(version).floats(-PAGE / 2, -PAGE / 2, PAGE * pages, PAGE);
+  // The new version knows for which size of things its physics were made.
+  if (isNew) to.floats(100);
+  to.count(0);
+  const texts = [...all.map((index) => `square${index}`), ...SKINS.map(({ name }) => name)];
+  to.count(texts.length);
+  texts.forEach((text) => to.text(text));
+  const named = (text: string) => texts.indexOf(text) + 1;
+
+  to.count(2);
+  for (const [index, name] of ['root', 'body'].entries()) {
+    to.text(name);
+    if (index > 0) to.count(0);
+    to.floats(0, 0, 0, 1, 1, 0, 0, 0).count(0, 0);
+  }
+  to.count(pages);
+  for (const index of all)
+    to.text(`slot${index}`)
+      .count(1)
+      .white()
+      .white()
+      .count(named(`square${index}`), 0);
+  // No constraints.
+  to.count(...(isNew ? [0, 0, 0, 0] : [0, 0, 0]));
+
+  for (const { name, side } of SKINS) {
+    if (name !== 'default') {
+      // How many skins there are besides the first one.
+      to.count(1);
+      if (isNew) to.text(name).count(0, 0, 0, 0, 0);
+      else to.count(named(name), 0, 0, 0, 0);
+    }
+    to.count(pages);
+    for (const index of all) {
+      to.count(index, 1, named(`square${index}`));
+      if (isNew) to.count(0).floats(index * PAGE, 0, 1, 1, side, side);
+      else
+        to.count(0, 0, 0)
+          .floats(0, index * PAGE, 0, 1, 1, side, side)
+          .white();
+    }
+  }
+  // No events, and two animations.
+  to.count(0, 2);
+  const animation = (name: string, kind: number, frames: number[][]) => {
+    to.text(name);
+    if (isNew) to.count(1);
+    // Nothing for slots, then one timeline for the second bone.
+    to.count(0, 1, 1, 1, kind, frames.length);
+    if (isNew) to.count(0);
+    frames.forEach((frame, index) => {
+      to.floats(...frame);
+      // Between two frames it moves evenly. The versions write that on different sides.
+      if (isNew ? index > 0 : index < frames.length - 1) to.count(0);
+    });
+    to.count(...(isNew ? [0, 0, 0, 0, 0, 0, 0] : [0, 0, 0, 0, 0, 0]));
   };
-  const blocks = all.map((index) =>
-    [
-      pageName(index),
-      ...(isNew
-        ? [
-            ...[`size:${PAGE},${PAGE}`, 'filter:Linear,Linear'],
-            ...(isPremultiplied ? ['pma:true'] : []),
-            ...[`square${index}`, `bounds:0,0,${PAGE},${PAGE}`],
-          ]
-        : [
-            ...[`size: ${PAGE},${PAGE}`, 'format: RGBA8888', 'filter: Linear,Linear'],
-            ...['repeat: none', `square${index}`, '  rotate: false', '  xy: 0, 0'],
-            ...[`  size: ${PAGE}, ${PAGE}`, `  orig: ${PAGE}, ${PAGE}`, '  offset: 0, 0'],
-            '  index: -1',
-          ]),
-    ].join('\n'),
-  );
-  return {
-    skeleton: { name: 'sample.json', content: Buffer.from(JSON.stringify(skeleton)) },
-    atlas: { name: 'sample.atlas', content: Buffer.from(`${blocks.join('\n\n')}\n`) },
-    pages: all.map((index) => ({
-      name: pageName(index),
-      content: makePng(PAGE, PAGE, pagePaint(index, isPremultiplied)),
-    })),
-  };
+  const turns = [0, 1, 2, 3].map((part) => [part / 3, part * 120]);
+  animation('spin', 0, turns);
+  animation('slide', 1, [
+    [0, 0, 0],
+    [1, 100, 0],
+  ]);
+  return to.bytes();
 }

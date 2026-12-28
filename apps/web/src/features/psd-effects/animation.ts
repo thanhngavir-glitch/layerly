@@ -1,6 +1,6 @@
 import { readAnimatedPicture, type AnimationFrame } from '@design-studio/effects';
 import { decodePicture } from './decoder.js';
-import { effectFileUrl } from './effects-api.js';
+import { loadFile } from './effect-files.js';
 
 export type DecodedFrame = Omit<AnimationFrame, 'duration' | 'still'> & { bitmap: ImageBitmap };
 
@@ -40,7 +40,7 @@ export class Animation {
 
   static async ofPicture(hash: string, signal: AbortSignal): Promise<Animation> {
     const { type, width, height, frames } = readAnimatedPicture(
-      new Uint8Array(await (await load(hash, signal)).arrayBuffer()),
+      new Uint8Array(await (await loadFile(hash, signal)).arrayBuffer()),
     );
     let end = 0;
     const ends = frames.map(({ duration }) => (end += duration / 1000));
@@ -57,7 +57,7 @@ export class Animation {
   ): Animation {
     const whole = { x: 0, y: 0, width, height, isBlended: false, dispose: 'keep' as const };
     const frames = hashes.map(() => whole);
-    return new Animation(width, height, frames, (index) => load(hashes[index]!, signal));
+    return new Animation(width, height, frames, (index) => loadFile(hashes[index]!, signal));
   }
 
   /** Whether a frame shows everything on its own, without the ones before. */
@@ -109,10 +109,4 @@ export class Animation {
   private get bytes(): number {
     return this.width * this.height * 4 * this.count;
   }
-}
-
-async function load(hash: string, signal: AbortSignal): Promise<Blob> {
-  const response = await fetch(effectFileUrl(hash), { signal });
-  if (!response.ok) throw new Error('A file of the effect could not be loaded.');
-  return response.blob();
 }

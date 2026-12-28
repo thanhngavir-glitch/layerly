@@ -5,6 +5,7 @@ import { Animation } from './animation.js';
 import { FramePlayer } from './frame-player.js';
 import type { Point } from './geometry.js';
 import { placeIn } from './playback.js';
+import { SharedThings, type Lease } from './shared.js';
 
 /** What an effect shows. It draws itself around its pivot, at its original size. */
 export interface EffectMedia {
@@ -12,46 +13,27 @@ export interface EffectMedia {
   readonly box: Rect;
   /** Goes to a moment, in the seconds of the effect. Returns whether something will still move. */
   goTo(time: number, look: EffectLook): boolean;
-  draw(context: StageContext, paint: any): void;
+  /** `paint` has the opacity and the blending of the effect. */
+  draw(context: StageContext, paint: any, look: EffectLook): void;
   /** Whether there is something to see at this place. */
   covers(point: Point): boolean;
   readonly isBroken: boolean;
+  /** What a skeleton can do and wear. */
+  readonly choices?: { animations: readonly string[]; skins: readonly string[] };
   dispose(): void;
 }
 
-type Shared = { animation: Promise<Animation>; users: number; abort: AbortController };
-const shared = new Map<string, Shared>();
+const animations = new SharedThings<Animation>((animation) => animation.dispose());
 
 /** Two effects with the same files have the same frames. */
-function shareAnimation({ kind, files, facts }: Effect): {
-  animation: Promise<Animation>;
-  release: () => void;
-} {
+function borrowAnimation({ kind, files, facts }: Effect): Lease<Animation> {
   const own = files.filter(({ role }) => role === 'picture' || role === 'frame');
   const hashes = own.map(({ hash }) => hash);
-  const key = `${kind === 'sequence'} ${hashes.join()}`;
-  let entry = shared.get(key);
-  if (!entry) {
-    const abort = new AbortController();
-    const animation =
-      kind === 'sequence'
-        ? Promise.resolve(Animation.ofSequence(hashes, facts.box, abort.signal))
-        : Animation.ofPicture(hashes[0]!, abort.signal);
-    entry = { animation, users: 0, abort };
-    shared.set(key, entry);
-    // One that failed is tried again by the next effect that needs it.
-    animation.catch(() => shared.get(key) === entry && shared.delete(key));
-  }
-  const mine = entry;
-  mine.users += 1;
-  const release = () => {
-    mine.users -= 1;
-    if (mine.users > 0) return;
-    mine.abort.abort();
-    if (shared.get(key) === mine) shared.delete(key);
-    void mine.animation.then((animation) => animation.dispose()).catch(() => undefined);
-  };
-  return { animation: mine.animation, release };
+  return animations.borrow(`${kind === 'sequence'} ${hashes.join()}`, async (signal) =>
+    kind === 'sequence'
+      ? Animation.ofSequence(hashes, facts.box, signal)
+      : Animation.ofPicture(hashes[0]!, signal),
+  );
 }
 
 const probe = () => new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!;
@@ -71,9 +53,9 @@ export class PictureMedia implements EffectMedia {
   }
 
   static async open(effect: Effect, onReady: () => void): Promise<PictureMedia> {
-    const { animation, release } = shareAnimation(effect);
+    const { value, release } = borrowAnimation(effect);
     try {
-      return new PictureMedia(await animation, release, onReady);
+      return new PictureMedia(await value, release, onReady);
     } catch (error) {
       release();
       throw error;

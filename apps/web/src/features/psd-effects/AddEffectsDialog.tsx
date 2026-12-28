@@ -1,4 +1,4 @@
-import type { EffectKind } from '@design-studio/effects';
+import type { EffectKind, EffectLook } from '@design-studio/effects';
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../../app/api.js';
 import { uploadBlob } from '../../app/blobs.js';
@@ -18,7 +18,25 @@ const KIND_NAMES: Record<EffectKind, string> = {
   spine: 'Spine',
   file: 'File with a preview',
 };
-type Entry = EffectDraft & { key: number; fps: number; isAdded?: boolean };
+type Entry = EffectDraft & {
+  key: number;
+  fps: number;
+  /** How a skeleton looks at first. */
+  look?: Partial<EffectLook>;
+  isAdded?: boolean;
+};
+
+/** Opens a skeleton, so that one that cannot be played is not added. */
+async function withFirstLook(draft: EffectDraft): Promise<EffectDraft & Pick<Entry, 'look'>> {
+  if (draft.kind !== 'spine' || draft.problem) return draft;
+  try {
+    const { firstLook } = await import('./spine/spine-media.js');
+    return { ...draft, look: await firstLook(draft.files) };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : '';
+    return { ...draft, problem: `This skeleton cannot be read. ${reason}`.trim() };
+  }
+}
 
 const describe = ({ kind, files, facts }: EffectDraft): string => {
   const bytes = files.reduce((sum, { file }) => sum + file.size, 0);
@@ -51,9 +69,11 @@ export function AddEffectsDialog({
   const preview = useRef<{ input: HTMLInputElement | null; key?: number }>({ input: null });
   useEffect(() => {
     let isOpen = true;
-    void planDrop(dropped).then(
-      (drafts) => isOpen && setEntries(drafts.map((draft, key) => ({ ...draft, key, fps: 24 }))),
-    );
+    void planDrop(dropped)
+      .then((drafts) => Promise.all(drafts.map(withFirstLook)))
+      .then(
+        (drafts) => isOpen && setEntries(drafts.map((draft, key) => ({ ...draft, key, fps: 24 }))),
+      );
     return () => {
       isOpen = false;
     };
@@ -81,7 +101,7 @@ export function AddEffectsDialog({
       }
     };
     await Promise.all(Array.from({ length: AT_ONCE }, work));
-    const { kind, name, facts, fps } = entry;
+    const { kind, name, facts, fps, look: first } = entry;
     const { box } = facts!;
     // The middle of what is seen, wherever the pivot is.
     const place = {
@@ -91,7 +111,7 @@ export function AddEffectsDialog({
     const files = entry.files.map(({ role, name: title, file }) => ({
       ...{ role, name: title, hash: hashes.get(file)! },
     }));
-    const look = { ...place, ...(kind === 'sequence' && { fps }) };
+    const look = { ...place, ...first, ...(kind === 'sequence' && { fps }) };
     return page.store.add({ kind, name: name.slice(0, 200), look, files });
   };
   const add = async () => {

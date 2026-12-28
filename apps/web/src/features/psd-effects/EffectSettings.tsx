@@ -97,6 +97,15 @@ export function EffectSettings({
     ? `${anchor.side === 'above' ? 'Above' : 'Below'} ${anchor.path.at(-1)}`
     : 'On top of everything';
   const { width, height } = page.stage.boxOf(effect);
+  const choices = page.stage.choicesOf(effect.id);
+  /** Names from the file. What is not chosen keeps its first look. */
+  const named = (key: 'animation' | 'skin', label: string, names: readonly string[]) =>
+    choice(label, look[key] ?? 'None', () =>
+      names.map((name) => ({
+        ...{ label: name, checked: look[key] === name },
+        run: () => page.change(effect, { [key]: name }),
+      })),
+    );
   return (
     <>
       <section className="ps" aria-label="Place">
@@ -167,6 +176,23 @@ export function EffectSettings({
         )}
         <div className="effect-checks">{check('isLoop', 'Play again and again')}</div>
       </section>
+      {kind === 'spine' && (
+        <section className="ps" aria-label="Spine">
+          <div className="ps__head">
+            <span className="ps__title">Spine</span>
+          </div>
+          <div className="ps__row ps__row--1">
+            {named('animation', 'Animation', choices?.animations ?? [])}
+          </div>
+          <div className="ps__row ps__row--1">{named('skin', 'Skin', choices?.skins ?? [])}</div>
+          <div
+            className="effect-checks"
+            data-tip="Change it when edges look too dark or too bright"
+          >
+            {check('isPremultiplied', 'Premultiplied colors')}
+          </div>
+        </section>
+      )}
       <section className="ps" aria-label="Facts">
         <dl className="facts viewer-facts">
           <div>

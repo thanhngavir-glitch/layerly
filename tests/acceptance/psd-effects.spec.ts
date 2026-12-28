@@ -3,8 +3,10 @@ import {
   makeApng,
   makeGif,
   makePng,
+  makeSpine,
   makeWebp,
   type MadeAnimation,
+  type MadeSpine,
 } from '../../packages/engine/effects/src/samples.js';
 import type { Person } from './app.js';
 import {
@@ -43,6 +45,10 @@ const poster = (name = 'a.psd', cardName = 'Card') =>
   psd(name, [box('Back', 0, 0, 400, 300, WHITE), box(cardName, 180, 100, 100, 100, BLUE)]);
 
 const file = (name: string, buffer: Buffer): UploadedFile => ({ name, buffer });
+const spineFiles = (made: MadeSpine, rename = (name: string) => name): UploadedFile[] => {
+  const { skeleton, atlas, pages } = makeSpine(made);
+  return [skeleton, atlas, ...pages].map(({ name, content }) => file(rename(name), content));
+};
 const effects = ({ page }: Person) =>
   page.getByRole('listbox', { name: 'Effects' }).getByRole('option');
 const effect = (person: Person, name: string) =>
@@ -320,4 +326,102 @@ test('files that make no effect are explained before anything is saved', async (
   await expect(entry('one').getByRole('alert')).toBeVisible();
   await button({ page: dialog }, 'Close').last().click();
   await expect(dialog).toHaveCount(0);
+});
+
+const ORANGE: Rgba = [240, 120, 0, 255];
+const SKELETONS = {
+  'Spine 3.8, binary, from Unity': {
+    made: { version: '3.8.99', isBinary: true },
+    // Unity needs other endings.
+    rename: (name: string) => name.replace('.skel', '.skel.bytes').replace('.atlas', '.atlas.txt'),
+  },
+  'Spine 4.2, JSON, premultiplied': {
+    made: { version: '4.2.40', isPremultiplied: true },
+    rename: (name: string) => name,
+  },
+};
+for (const [title, { made, rename }] of Object.entries(SKELETONS))
+  test(`a skeleton plays between the layers: ${title}`, async ({ first, second, folder }) => {
+    const { page } = first;
+    const runtimes: string[] = [];
+    page.on('request', (request) => {
+      const [name] = /runtime-\d+/.exec(request.url()) ?? [];
+      if (name) runtimes.push(name);
+    });
+    const id = await openInViewer(first, folder, poster());
+    await goTo(second, `/psd/${id}`);
+    await layersAreDrawn(second);
+    await showEffects(first);
+    expect(runtimes).toEqual([]);
+    const files = spineFiles(made, rename);
+    await add(first, files);
+    expect(new Set(runtimes)).toEqual(
+      new Set([made.version === '3.8.99' ? 'runtime-38' : 'runtime-42']),
+    );
+    await button(first, 'Pause effects').click();
+    await button(second, 'Pause effects').click();
+    for (const person of [first, second]) {
+      await button(person, 'Start effects again').click();
+      // The middle of the skeleton is in the middle of the file, and its corner is white.
+      await expect.poll(async () => near(await colorAt(person, 180, 130), WHITE)).toBe(true);
+      await expect.poll(async () => near(await colorAt(person, 220, 170), ORANGE)).toBe(true);
+      await stays(person, 220, 170, ORANGE);
+      // Half transparent on the blue card. Colors that are read the wrong way are darker or brighter.
+      expect(near(await colorAt(person, 220, 180), [140, 105, 115], 5)).toBe(true);
+    }
+
+    await button(first, /^Animation: spin$/).click();
+    await page.getByRole('menuitemcheckbox', { name: 'slide' }).click();
+    await button(first, 'Play effects').click();
+    // It slides away from here and comes back.
+    await colorsAt(first, 226, 170, [ORANGE, BLUE, ORANGE]);
+    await button(first, 'Pause effects').click();
+    await button(first, 'Start effects again').click();
+    await button(first, /^Skin: default$/).click();
+    await page.getByRole('menuitemcheckbox', { name: 'small' }).click();
+    await expect.poll(async () => near(await colorAt(second, 220, 170), BLUE)).toBe(true);
+    await layBelow(first, 'Card');
+    await expect.poll(async () => near(await colorAt(second, 210, 155), BLUE)).toBe(true);
+
+    await first.page.reload();
+    await layersAreDrawn(first);
+    await showEffects(first);
+    await effect(first, 'sample').click();
+    await expect(button(first, 'Animation: slide')).toBeVisible();
+    await expect(button(first, 'Skin: small')).toBeVisible();
+    const { bytes } = await downloaded(first, () => button(first, 'Export sample').click());
+    const packed = unzip(bytes);
+    for (const { name, buffer } of files)
+      expect(sha256(packed.get(`sample/${name}`)!), name).toBe(sha256(buffer));
+    const { effects: described } = JSON.parse(packed.get('effects.json')!.toString());
+    expect(described).toMatchObject([
+      {
+        ...{ kind: 'spine', spineVersion: made.version, animation: 'slide', skin: 'small' },
+        ...{
+          layerBelow: ['Back'],
+          pivot: { x: 32, y: 32 },
+          originalSize: { width: 64, height: 64 },
+        },
+      },
+    ]);
+  });
+
+test('a skeleton that cannot be played is explained', async ({ first, folder }) => {
+  await openInViewer(first, folder, poster());
+  await showEffects(first);
+  const reasonFor = async (files: UploadedFile[]) => {
+    const dialog = await choose(first, files);
+    const reason = await dialog.getByRole('alert').innerText();
+    await expect(button({ page: dialog }, 'Add 0 effects')).toBeDisabled();
+    await button({ page: dialog }, 'Cancel').click();
+    return reason;
+  };
+  const files = spineFiles({ pages: 2 });
+  expect(await reasonFor(files.slice(0, 3))).toContain('needs the picture sample2.png');
+  expect(await reasonFor(spineFiles({ version: '4.1.24' }))).toContain(
+    'Spine 4.1.24. Only 3.8 and 4.2',
+  );
+  const [skeleton, ...others] = spineFiles({ isBinary: true });
+  const cut = { ...skeleton!, buffer: skeleton!.buffer.subarray(0, 60) };
+  expect(await reasonFor([cut, ...others])).toContain('cannot be read');
 });
