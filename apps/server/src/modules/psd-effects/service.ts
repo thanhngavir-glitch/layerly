@@ -10,7 +10,7 @@ import {
 } from '@design-studio/effects';
 import { and, asc, count, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
-import { collect, type ObjectStorage } from '../../storage/index.js';
+import { collect, eachOf, type ObjectStorage } from '../../storage/index.js';
 import type { BlobStore } from '../blobs/index.js';
 import { psdAssets } from '../psd-library/tables.js';
 import { psdEffectFiles, psdEffects } from './tables.js';
@@ -29,6 +29,7 @@ const HOUR_MS = 3_600_000;
 /** A deleted effect can come back for this long, and an uploaded file waits for its effect. */
 const KEPT_MS = 24 * HOUR_MS;
 const FILES_PER_QUESTION = 500;
+const AT_ONCE = 8;
 
 /** The files are not there, so they have to be uploaded first. */
 export class MissingFileError extends Error {}
@@ -83,12 +84,12 @@ export class PsdEffects {
         // Nothing is removed until these files belong to the effect.
         await lockFiles(tx, 'shared');
         const stored = new Map<string, Pick<EffectFile, 'hash' | 'size' | 'type'>>();
-        for (const { hash } of effect.files)
-          if (!stored.has(hash)) {
-            const found = await store.find(hash);
-            if (!found) throw new MissingFileError();
-            stored.set(hash, { hash, size: found.size, type: found.type });
-          }
+        const hashes = new Set(effect.files.map(({ hash }) => hash));
+        await eachOf(hashes, AT_ONCE, async (hash) => {
+          const found = await store.find(hash);
+          if (!found) throw new MissingFileError();
+          stored.set(hash, { hash, size: found.size, type: found.type });
+        });
         const files = effect.files.map((file) => ({ ...file, ...stored.get(file.hash)! }));
         const facts = await inspectEffect(
           kind,

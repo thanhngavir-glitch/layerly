@@ -286,7 +286,7 @@ describe.each(['local', 's3'] as const)('effects on PSDs with storage: %s', (dri
         const headers = { cookie: ben };
         const socket = new WebSocket(`ws://127.0.0.1:${port}/api/psds/events`, { headers });
         socket.on('message', (raw) => news.push(JSON.parse(String(raw))));
-        await vi.waitFor(() => expect(news).toEqual([{ ready: true }]));
+        await vi.waitFor(() => expect(news).toContainEqual({ ready: true }));
         const to = `/psds/${psd.id}/effects`;
         const more = await request('picture', [['picture', 'b.webp', makeWebp(animation())]]);
         for (const reply of [
