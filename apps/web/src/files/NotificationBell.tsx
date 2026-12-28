@@ -46,9 +46,10 @@ export function NotificationBell() {
       loadNotices();
     };
     load();
-    const unwatch = watchLibrary(({ isAboutComments }) =>
-      isAboutComments ? loadComments() : loadNotices(),
-    );
+    const unwatch = watchLibrary(({ about }) => {
+      if (about === 'comments') loadComments();
+      else if (!about) loadNotices();
+    });
     const timer = setInterval(load, REFRESH_MS);
     window.addEventListener('focus', load);
     return () => {

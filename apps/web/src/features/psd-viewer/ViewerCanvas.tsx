@@ -2,10 +2,12 @@ import { isMac } from '@design-studio/editor-engine';
 import { loadCanvasKit } from '@design-studio/renderer-canvaskit';
 import { shownFrame } from '@design-studio/psd-render';
 import type { Rect } from '@design-studio/psd-io';
+import type { Effect } from '@design-studio/effects';
 import { useEffect, useRef, useState } from 'react';
 import { listenToWheel } from '../../ui/canvas-wheel.js';
 import { openMenuAt } from '../../ui/Menu.js';
 import { useSignal } from '../../ui/use-signal.js';
+import type { PageEffects } from '../psd-effects/page-effects.js';
 import type { Point } from './hit-test.js';
 import type { Checker } from './stage-painter.js';
 import type { PsdViewer } from './viewer.js';
@@ -23,7 +25,9 @@ type Drag = {
   /** ⌘ always selects an area, also on top of layers. */
   isArea: boolean;
   /** `idle` is a drag that does nothing. */
-  mode: 'click' | 'area' | 'move' | 'pan' | 'idle';
+  mode: 'click' | 'area' | 'move' | 'effect' | 'pan' | 'idle';
+  /** The effect that is dragged, as it was before. */
+  effect?: Effect;
 };
 
 /** Reads the squares behind transparent pixels from the theme. */
@@ -43,6 +47,9 @@ export function ViewerCanvas({
   previewUrl,
   isPanning,
   menuFor,
+  effects,
+  effectMenuFor,
+  onEffect,
   onComment,
 }: {
   viewer: PsdViewer;
@@ -50,6 +57,10 @@ export function ViewerCanvas({
   /** While Space is held. */
   isPanning: boolean;
   menuFor: (id: number) => Parameters<typeof openMenuAt>[2];
+  effects?: PageEffects;
+  effectMenuFor: (effect: Effect) => Parameters<typeof openMenuAt>[2];
+  /** An effect was picked on the picture. */
+  onEffect: () => void;
   /** A click with the comment tool, in the measures of the document. */
   onComment: (at: Point) => void;
 }) {
@@ -99,24 +110,40 @@ export function ViewerCanvas({
     const { left, top } = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - left, y: event.clientY - top };
   };
+  /** An effect is only hit where it has pixels, so that the layers below can be reached. */
+  const pickEffect = (effect: Effect) => {
+    effects!.select(effect.id);
+    onEffect();
+  };
   const pick = async (point: Point, isAdding: boolean) => {
-    const node = await viewer.layerAt(viewer.camera.screenToWorld(point));
+    const place = viewer.camera.screenToWorld(point);
+    const node = await viewer.layerAt(place);
+    const effect = isAdding ? undefined : effects?.stage.effectAt(place, viewer.nodes, node?.id);
+    if (effect) return pickEffect(effect);
+    if (!isAdding) effects?.select(undefined);
     if (node) {
       if (isAdding) viewer.toggleSelected(node.id);
       else viewer.select([node.id]);
     } else if (!isAdding) viewer.clear();
-    return node;
   };
   const endDrag = () => {
     drag.current = undefined;
     setGrabbing(false);
   };
   /** What a drag does is decided by where it starts. */
-  const modeOf = ({ origin, isArea }: Drag): Drag['mode'] => {
+  const modeOf = (current: Drag): Drag['mode'] => {
+    const { origin, isArea } = current;
     if (tool === 'comment') return 'pan';
     if (isArea) return 'area';
     // Nobody can see yet what is a layer.
     if (!viewer.showsLayers.value) return 'idle';
+    const effect = effects?.at(origin, viewer.loadedLayerAt(origin)?.id);
+    if (effect && effects!.mayEdit()) {
+      pickEffect(effect);
+      current.effect = effect;
+      return 'effect';
+    }
+    effects?.select(undefined);
     return viewer.startMove(origin) ? 'move' : 'area';
   };
   const isHand = tool === 'hand' || isPanning;
@@ -159,12 +186,11 @@ export function ViewerCanvas({
           }
           if (current.mode === 'pan') viewer.camera.pan(last.x - point.x, last.y - point.y);
           const now = viewer.camera.screenToWorld(point);
-          if (current.mode === 'move') {
-            const by = { x: now.x - origin.x, y: now.y - origin.y };
-            // Shift keeps to one direction.
-            if (event.shiftKey) by[Math.abs(by.x) > Math.abs(by.y) ? 'y' : 'x'] = 0;
-            viewer.arrangement.dragBy(by);
-          }
+          const by = { x: now.x - origin.x, y: now.y - origin.y };
+          // Shift keeps to one direction.
+          if (event.shiftKey) by[Math.abs(by.x) > Math.abs(by.y) ? 'y' : 'x'] = 0;
+          if (current.mode === 'move') viewer.arrangement.dragBy(by);
+          if (current.mode === 'effect') effects?.dragBy(current.effect!, by);
           if (current.mode === 'area')
             viewer.setArea({
               x: Math.min(origin.x, now.x),
@@ -178,6 +204,7 @@ export function ViewerCanvas({
           const isClick = drag.current?.mode === 'click';
           endDrag();
           viewer.arrangement.endDrag();
+          effects?.endDrag();
           if (!isClick) return;
           if (tool === 'comment') onComment(viewer.camera.screenToWorld(pointOf(event)));
           else void pick(pointOf(event), event.shiftKey || event.metaKey || event.ctrlKey);
@@ -185,12 +212,19 @@ export function ViewerCanvas({
         onPointerCancel={() => {
           endDrag();
           viewer.arrangement.cancelDrag();
+          effects?.cancelDrag();
         }}
         onContextMenu={(event) => {
           event.preventDefault();
           const { clientX, clientY } = event;
           const point = pointOf(event);
-          void viewer.layerAt(viewer.camera.screenToWorld(point)).then((node) => {
+          const place = viewer.camera.screenToWorld(point);
+          void viewer.layerAt(place).then((node) => {
+            const effect = effects?.stage.effectAt(place, viewer.nodes, node?.id);
+            if (effect) {
+              pickEffect(effect);
+              return openMenuAt(clientX, clientY, effectMenuFor(effect));
+            }
             if (!node) return;
             if (!viewer.selection.value.ids.has(node.id)) viewer.select([node.id]);
             openMenuAt(clientX, clientY, menuFor(node.id));

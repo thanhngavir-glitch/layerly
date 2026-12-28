@@ -1,4 +1,6 @@
 import { showToast } from '../../ui/Toast.js';
+import { copyEffect } from '../psd-effects/effect-menu.js';
+import type { PageEffects } from '../psd-effects/page-effects.js';
 import type { PsdViewer } from './viewer.js';
 
 const TYPING = 'input, textarea, select, [contenteditable=true]';
@@ -16,22 +18,57 @@ export type CommentKeys = {
   stepBack: () => boolean;
 };
 
-/** The same keys as in the editor, for what one can do here. Returns whether it was one. */
-function press(viewer: PsdViewer, comments: CommentKeys, event: KeyboardEvent): boolean {
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+const run = (action: () => void) => {
+  action();
+  return true;
+};
+
+/** What the keys do with effects. Returns false for those that are about something else. */
+function pressForEffects(effects: PageEffects, event: KeyboardEvent): boolean {
   const { key, code, shiftKey: shift, altKey: alt } = event;
   const mod = event.metaKey || event.ctrlKey;
-  const run = (action: () => void) => {
-    action();
-    return true;
-  };
+  const { store, playback } = effects;
+  const isPlain = !mod && !alt;
+  if (isPlain && (key === 'p' || key === 'P') && store.effects.value?.length)
+    return run(() => (shift ? effects.restart() : playback.toggle()));
+  const { selected } = store;
+  if (!selected) return false;
+  if (isPlain && shift && code === 'Digit2') return run(() => effects.zoomTo(selected));
+  if (!effects.mayEdit()) return false;
+  if (mod && !shift && key === 'd') return run(() => copyEffect(effects, selected));
+  if (mod && shift && code === 'KeyH') return run(() => effects.toggleHidden(selected));
+  if (!isPlain) return false;
+  if (key === 'Delete' || key === 'Backspace') return run(() => store.remove(selected.id));
+  const [x, y] = ARROWS[key] ?? [];
+  if (x === undefined || y === undefined) return false;
+  const step = shift ? LARGE_MOVE_STEP : MOVE_STEP;
+  return run(() => effects.nudge(selected, x * step, y * step));
+}
+
+/** The same keys as in the editor, for what one can do here. Returns whether it was one. */
+function press(
+  viewer: PsdViewer,
+  comments: CommentKeys,
+  effects: PageEffects | undefined,
+  event: KeyboardEvent,
+): boolean {
+  if (effects && pressForEffects(effects, event)) return true;
+  const { key, code, shiftKey: shift, altKey: alt } = event;
+  const mod = event.metaKey || event.ctrlKey;
+  const steps = effects?.steps ?? viewer.arrangement;
   if (mod) {
     if (key === '=' || key === '+') return run(() => viewer.zoomStep(1));
     if (key === '-') return run(() => viewer.zoomStep(-1));
     if (key === '0') return run(() => viewer.zoomTo(1));
     if (key === 'a') return run(() => viewer.selectAll());
-    if (key.toLowerCase() === 'z')
-      return run(() => (shift ? viewer.arrangement.redo() : viewer.arrangement.undo()));
-    if (key === 'y' && event.ctrlKey) return run(() => viewer.arrangement.redo());
+    if (key.toLowerCase() === 'z') return run(() => (shift ? steps.redo() : steps.undo()));
+    if (key === 'y' && event.ctrlKey) return run(() => steps.redo());
     if (shift && code === 'KeyH') {
       const ids = [...viewer.selection.value.ids];
       return ids.length > 0 && run(() => viewer.toggleVisible(ids));
@@ -44,19 +81,17 @@ function press(viewer: PsdViewer, comments: CommentKeys, event: KeyboardEvent): 
   if (shift && key === 'Enter') return run(() => viewer.selectParent());
   if (key === 'Escape')
     return run(() => {
+      if (effects?.cancelDrag()) return;
       if (viewer.arrangement.isDragging) viewer.arrangement.cancelDrag();
-      else if (!comments.stepBack()) viewer.clear();
+      else if (!comments.stepBack()) {
+        viewer.clear();
+        effects?.select(undefined);
+      }
     });
   if (key === 'c' || key === 'C') return run(shift ? comments.togglePins : comments.start);
   if (key === 'v' || key === 'V') return run(() => viewer.tool.publish('select'));
   if (key === 'h' || key === 'H') return run(() => viewer.tool.publish('hand'));
-  const arrows: Record<string, [number, number]> = {
-    ArrowLeft: [-1, 0],
-    ArrowRight: [1, 0],
-    ArrowUp: [0, -1],
-    ArrowDown: [0, 1],
-  };
-  const arrow = arrows[key];
+  const arrow = ARROWS[key];
   if (!arrow) return false;
   const [x, y] = arrow;
   if (viewer.selection.value.ids.size === 0)
@@ -71,6 +106,7 @@ export function listenToKeys(
   viewer: PsdViewer,
   holdSpace: (isHeld: boolean) => void,
   comments: () => CommentKeys,
+  effects: () => PageEffects | undefined,
 ): () => void {
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target instanceof Element ? event.target : document.body;
@@ -82,7 +118,7 @@ export function listenToKeys(
       holdSpace(true);
       return;
     }
-    if (press(viewer, comments(), event)) event.preventDefault();
+    if (press(viewer, comments(), effects(), event)) event.preventDefault();
   };
   const onKeyUp = (event: KeyboardEvent) => {
     if (event.key === ' ') holdSpace(false);

@@ -8,8 +8,8 @@ const LONGEST_DELAY_MS = 30_000;
 /** Without a folder, anything could have changed. */
 export type LibraryNews = {
   projectId?: string;
-  /** Only what people wrote about the files, not the files themselves. */
-  isAboutComments?: boolean;
+  /** Only what people wrote about the files or laid on them, not the files themselves. */
+  about?: 'comments' | 'effects';
 };
 type Listener = (news: LibraryNews) => void;
 const listeners = new Set<Listener>();
@@ -31,15 +31,17 @@ function connect(): void {
   );
   socket = current;
   current.onmessage = ({ data }) => {
-    const { ready, account, projectId, comments } = JSON.parse(String(data)) as {
+    const { ready, account, projectId, comments, effects } = JSON.parse(String(data)) as {
       ready?: true;
       /** The role of the person has changed. */
       account?: true;
       projectId?: string;
       comments?: true;
+      effects?: true;
     };
     if (account) return tellAll();
-    if (!ready) return tell({ projectId, isAboutComments: comments });
+    if (!ready)
+      return tell({ projectId, about: comments ? 'comments' : effects ? 'effects' : undefined });
     failures = 0;
     // Things may have happened while nobody was listening.
     if (wasConnected) tellAll();

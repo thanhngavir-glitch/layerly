@@ -1,0 +1,174 @@
+/* The list */
+.effects {
+  margin: 0 var(--sp-3) var(--sp-3);
+}
+.effect {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 32px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-sm);
+}
+.effect:hover {
+  background: var(--bg-hover);
+}
+.effect.is-selected {
+  background: var(--bg-selected);
+}
+.effect:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.effect__kind {
+  flex: none;
+  color: var(--text-secondary);
+}
+.effect__name,
+.effect__rename {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.effect.is-hidden .effect__name,
+.effect.is-hidden .effect__kind {
+  opacity: 0.5;
+}
+.effect .icon-btn {
+  flex: none;
+  visibility: hidden;
+}
+.effect:hover .icon-btn,
+.effect:focus-within .icon-btn,
+.effect.is-selected .icon-btn,
+.effect.is-hidden .effect__eye {
+  visibility: visible;
+}
+.effect .spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.effect-checks {
+  padding: var(--sp-2) var(--sp-5) var(--sp-3);
+}
+.viewer .ps__row .select {
+  width: 100%;
+  min-width: 0;
+}
+.viewer .ps__row .select:disabled {
+  opacity: 0.45;
+}
+
+/* On the picture */
+.effect-overlay {
+  overflow: hidden;
+}
+.effect-handle {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid var(--sel);
+  border-radius: 2px;
+  background: #fff;
+  cursor: nwse-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+/* Small to see, but not to hit. */
+.effect-handle::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+.effect-handle.is-rising {
+  cursor: nesw-resize;
+}
+.effect-handle--turn {
+  border-radius: 50%;
+  cursor: grab;
+}
+.viewer-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  pointer-events: none;
+}
+.viewer-drop span {
+  padding: var(--sp-3) var(--sp-5);
+  border-radius: var(--r-md);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-2);
+}
+
+/* Dialogs */
+.effect-drafts {
+  display: grid;
+  gap: var(--sp-4);
+  max-height: 50vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.effect-drafts li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+.effect-drafts li > div {
+  min-width: 0;
+}
+.effect-drafts li .field {
+  width: 96px;
+}
+.effect-drafts b,
+.effect-drafts small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.effect-drafts small {
+  color: var(--text-secondary);
+}
+.effect-drafts .field-error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.layer-picker {
+  height: 320px;
+  margin-top: var(--sp-4);
+  overflow: auto;
+}
+.layer-picker button {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  height: 30px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-sm);
+  text-align: left;
+}
+.layer-picker button:hover {
+  background: var(--bg-hover);
+}
+.layer-picker span,
+.layer-picker small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layer-picker small {
+  flex: 1;
+  color: var(--text-tertiary);
+}

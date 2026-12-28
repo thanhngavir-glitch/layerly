@@ -32,6 +32,7 @@ import {
   LinkChip,
   pickUploads,
 } from '../psd-sync/index.js';
+import { EffectsChip } from '../psd-effects/EffectsChip.js';
 import { CommentsChip } from '../psd-review/CommentCount.js';
 import { uploads } from './UploadHost.js';
 
@@ -219,6 +220,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
                     <EditingNote psd={file} />
                     <LinkChip psdId={file.id} />
                     <CommentsChip psd={file} />
+                    <EffectsChip psd={file} />
                   </span>
                 </div>
                 <MoreButton name={file.name} items={actions.menu} />
@@ -270,6 +272,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
                     <EditingNote psd={file} />
                     <LinkChip psdId={file.id} />
                     <CommentsChip psd={file} />
+                    <EffectsChip psd={file} />
                   </span>
                 </td>
                 <td>{formatBytes(file.size)}</td>

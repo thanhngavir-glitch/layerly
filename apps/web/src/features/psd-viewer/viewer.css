@@ -121,6 +121,19 @@
 }
 
 /* The panel */
+.viewer .rp__tabs {
+  padding: 0 var(--sp-3);
+}
+.viewer .rp__tabs .tab {
+  padding: 0 var(--sp-3);
+}
+.viewer .rp__tabs .zoom {
+  flex: none;
+  padding: 0 var(--sp-1);
+}
+.viewer .rp__tabs .zoom .i {
+  display: none;
+}
 .tab__count {
   margin-left: var(--sp-2);
   color: var(--accent-text);

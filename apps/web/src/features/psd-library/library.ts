@@ -33,6 +33,8 @@ export type PsdFile = {
   editors: Person[];
   /** Threads about any of its versions that are not resolved. */
   openComments: number;
+  /** Animated effects that lie on it. */
+  effectCount: number;
   role: Role;
 };
 export type FolderContent = { project: PsdFolder; maxBytes: number; psds: PsdFile[] };

@@ -2,7 +2,12 @@ import { ApiError, reportFailure, type FailureBody } from './api.js';
 
 export type StoredBlob = { hash: string; size: number; type: string };
 type Upload = { id: string; partSize: number; parts: number[] };
-export type UploadOptions = { onProgress?: (share: number) => void; signal?: AbortSignal };
+export type UploadOptions = {
+  onProgress?: (share: number) => void;
+  signal?: AbortSignal;
+  /** Where files of this kind are kept, if it is not with the pictures of designs. */
+  path?: string;
+};
 
 /** Above this size a file goes in parts, because proxies often refuse larger requests. */
 const PART_SIZE = 32 * 1024 * 1024;
@@ -13,9 +18,10 @@ export const blobUrl = (hash: string) => `/api/blobs/${hash}`;
 /** Stores a file and returns where to find it. A large file continues after a lost connection. */
 export async function uploadBlob(file: Blob, options: UploadOptions = {}): Promise<StoredBlob> {
   const hash = await sha256(file);
+  const { path: home = '/api/blobs' } = options;
   if (file.size <= PART_SIZE)
     return retry(options, () =>
-      request<StoredBlob>('POST', '/api/blobs', file, options, {
+      request<StoredBlob>('POST', home, file, options, {
         'x-blob-sha256': hash,
       }),
     );
@@ -23,7 +29,7 @@ export async function uploadBlob(file: Blob, options: UploadOptions = {}): Promi
   const started = await retry(options, () =>
     request<Upload | { blob: StoredBlob }>(
       'POST',
-      '/api/blobs/uploads',
+      `${home}/uploads`,
       JSON.stringify({ size: file.size, sha256: hash }),
       { signal: options.signal },
       json,
@@ -31,7 +37,7 @@ export async function uploadBlob(file: Blob, options: UploadOptions = {}): Promi
   );
   if ('blob' in started) return started.blob;
   const { id, partSize } = started;
-  const path = `/api/blobs/uploads/${id}`;
+  const path = `${home}/uploads/${id}`;
   const done = new Set(started.parts);
   for (let part = 0; part * partSize < file.size; part += 1) {
     const content = file.slice(part * partSize, (part + 1) * partSize);

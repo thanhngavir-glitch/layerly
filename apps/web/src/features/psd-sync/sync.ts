@@ -95,9 +95,9 @@ function watch(engine: SyncEngine, signal: AbortSignal): Promise<void> {
       stopLibrary?.();
       stopLibrary = undefined;
     } else
-      stopLibrary ??= watchLibrary(({ projectId, isAboutComments }) => {
+      stopLibrary ??= watchLibrary(({ projectId, about }) => {
         // What people write about a file never changes it.
-        if (isAboutComments) return;
+        if (about) return;
         if (projectId) void engine.check(projectId).catch(() => undefined);
         else checkEverything();
       });

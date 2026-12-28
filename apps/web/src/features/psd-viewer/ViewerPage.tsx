@@ -1,9 +1,9 @@
 import { formatKeys, isMac, Signal } from '@design-studio/editor-engine';
 import type { PsdManifest } from '@design-studio/psd-io';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { api, ApiError, errorMessage } from '../../app/api.js';
 import { holdPage } from '../../app/page-hold.js';
-import { NO_NEW_COMMENTS, useMay } from '../../app/roles.js';
+import { NO_LIBRARY_CHANGES, NO_NEW_COMMENTS, useMay } from '../../app/roles.js';
 import { navigate, useSearch } from '../../app/router.js';
 import { isWriting } from '../../editor/ThreadWindow.js';
 import { Dialog } from '../../ui/Dialog.js';
@@ -13,6 +13,14 @@ import { showToast } from '../../ui/Toast.js';
 import { usePage } from '../../ui/use-page.js';
 import { useSignal } from '../../ui/use-signal.js';
 import { copyToDesign, openDesign } from '../psd-design/open-design.js';
+import { AddEffectsDialog } from '../psd-effects/AddEffectsDialog.js';
+import { effectMenu } from '../psd-effects/effect-menu.js';
+import { EffectOverlay } from '../psd-effects/EffectOverlay.js';
+import { effectsApi } from '../psd-effects/effects-api.js';
+import { EffectsPanel } from '../psd-effects/EffectsPanel.js';
+import type { PageEffects } from '../psd-effects/page-effects.js';
+import { filesOf, type DroppedFile } from '../psd-effects/plan-drop.js';
+import { useEffects, usePageEffects, type FileEffects } from '../psd-effects/use-effects.js';
 import { DeleteDialog } from '../psd-library/dialogs.js';
 import {
   counted,
@@ -47,7 +55,10 @@ import { PsdViewer, type Tool } from './viewer.js';
 import './viewer.css';
 import '../psd-review/review.css';
 
-type Tab = 'export' | 'comments';
+type Tab = 'export' | 'comments' | 'effects';
+const TAB_NAMES: Record<Tab, string> = {
+  ...{ export: 'Export', comments: 'Comments', effects: 'Effects' },
+};
 /** What the person chose on this page. It stays when a new version of the file is shown. */
 type Choices = {
   tool: Signal<Tool>;
@@ -66,6 +77,7 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
   const [failure, setFailure] = useState<{ text: string; isGone: boolean }>();
   usePage(file?.name, 'editor');
   const comments = useComments(fileId, file?.projectId);
+  const effects = useEffects(fileId, file?.projectId);
   const [tab, setTab] = useState<Tab>();
   const [tool] = useState(() => new Signal<Tool>('select'));
   const [hidesPins, setHidesPins] = useState(false);
@@ -153,6 +165,7 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
       key={file.hash}
       file={file}
       comments={comments}
+      effects={effects}
       choices={{
         ...{ tool, hidesPins, tab: tab ?? 'export', onTab: setTab },
         onTogglePins: () => setHidesPins(!hidesPins),
@@ -203,6 +216,7 @@ function useViewer({ id, hash, status }: PsdFile, tool: Signal<Tool>, onReload: 
 function OpenFile({
   file,
   comments,
+  effects,
   choices,
   isArranged,
   onReload,
@@ -210,6 +224,7 @@ function OpenFile({
 }: {
   file: PsdFile;
   comments: Comments;
+  effects: FileEffects;
   choices: Choices;
   /** Tells the page whether there is something here that would be lost. */
   isArranged: { current: () => boolean };
@@ -218,6 +233,10 @@ function OpenFile({
   onShowNewer?: () => void;
 }) {
   const { viewer, failure, retry } = useViewer(file, choices.tool, onReload);
+  const canEdit = file.role === 'editor';
+  const page = usePageEffects(viewer, effects, canEdit);
+  const effectCount = useSignal(effects.store.effects)?.length ?? file.effectCount;
+  const { exportUrl } = effectsApi(file.id);
   const { shown, version, onComment, keys } = useFileComments(file, comments, choices, viewer);
   const tool = useSignal(choices.tool);
   const { tab, onTab } = choices;
@@ -233,7 +252,19 @@ function OpenFile({
   const [leave, setLeave] = useState<() => void>();
   const latestKeys = useRef(keys);
   latestKeys.current = keys;
-  useEffect(() => viewer && listenToKeys(viewer, setPanning, () => latestKeys.current), [viewer]);
+  const latestPage = useRef(page);
+  latestPage.current = page;
+  useEffect(
+    () =>
+      viewer &&
+      listenToKeys(
+        viewer,
+        setPanning,
+        () => latestKeys.current,
+        () => latestPage.current,
+      ),
+    [viewer],
+  );
   useEffect(() => {
     if (!viewer) return;
     const isNeeded = () => viewer.arrangement.isMoved.value;
@@ -282,7 +313,6 @@ function OpenFile({
       setConverting(false);
     }
   };
-  const canEdit = file.role === 'editor';
   const mayReview = useMay('review');
   const processAgain = () =>
     void retryFile(file.id).catch((error) => showToast(errorMessage(error)));
@@ -291,7 +321,7 @@ function OpenFile({
     { label: 'Delete…', danger: true, run: () => setDeleting(true) },
   ];
   const openFileMenu = (button: HTMLElement) =>
-    toggleMenu(button, [...historyItems(viewer), ...fileItems]);
+    toggleMenu(button, [...historyItems(page), ...fileItems]);
   const fileItems: MenuItem[] = [
     {
       label: 'Open as design file',
@@ -375,14 +405,19 @@ function OpenFile({
           previewUrl={fileUrl(file, 'preview')}
           isPanning={isPanning}
           menuFor={menuFor}
+          effects={page}
+          effectMenuFor={(effect) => effectMenu(page!, effect, { exportUrl: exportUrl(effect.id) })}
+          onEffect={() => onTab('effects')}
           onComment={onComment}
         />
-        <ViewerToolbar viewer={viewer} onComment={keys.start} />
+        {page && <EffectOverlay page={page} mayEdit={canEdit} />}
+        <ViewerToolbar viewer={viewer} effects={page} onComment={keys.start} />
       </>
     );
 
+  const drop = useEffectDrop(page, canEdit);
   return (
-    <div className="app viewer">
+    <div className="app viewer" {...drop.props}>
       <aside className="lp" aria-label="Layers of the file">
         <div className="file-head">
           <button
@@ -410,8 +445,13 @@ function OpenFile({
         </div>
         {viewer && <LayerTree viewer={viewer} linkOf={pictureOf} menuFor={menuFor} />}
       </aside>
-      <main className="stage">
+      <main className="stage" ref={drop.stage}>
         {stage}
+        {drop.isOver && (
+          <div className="viewer-drop">
+            <span>{canEdit ? 'Drop to add as effects' : NO_LIBRARY_CHANGES}</span>
+          </div>
+        )}
         <CommentOverlay
           comments={comments}
           shown={shown}
@@ -431,11 +471,7 @@ function OpenFile({
           </div>
         )}
       </main>
-      <aside
-        className="rp"
-        aria-label={tab === 'export' ? 'Export' : 'Comments'}
-        data-testid="right-panel"
-      >
+      <aside className="rp" aria-label={TAB_NAMES[tab]} data-testid="right-panel">
         <TopBar onDownload={() => download(fileUrl(file, 'original'))} />
         <div className="rp__tabs">
           <div className="tabs" role="tablist" aria-label="Panel">
@@ -459,6 +495,17 @@ function OpenFile({
               Comments
               {unresolved > 0 && <span className="tab__count">{unresolved}</span>}
             </button>
+            <button
+              className="tab"
+              role="tab"
+              type="button"
+              aria-selected={tab === 'effects'}
+              aria-label={effectCount > 0 ? `Effects, ${effectCount}` : undefined}
+              onClick={() => onTab('effects')}
+            >
+              Effects
+              {effectCount > 0 && <span className="tab__count">{effectCount}</span>}
+            </button>
           </div>
           {viewer && <ZoomButton viewer={viewer} />}
         </div>
@@ -473,6 +520,12 @@ function OpenFile({
             onWrite={() => comments.write(version)}
           />
         )}
+        {tab === 'effects' &&
+          (page ? (
+            <EffectsPanel page={page} mayEdit={canEdit} exportUrl={exportUrl} onAdd={drop.pick} />
+          ) : (
+            <p className="ps__hint">Effects can be seen as soon as the layers are there.</p>
+          ))}
         {/* An export goes on, and its settings stay, while somebody reads the comments. */}
         <div className="rp__body" hidden={tab !== 'export'}>
           <PhotoshopSection psd={file} />
@@ -502,6 +555,18 @@ function OpenFile({
           onDeleted={() => {
             viewer?.arrangement.resetPlaces();
             navigate(folderPath(file.projectId));
+          }}
+        />
+      )}
+      {drop.input}
+      {page && drop.dropped && (
+        <AddEffectsDialog
+          page={page}
+          {...drop.dropped}
+          onClose={drop.close}
+          onAdded={(count) => {
+            onTab('effects');
+            showToast(`${counted(count, 'effect')} added`);
           }}
         />
       )}
@@ -563,22 +628,83 @@ function useFileComments(
   return { shown, version, onComment, keys };
 }
 
-function historyItems(viewer?: PsdViewer): MenuItem[] {
-  if (!viewer) return [];
-  const { arrangement } = viewer;
+/** Files that are dropped anywhere on the page, or picked, become effects. */
+function useEffectDrop(page: PageEffects | undefined, mayEdit: boolean) {
+  const stage = useRef<HTMLElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [isOver, setOver] = useState(false);
+  const [dropped, setDropped] = useState<{ dropped: DroppedFile[]; at: Point }>();
+  const middle = () => {
+    const { width = 0, height = 0 } = page?.viewer.bounds ?? {};
+    return { x: width / 2, y: height / 2 };
+  };
+  /** Next to the picture, nobody would find what was dropped there. */
+  const placeOf = ({ clientX, clientY }: DragEvent): Point => {
+    const { left, top } = stage.current!.getBoundingClientRect();
+    const at = page!.viewer.camera.screenToWorld({ x: clientX - left, y: clientY - top });
+    const { width, height } = page!.viewer.bounds;
+    const isInside = at.x >= 0 && at.y >= 0 && at.x <= width && at.y <= height;
+    return isInside ? at : middle();
+  };
+  const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
+  const props = {
+    onDragOver: (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = mayEdit && page ? 'copy' : 'none';
+      setOver(page !== undefined);
+    },
+    onDragLeave: (event: DragEvent) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+    },
+    onDrop: (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      // Without this the browser would leave the page and open the file.
+      event.preventDefault();
+      setOver(false);
+      if (!page || !mayEdit) return;
+      const at = placeOf(event);
+      void filesOf(event.dataTransfer).then((files) => setDropped({ dropped: files, at }));
+    },
+  };
+  const input = (
+    <input
+      ref={picker}
+      type="file"
+      multiple
+      hidden
+      aria-label="Effect files"
+      onChange={(event) => {
+        const files = [...(event.target.files ?? [])].map((file) => ({ file, folder: '' }));
+        if (files.length > 0) setDropped({ dropped: files, at: middle() });
+        // The same file can be picked again.
+        event.target.value = '';
+      }}
+    />
+  );
+  return {
+    ...{ stage, props, input, isOver, dropped },
+    pick: () => picker.current?.click(),
+    close: () => setDropped(undefined),
+  };
+}
+
+function historyItems(page?: PageEffects): MenuItem[] {
+  if (!page) return [];
+  const { steps } = page;
   const mac = isMac();
   return [
     {
       label: 'Undo',
       keys: formatKeys('⌘Z', mac),
-      disabled: !arrangement.canUndo,
-      run: () => arrangement.undo(),
+      disabled: !steps.canUndo,
+      run: () => steps.undo(),
     },
     {
       label: 'Redo',
       keys: formatKeys('⇧⌘Z', mac),
-      disabled: !arrangement.canRedo,
-      run: () => arrangement.redo(),
+      disabled: !steps.canRedo,
+      run: () => steps.redo(),
     },
     'separator',
   ];
@@ -670,7 +796,15 @@ function ZoomButton({ viewer }: { viewer: PsdViewer }) {
   );
 }
 
-function ViewerToolbar({ viewer, onComment }: { viewer: PsdViewer; onComment: () => void }) {
+function ViewerToolbar({
+  viewer,
+  effects,
+  onComment,
+}: {
+  viewer: PsdViewer;
+  effects?: PageEffects;
+  onComment: () => void;
+}) {
   const tool = useSignal(viewer.tool);
   const mayStart = useMay('startComments');
   const button = (
@@ -698,7 +832,42 @@ function ViewerToolbar({ viewer, onComment }: { viewer: PsdViewer; onComment: ()
       {button('select', 'mouse-pointer-2', 'Select', 'V')}
       {button('hand', 'hand', 'Hand', 'H')}
       {mayStart && button('comment', 'message-circle', 'Comment', 'C', onComment)}
+      {effects && <PlayButtons effects={effects} />}
     </div>
+  );
+}
+
+/** Only there when something can be played. */
+function PlayButtons({ effects }: { effects: PageEffects }) {
+  const count = useSignal(effects.store.effects)?.length ?? 0;
+  const isPlaying = useSignal(effects.playback.isPlaying);
+  if (count === 0) return null;
+  const button = (
+    icon: 'play' | 'pause' | 'rotate-ccw',
+    name: string,
+    key: string,
+    run: () => void,
+  ) => (
+    <button
+      className="tool"
+      type="button"
+      aria-label={name}
+      data-tip={name}
+      data-keys={key}
+      data-tip-place="top-center"
+      onClick={run}
+    >
+      <Icon name={icon} />
+    </button>
+  );
+  return (
+    <>
+      <span className="toolbar__sep" aria-hidden="true" />
+      {isPlaying
+        ? button('pause', 'Pause effects', 'P', () => effects.playback.toggle())
+        : button('play', 'Play effects', 'P', () => effects.playback.toggle())}
+      {button('rotate-ccw', 'Start effects again', '⇧P', () => effects.restart())}
+    </>
   );
 }
 

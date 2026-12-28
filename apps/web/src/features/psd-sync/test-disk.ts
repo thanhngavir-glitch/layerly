@@ -237,7 +237,7 @@ export class TestLibrary implements SyncServer {
       ...{ id: 'psd', projectId: 'project', name: 'a.psd', hash: this.head, version },
       ...{ size: this.blobs.get(this.head)!.length, status: this.status, error: null },
       ...{ width: 8, height: 8, layerCount: 1, groupCount: 0, createdAt: '', role: 'editor' },
-      ...{ uploader: null, editors: [], openComments: 0 },
+      ...{ uploader: null, editors: [], openComments: 0, effectCount: 0 },
     };
   }
 
