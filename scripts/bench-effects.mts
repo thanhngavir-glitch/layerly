@@ -3,7 +3,7 @@
 // Usage: pnpm bench:effects [chromium|firefox|webkit ...]
 import { createRequire } from 'node:module';
 import { chromium, firefox, webkit, type APIRequestContext } from '@playwright/test';
-import { joinWebp } from '../packages/engine/effects/src/samples.js';
+import { joinWebp, makePng, makeSpine } from '../packages/engine/effects/src/samples.js';
 import { makePsd, type MadeLayer } from '../packages/engine/io/psd/src/samples.js';
 
 const sharp = createRequire(new URL('../apps/server/package.json', import.meta.url))('sharp');
@@ -55,6 +55,70 @@ const layers = Array.from({ length: LAYERS }, (_, index): MadeLayer => {
     ...(index % 10 === 9 && { blendMode: 'multiply' as const }),
   };
 });
+
+type EffectToAdd = {
+  kind: 'picture' | 'spine';
+  files: { role: string; name: string; content: Buffer }[];
+};
+const picture = (content: Buffer): EffectToAdd => ({
+  ...{ kind: 'picture', files: [{ role: 'picture', name: 'a.webp', content }] },
+});
+
+/** A character with 60 parts on bones of their own. Each part is a net of 32 triangles. */
+function character(version: string): EffectToAdd {
+  const PARTS = 60;
+  const NET = 5;
+  const { atlas } = makeSpine({ version });
+  const skeleton = JSON.parse(makeSpine({ version }).skeleton.content.toString());
+  const [uvs, vertices, triangles]: number[][] = [[], [], []];
+  for (let row = 0; row < NET; row += 1)
+    for (let column = 0; column < NET; column += 1) {
+      const [across, down] = [column / (NET - 1), row / (NET - 1)];
+      uvs!.push(across, down);
+      vertices!.push(across * 64 - 32, 32 - down * 64);
+      const at = row * NET + column;
+      if (row < NET - 1 && column < NET - 1)
+        triangles!.push(...[at, at + 1, at + NET + 1, at + NET + 1, at + NET, at]);
+    }
+  const mesh = { type: 'mesh', path: 'square0', uvs, vertices, triangles, hull: 4 };
+  const all = Array.from({ length: PARTS }, (_, index) => index);
+  const value = version.startsWith('3') ? 'angle' : 'value';
+  const turn = (index: number) => ({
+    rotate: [{}, { time: 0.5, [value]: 40 - index }, { time: 1 }],
+    translate: [{}, { time: 0.7, y: index }, { time: 1 }],
+  });
+  Object.assign(skeleton, {
+    bones: [
+      { name: 'root' },
+      ...all.map((index) => ({
+        ...{ name: `bone${index}`, parent: index % 6 ? `bone${index - 1}` : 'root' },
+        ...{ x: (index % 6) * 14, y: Math.floor(index / 6) * 20 - 100, rotation: index * 7 },
+      })),
+    ],
+    slots: all.map((index) => ({
+      ...{ name: `part${index}`, bone: `bone${index}`, attachment: 'part' },
+      ...(index % 20 === 9 && { blend: 'additive' }),
+    })),
+    skins: [
+      {
+        name: 'default',
+        attachments: Object.fromEntries(all.map((index) => [`part${index}`, { part: mesh }])),
+      },
+    ],
+    animations: {
+      idle: { bones: Object.fromEntries(all.map((index) => [`bone${index}`, turn(index)])) },
+    },
+  });
+  const page = makePng(64, 64, (x, y) => [x * 4, y * 4, 120, Math.min(255, (x + y) * 4)]);
+  return {
+    kind: 'spine',
+    files: [
+      { role: 'skeleton', name: 'a.json', content: Buffer.from(JSON.stringify(skeleton)) },
+      { role: 'atlas', name: 'a.atlas', content: atlas.content },
+      { role: 'page', name: 'sample.png', content: page },
+    ],
+  };
+}
 
 /** Runs in the page. Counts what is decoded and what is in memory at the same time. */
 function watchDecoding() {
@@ -146,23 +210,32 @@ for (const name of names.length > 0 ? names : (Object.keys(engines) as EngineNam
   const { request } = page.context();
   const folder = await post(request, `${address}/api/projects`, { name: `Bench ${Date.now()}` });
   try {
-    for (const [scene, files] of Object.entries({
+    const characters = ['3.8.99', '4.2.40'].flatMap((version) =>
+      Array.from({ length: 10 }, () => character(version)),
+    );
+    for (const [scene, effects] of Object.entries({
       'no effects': [],
-      '20 small': small,
-      '17 small, 3 large': [...small.slice(3), ...large],
+      '20 small': small.map(picture),
+      '17 small, 3 large': [...small.slice(3), ...large].map(picture),
+      '20 Spine': characters,
     })) {
       const content = Buffer.from(makePsd(WIDTH, HEIGHT, layers));
       const { hash } = await post(request, `${address}/api/blobs`, content);
       const psd = await post(request, `${address}/api/projects/${folder.id}/psds`, {
         ...{ name: `${scene}.psd`, hash },
       });
-      for (const [index, file] of files.entries()) {
-        const stored = await post(request, `${address}/api/effect-files`, file);
+      for (const [index, { kind, files }] of effects.entries()) {
+        const stored = await Promise.all(
+          files.map(async ({ role, name: title, content: bytes }) => {
+            const { hash: own } = await post(request, `${address}/api/effect-files`, bytes);
+            return { role, name: title, hash: own };
+          }),
+        );
         const isAdditive = index % 4 === 0;
         await post(request, `${address}/api/psds/${psd.id}/effects`, {
-          ...{ kind: 'picture', name: `Effect ${index}` },
-          files: [{ role: 'picture', name: 'a.webp', hash: stored.hash }],
+          ...{ kind, name: `Effect ${index}`, files: stored },
           look: {
+            ...(kind === 'spine' && { animation: 'idle' }),
             ...{ x: 150 + ((index * 190) % 800), y: 200 + ((index * 330) % 1500) },
             ...{ scale: 1 + (index % 3) / 2, blend: isAdditive ? 'additive' : 'normal' },
             anchor: { side: 'above', path: [`Layer ${(index * 2) % LAYERS}`], nth: 0 },
@@ -176,7 +249,7 @@ for (const name of names.length > 0 ? names : (Object.keys(engines) as EngineNam
       }
       await page.goto(`${address}/psd/${psd.id}`);
       await page.locator('[data-shows=layers]').waitFor();
-      await page.waitForTimeout(files.length > 0 ? 4000 : 1000);
+      await page.waitForTimeout(effects.length > 0 ? 4000 : 1000);
       for (const isPanning of [false, true]) {
         const result = await page.evaluate(measure, { seconds: SECONDS, isPanning });
         const { intervals } = result;
