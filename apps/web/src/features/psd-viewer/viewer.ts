@@ -11,6 +11,7 @@ import {
 } from '@design-studio/psd-io';
 import { shownFrame } from '@design-studio/psd-render';
 import { Arrangement, type Selection } from './arrangement.js';
+import { hasPixels, masksOf, picturesWithin, type Covering } from './coverage.js';
 import { contains, hitTest, picturesAt, type Point } from './hit-test.js';
 import { PictureStore, type LoadProgress } from './picture-store.js';
 import { StagePainter, type Checker, type DrawSlot, type StageView } from './stage-painter.js';
@@ -363,6 +364,14 @@ export class PsdViewer {
   loadedLayerAt(point: Point): PsdNode | undefined {
     if (!contains(this.bounds, point)) return undefined;
     return hitTest(this.nodes, point, this.isVisible, this.alphaAt);
+  }
+
+  /** Whether a layer has something to see within the area between these corners. */
+  async hasPixelsIn(covering: Covering, corners: readonly Point[]): Promise<boolean> {
+    const pictures = picturesWithin(covering, corners, this.isVisible);
+    if (pictures.length === 0) return false;
+    await this.pictures.load([...pictures, ...masksOf(covering)]);
+    return hasPixels(pictures, covering, corners, (hash) => this.pictures.bitmap(hash));
   }
 
   private readonly alphaAt = (picture: PsdPicture, { x, y }: Point): number => {

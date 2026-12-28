@@ -67,6 +67,16 @@ function slotNextTo({ node, siblings, parent }: Found, side: Anchor['side']): Sl
   return slotIn(parent, index);
 }
 
+/** The place directly above or below a layer. */
+export function slotBeside(
+  nodes: readonly PsdNode[],
+  id: number,
+  side: Anchor['side'],
+): Slot | undefined {
+  const found = [...withPaths(nodes)].find(({ node }) => node.id === id);
+  return found && slotNextTo(found, side);
+}
+
 /**
  * Finds the place of every effect between the layers, and puts them in order from back to front.
  * When somebody rearranged the layers, `original` is how they are in the file.
@@ -101,8 +111,8 @@ export function placeEffects<T extends Placeable>(
 
 export const keyOf = ({ parentId, index }: Slot): string => `${parentId ?? ''}/${index}`;
 
-/** Numbers all places between the layers from back to front. */
-function heightsOf(nodes: readonly PsdNode[]): Map<string, number> {
+/** Numbers all places between the layers from back to front, by the key of the place. */
+export function heightsOf(nodes: readonly PsdNode[]): Map<string, number> {
   const heights = new Map<string, number>();
   const visit = (siblings: readonly PsdNode[], parentId?: number) => {
     siblings.forEach((node, index) => {
