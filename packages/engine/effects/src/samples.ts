@@ -176,6 +176,30 @@ export function makeWebp({ width, height, frames }: MadeAnimation): Buffer {
   return webpPart('RIFF', Buffer.concat(parts));
 }
 
+/** Makes one animation of pictures that some other program has written as single WebP files. */
+export function joinWebp(
+  { width, height }: { width: number; height: number },
+  pictures: readonly Uint8Array[],
+  duration: number,
+): Buffer {
+  const frames = pictures.map((picture) => {
+    const bytes = Buffer.from(picture);
+    const parts: Buffer[] = [];
+    for (let at = 12; at < bytes.length; ) {
+      const end = at + 8 + bytes.readUInt32LE(at + 4);
+      if (/^(ALPH|VP8 |VP8L)$/.test(bytes.toString('latin1', at, at + 4)))
+        parts.push(bytes.subarray(at, end + (end % 2)));
+      at = end + (end % 2);
+    }
+    const head = [0, 0, width - 1, height - 1, duration].map(u24);
+    // Every picture takes the place of the one before.
+    return webpPart('ANMF', Buffer.concat([...head, Buffer.of(2), ...parts]));
+  });
+  const size = Buffer.concat([Buffer.of(0x12, 0, 0, 0), u24(width - 1), u24(height - 1)]);
+  const start = [ascii('WEBP'), webpPart('VP8X', size), webpPart('ANIM', Buffer.alloc(6))];
+  return webpPart('RIFF', Buffer.concat([...start, ...frames]));
+}
+
 // ---- Spine
 
 export type MadeSpine = {

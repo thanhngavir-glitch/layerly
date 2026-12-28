@@ -21,6 +21,10 @@ const SKIA_BLENDS: Record<string, string> = {
   'linear dodge': 'Plus',
 };
 
+/** Whether the colors depend on what lies below, instead of only covering it. */
+export const blendsWithBelow = (blend: string): boolean =>
+  (SKIA_BLENDS[blend] ?? 'SrcOver') !== 'SrcOver';
+
 export function blendMode(ck: any, blend: string): any {
   return ck.BlendMode[SKIA_BLENDS[blend] ?? 'SrcOver'];
 }

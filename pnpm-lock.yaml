@@ -345,6 +345,9 @@ importers:
       '@design-studio/editor-engine':
         specifier: workspace:*
         version: link:../../packages/engine/editor
+      '@design-studio/effects':
+        specifier: workspace:*
+        version: link:../../packages/engine/effects
       '@design-studio/geometry':
         specifier: workspace:*
         version: link:../../packages/engine/geometry

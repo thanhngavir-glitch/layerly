@@ -57,6 +57,19 @@ export function pngSize(head: Uint8Array): Size | undefined {
   return { width: viewOf(head).getUint32(16), height: viewOf(head).getUint32(20) };
 }
 
+/** Whether a picture says at its beginning that it moves. Only a GIF never says it. */
+export function isAnimated(head: Uint8Array): boolean {
+  const type = pictureType(head);
+  if (type === 'image/gif') return true;
+  if (type === 'image/webp') return textAt(head, 12, 4) === 'VP8X' && (head[20]! & 2) !== 0;
+  if (type !== 'image/png') return false;
+  for (let at = 8; at + 8 <= head.length; at += 12 + viewOf(head).getUint32(at)) {
+    const name = textAt(head, at + 4, 4);
+    if (name === 'acTL' || name === 'IDAT') return name === 'acTL';
+  }
+  return false;
+}
+
 /**
  * Takes an animated GIF, WebP or PNG apart without decoding any pixels. Whoever plays it can
  * decode one frame after the other and never needs all of them at once. A picture that is not

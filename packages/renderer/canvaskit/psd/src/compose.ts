@@ -57,17 +57,34 @@ function drawNode(
     return;
   }
   const children = node.children;
-  if (blend === 'pass through' && opacity >= 1 && !node.mask)
-    return drawNodes(ck, canvas, children, options);
+  drawGroup(ck, canvas, { ...node, blend, opacity }, options, () =>
+    drawNodes(ck, canvas, children, options),
+  );
+}
+
+/** Whether a group only keeps layers together, and changes nothing about how they look. */
+export const isTransparentGroup = ({ blend, opacity, mask }: PsdNode): boolean =>
+  blend === 'pass through' && opacity >= 1 && !mask;
+
+/** Puts whatever `drawInside` draws on the canvas in the way the group is drawn. */
+export function drawGroup(
+  ck: any,
+  canvas: any,
+  group: PsdNode,
+  options: ComposeOptions,
+  drawInside: () => void,
+  bounds = group.frame,
+): void {
+  if (isTransparentGroup(group)) return drawInside();
   isolated(
     ck,
     canvas,
-    { blend: blendMode(ck, blend), alpha: opacity },
+    { blend: blendMode(ck, group.blend), alpha: group.opacity },
     () => {
-      drawNodes(ck, canvas, children, options);
-      if (node.mask) applyMask(ck, canvas, node, options);
+      drawInside();
+      if (group.mask) applyMask(ck, canvas, { ...group, frame: bounds }, options);
     },
-    node.frame,
+    bounds,
   );
 }
 

@@ -13,11 +13,19 @@ import { shownFrame } from '@design-studio/psd-render';
 import { Arrangement, type Selection } from './arrangement.js';
 import { contains, hitTest, picturesAt, type Point } from './hit-test.js';
 import { PictureStore, type LoadProgress } from './picture-store.js';
-import { StagePainter, type Checker, type StageView } from './stage-painter.js';
+import { StagePainter, type Checker, type DrawSlot, type StageView } from './stage-painter.js';
 import { treeRows } from './tree-rows.js';
 
 export type Tool = 'select' | 'hand' | 'comment';
 export type { LoadProgress, Selection };
+/** Something that moves between the layers. */
+export type StageGuest = {
+  /** The places between the layers where it is. */
+  readonly slots: ReadonlySet<string>;
+  /** Goes on to this moment, and returns whether it goes on moving. */
+  goTo(now: number, view: Rect): boolean;
+  readonly drawSlot: DrawSlot;
+};
 
 const NOTHING: Selection = { ids: new Set() };
 /** Layers that are switched off are only loaded ahead while there is memory for them. */
@@ -54,6 +62,7 @@ export class PsdViewer {
   private composeTimer?: ReturnType<typeof setTimeout>;
   private isStale = true;
   private hasLayers = false;
+  private guest?: StageGuest;
   private isFitted = false;
   private readonly probe = document.createElement('canvas').getContext('2d', {
     willReadFrequently: true,
@@ -157,10 +166,22 @@ export class PsdViewer {
 
   readonly schedule = (): void => {
     if (!this.painter) return;
-    this.frame ??= requestAnimationFrame(() => {
+    this.frame ??= requestAnimationFrame((now) => {
       this.frame = undefined;
-      this.paint();
+      this.paint(now);
     });
+  };
+
+  /** Lets something be drawn between the layers. */
+  invite(guest: StageGuest | undefined): void {
+    this.guest = guest;
+    this.recompose();
+  }
+
+  /** The layers have to be cut in another way. */
+  readonly recompose = (): void => {
+    this.isStale = true;
+    this.schedule();
   };
 
   private onPicture(hash: string): void {
@@ -181,17 +202,20 @@ export class PsdViewer {
     }, wait);
   }
 
-  private paint(): void {
-    const { painter, canvas } = this;
+  private paint(now: number): void {
+    const { painter, canvas, guest } = this;
     if (!painter || !canvas) return;
     if (this.isStale && (this.hasLayers || this.isViewLoaded())) {
-      painter.compose(this.nodes, this.isVisible);
+      painter.compose(this.nodes, this.isVisible, guest?.slots);
       this.isStale = false;
       this.hasLayers = true;
       this.composedAt = performance.now();
       canvas.dataset.composed = String(Number(canvas.dataset.composed ?? 0) + 1);
     }
-    this.showsLayers.publish(painter.paint(this.camera.value, this.view));
+    const isMoving = this.hasLayers && guest?.goTo(now, this.viewRect());
+    this.showsLayers.publish(painter.paint(this.camera.value, this.view, guest?.drawSlot));
+    // The browser stops asking for pictures while nobody can see the page.
+    if (isMoving) this.schedule();
   }
 
   // ---- Loading
@@ -268,7 +292,11 @@ export class PsdViewer {
 
   zoomToSelection(): void {
     const frame = this.selectedFrame();
-    if (frame) this.camera.fit(frame, this.view, VIEW_MARGIN, 8);
+    if (frame) this.zoomToFrame(frame);
+  }
+
+  zoomToFrame(frame: Rect, margin = VIEW_MARGIN, largest = 8): void {
+    this.camera.fit(frame, this.view, margin, largest);
   }
 
   selectedFrame(): Rect | undefined {
@@ -331,7 +359,8 @@ export class PsdViewer {
     return this.loadedLayerAt(point);
   }
 
-  private loadedLayerAt(point: Point): PsdNode | undefined {
+  /** The same with the pictures that are there already. */
+  loadedLayerAt(point: Point): PsdNode | undefined {
     if (!contains(this.bounds, point)) return undefined;
     return hitTest(this.nodes, point, this.isVisible, this.alphaAt);
   }

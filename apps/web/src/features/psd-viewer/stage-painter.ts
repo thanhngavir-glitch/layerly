@@ -1,9 +1,46 @@
 import type { CameraState } from '@design-studio/editor-engine';
-import type { PsdManifest, PsdNode, PsdPicture } from '@design-studio/psd-io';
-import { drawNodes, toImage, withPaint } from '@design-studio/psd-render';
+import {
+  intersectRect,
+  unionRect,
+  type PsdManifest,
+  type PsdNode,
+  type PsdPicture,
+  type Rect,
+} from '@design-studio/psd-io';
+import {
+  drawGroup,
+  drawNodes,
+  isolated,
+  shownFrame,
+  toImage,
+  withPaint,
+  type ComposeOptions,
+} from '@design-studio/psd-render';
+import { planStage, type StageStep } from './stage-plan.js';
 
 export type StageView = { width: number; height: number; pixelRatio: number };
 export type Checker = { light: number[]; dark: number[] };
+/** What something else than the layers needs to draw itself on the stage. */
+export type StageContext = {
+  ck: any;
+  canvas: any;
+  /** Makes textures. It is another one after the size of the page has changed. */
+  surface: any;
+  /** Changes when the browser takes the graphics memory away, and all textures with it. */
+  gpu: any;
+  /** The part of the document that can be seen. */
+  view: Rect;
+};
+/** Draws everything that lies at one place between the layers. */
+export type DrawSlot = (key: string, context: StageContext) => void;
+
+/** Layers that were put together, and where they belong. */
+type Sheet = { image: any; frame: Rect };
+type ReadyStep =
+  | Exclude<StageStep, { kind: 'group' | 'layers' }>
+  | ({ kind: 'sheet' } & Sheet)
+  | { kind: 'group'; node: PsdNode; steps: ReadyStep[] };
+const NO_SLOTS: ReadonlySet<string> = new Set();
 
 /** Larger documents are put together at a lower resolution, which is only for looking at. */
 const MOST_PIXELS = 48_000_000;
@@ -13,7 +50,8 @@ const CHECKER_SIZE = 8;
 
 /**
  * Draws a document on a canvas of the page. All layers are put together once into a picture of
- * the document. Moving around only draws that picture again.
+ * the document. Moving around only draws that picture again. Where something lies between the
+ * layers there are several of these pictures.
  */
 export class StagePainter {
   private context: any;
@@ -21,7 +59,10 @@ export class StagePainter {
   private surfaceSize = '';
   private sheet: any;
   private sheetScale = 1;
-  private layers: any;
+  private steps?: ReadyStep[];
+  /** How many pixels of the document the pictures may still take. */
+  private room = 0;
+  private options?: ComposeOptions;
   private readonly images = new Map<string, any>();
   private readonly checkerTile: any;
 
@@ -41,32 +82,91 @@ export class StagePainter {
     target.addEventListener('webglcontextrestored', this.onFound);
   }
 
-  /** Puts the layers together again. Pictures that are not there yet are left out. */
-  compose(nodes: readonly PsdNode[], isVisible: (node: PsdNode) => boolean): void {
+  /**
+   * Puts the layers together again. Pictures that are not there yet are left out. `slots` are the
+   * places between the layers where something else is drawn.
+   */
+  compose(
+    nodes: readonly PsdNode[],
+    isVisible: (node: PsdNode) => boolean,
+    slots: ReadonlySet<string> = NO_SLOTS,
+  ): void {
     if (!this.context || !this.prepareSheet()) return;
-    const { ck, sheetScale } = this;
-    const canvas = this.sheet.getCanvas();
+    this.options = { isVisible, image: (picture) => this.imageOf(picture) };
+    this.forgetSteps();
+    this.room = MOST_PIXELS;
+    const [first, ...others] = planStage(nodes, isVisible, slots);
+    // The first picture is that of the whole document, as it always was.
+    const base = first?.kind === 'layers' ? first.nodes : [];
+    const rest = first?.kind === 'layers' ? others : first ? [first, ...others] : [];
+    const { width, height } = this.document;
+    const whole = { x: 0, y: 0, width, height };
+    const sheet = {
+      image: this.drawSheet(this.sheet, base, whole, [this.sheetScale, this.sheetScale]),
+      frame: whole,
+    };
+    this.steps = [{ kind: 'sheet', ...sheet }, ...this.prepare(rest)];
+  }
+
+  private prepare(steps: readonly StageStep[]): ReadyStep[] {
+    return steps.flatMap((step): ReadyStep[] => {
+      if (step.kind === 'group') return [{ ...step, steps: this.prepare(step.steps) }];
+      if (step.kind !== 'layers') return [step];
+      const { nodes } = step;
+      const frame = this.frameOf(nodes);
+      if (!frame) return [];
+      const [width, height] = [frame.width, frame.height].map((side) =>
+        Math.max(1, Math.ceil(side * this.sheetScale)),
+      ) as [number, number];
+      // Without room for one more picture, the layers are drawn one by one every time.
+      const surface =
+        width * height <= this.room && this.ck.MakeRenderTarget(this.context, width, height);
+      if (!surface) return [{ kind: 'live', nodes }];
+      this.room -= width * height;
+      const scale = [width / frame.width, height / frame.height] as const;
+      const image = this.drawSheet(surface, nodes, frame, scale);
+      surface.delete();
+      return [{ kind: 'sheet', image, frame }];
+    });
+  }
+
+  /** The part of the document that these layers cover. */
+  private frameOf(nodes: readonly PsdNode[]): Rect | undefined {
+    const { isVisible } = this.options!;
+    const { width, height } = this.document;
+    const all = nodes
+      .filter(isVisible)
+      .reduce<
+        Rect | undefined
+      >((sum, node) => unionRect(sum, shownFrame(node, isVisible)), undefined);
+    return all && intersectRect(all, { x: 0, y: 0, width, height });
+  }
+
+  private drawSheet(
+    surface: any,
+    nodes: readonly PsdNode[],
+    frame: Rect,
+    [across, down]: readonly [number, number],
+  ): any {
+    const { ck } = this;
+    const canvas = surface.getCanvas();
     canvas.clear(ck.TRANSPARENT);
     canvas.save();
-    canvas.scale(sheetScale, sheetScale);
-    drawNodes(ck, canvas, nodes, {
-      isVisible,
-      image: (picture) => this.imageOf(picture),
-      isSmooth: sheetScale < 1,
-    });
+    canvas.scale(across, down);
+    canvas.translate(-frame.x, -frame.y);
+    drawNodes(ck, canvas, nodes, { ...this.options!, isSmooth: across < 1 });
     canvas.restore();
-    this.sheet.flush();
-    this.layers?.delete();
-    this.layers = this.withMipmaps(this.sheet.makeImageSnapshot());
+    surface.flush();
+    return this.withMipmaps(surface.makeImageSnapshot());
   }
 
   /** Leaves the canvas empty until layers were put together. Returns whether it shows them. */
-  paint(camera: CameraState, view: StageView): boolean {
+  paint(camera: CameraState, view: StageView, drawSlot?: DrawSlot): boolean {
     if (!this.prepareSurface(view)) return false;
-    const { ck, document, layers } = this;
+    const { ck, document, steps } = this;
     const canvas = this.surface.getCanvas();
     canvas.clear(ck.TRANSPARENT);
-    if (!layers) {
+    if (!steps) {
       this.surface.flush();
       return false;
     }
@@ -76,20 +176,57 @@ export class StagePainter {
     canvas.translate(-camera.x, -camera.y);
     const page = ck.XYWHRect(0, 0, document.width, document.height);
     this.paintChecker(canvas, page, CHECKER_SIZE / camera.zoom);
+    if (steps.length === 1) this.paintSteps(canvas, steps, zoom, () => {});
+    else {
+      const seen = {
+        ...{ x: camera.x, y: camera.y },
+        ...{ width: view.width / camera.zoom, height: view.height / camera.zoom },
+      };
+      const context = { ck, canvas, surface: this.surface, gpu: this.context, view: seen };
+      canvas.clipRect(page, ck.ClipOp.Intersect, false);
+      // Nothing mixes with the squares behind the document.
+      isolated(ck, canvas, {}, () =>
+        this.paintSteps(canvas, steps, zoom, (key) => drawSlot?.(key, context)),
+      );
+    }
+    canvas.restore();
+    this.surface.flush();
+    return true;
+  }
+
+  private paintSteps(
+    canvas: any,
+    steps: readonly ReadyStep[],
+    zoom: number,
+    drawSlot: (key: string) => void,
+  ): void {
+    const { ck } = this;
+    const options = { ...this.options!, isSmooth: zoom < 1 };
+    for (const step of steps)
+      if (step.kind === 'sheet') this.paintSheet(canvas, step, zoom);
+      else if (step.kind === 'slot') drawSlot(step.key);
+      else if (step.kind === 'live') drawNodes(ck, canvas, step.nodes, options);
+      else {
+        // An effect may reach further than the layers of its group.
+        const { width, height } = this.document;
+        const inside = () => this.paintSteps(canvas, step.steps, zoom, drawSlot);
+        drawGroup(ck, canvas, step.node, options, inside, { x: 0, y: 0, width, height });
+      }
+  }
+
+  private paintSheet(canvas: any, { image, frame }: Sheet, zoom: number): void {
+    const { ck } = this;
     const { FilterMode, MipmapMode } = ck;
     // Enlarged pixels stay square, so that one can see where a layer ends.
-    const isEnlarged = zoom * document.width >= layers.width();
+    const isEnlarged = zoom * frame.width >= image.width();
     canvas.drawImageRectOptions(
-      layers,
-      ck.XYWHRect(0, 0, layers.width(), layers.height()),
-      page,
+      image,
+      ck.XYWHRect(0, 0, image.width(), image.height()),
+      ck.XYWHRect(frame.x, frame.y, frame.width, frame.height),
       isEnlarged ? FilterMode.Nearest : FilterMode.Linear,
       isEnlarged ? MipmapMode.None : MipmapMode.Linear,
       null,
     );
-    canvas.restore();
-    this.surface.flush();
-    return true;
   }
 
   dispose(): void {
@@ -198,9 +335,19 @@ export class StagePainter {
   private forget(): void {
     for (const image of this.images.values()) image.delete();
     this.images.clear();
-    this.layers?.delete();
+    this.forgetSteps();
     this.sheet?.delete();
-    this.layers = this.sheet = undefined;
+    this.sheet = undefined;
+  }
+
+  private forgetSteps(): void {
+    const forget = (steps: readonly ReadyStep[] = []) => {
+      for (const step of steps)
+        if (step.kind === 'sheet') step.image.delete();
+        else if (step.kind === 'group') forget(step.steps);
+    };
+    forget(this.steps);
+    this.steps = undefined;
   }
 
   private readonly onLost = (event: Event): void => {

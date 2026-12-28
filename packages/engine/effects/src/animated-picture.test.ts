@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pictureType, pngSize, readAnimatedPicture } from './index.js';
+import { isAnimated, pictureType, pngSize, readAnimatedPicture } from './index.js';
 import { makeApng, makeGif, makePng, makeWebp, type MadeAnimation } from './samples.js';
 
 const RED = [255, 0, 0, 255] as const;
@@ -24,6 +24,11 @@ describe.each(Object.entries(MAKERS))('an animation as %s', (type, make) => {
       { x: 10, y: 4, width: 20, height: 16, duration: 120, dispose: 'clear' },
       { x: 2, y: 2, width: 7, height: 5, duration: 100, dispose: 'keep' },
     ]);
+  });
+
+  it('is known from its beginning', () => {
+    expect(isAnimated(make(ANIMATION).subarray(0, 128))).toBe(true);
+    expect(isAnimated(makePng(3, 2, () => RED))).toBe(false);
   });
 
   it('gives every frame as a file of its own', () => {

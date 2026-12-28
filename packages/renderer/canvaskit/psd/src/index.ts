@@ -1,4 +1,4 @@
-export { drawPixels, isolated, readImage, toImage, withPaint } from './canvaskit.js';
+export { blendsWithBelow, drawPixels, isolated, readImage, toImage, withPaint } from './canvaskit.js';
 export * from './compose.js';
 export * from './convert.js';
 export * from './draw-text.js';

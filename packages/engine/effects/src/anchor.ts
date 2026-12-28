@@ -67,16 +67,22 @@ function slotNextTo({ node, siblings, parent }: Found, side: Anchor['side']): Sl
   return slotIn(parent, index);
 }
 
-/** Finds the place of every effect between the layers, and puts them in order from back to front. */
+/**
+ * Finds the place of every effect between the layers, and puts them in order from back to front.
+ * When somebody rearranged the layers, `original` is how they are in the file.
+ */
 export function placeEffects<T extends Placeable>(
   nodes: readonly PsdNode[],
   effects: readonly T[],
+  original: readonly PsdNode[] = nodes,
 ): PlacedEffect<T>[] {
-  const all = [...withPaths(nodes)];
+  const all = [...withPaths(original)];
+  const now = nodes === original ? all : [...withPaths(nodes)];
   const heights = heightsOf(nodes);
   const placed = effects.map((effect) => {
     const { anchor } = effect.look;
-    const found = anchor ? search(all, anchor) : undefined;
+    const tied = anchor ? search(all, anchor)?.node.id : undefined;
+    const found = now.find(({ node }) => node.id === tied);
     const slot = found ? slotNextTo(found, anchor!.side) : { index: nodes.length };
     return { effect, slot, isLost: anchor !== null && !found, isFree: !found };
   });
@@ -107,6 +113,15 @@ function heightsOf(nodes: readonly PsdNode[]): Map<string, number> {
   };
   visit(nodes);
   return heights;
+}
+
+/** Whether something at this place covers a layer, instead of lying below it. */
+export function isSlotAbove(nodes: readonly PsdNode[], slot: Slot, id: number): boolean {
+  const found = [...withPaths(nodes)].find(({ node }) => node.id === id);
+  if (!found) return true;
+  const heights = heightsOf(nodes);
+  const below = slotIn(found.parent, found.siblings.indexOf(found.node));
+  return heights.get(keyOf(slot))! > heights.get(keyOf(below))!;
 }
 
 /** The names of the next layer below a place, from the outermost group. Null below everything. */

@@ -13,6 +13,7 @@
   "dependencies": {
     "@design-studio/document": "workspace:*",
     "@design-studio/editor-engine": "workspace:*",
+    "@design-studio/effects": "workspace:*",
     "@design-studio/geometry": "workspace:*",
     "@design-studio/io": "workspace:*",
     "@design-studio/psd-design": "workspace:*",

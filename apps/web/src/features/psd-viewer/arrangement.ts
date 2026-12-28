@@ -10,6 +10,7 @@ import {
   type Place,
   type PsdNode,
 } from '@design-studio/psd-io';
+import { nextStep, type Undoable } from './step-order.js';
 
 export type Selection = {
   ids: ReadonlySet<number>;
@@ -23,6 +24,9 @@ type State = {
   selection: Selection;
 };
 
+/** A state to go back to, and the number of the step that left it. */
+type Step = { state: State; at: number };
+
 /** Pressing an arrow key again within this time belongs to the same step. */
 const MERGE_MS = 1000;
 
@@ -30,7 +34,7 @@ const MERGE_MS = 1000;
  * Where the layers of an open file are now, and which are switched on, with undo and redo. It
  * starts as the file is and is gone with the page. Nodes are never added or removed.
  */
-export class Arrangement {
+export class Arrangement implements Undoable {
   readonly nodes: Signal<readonly PsdNode[]>;
   /** Only layers that are switched on or off differently than in the file. */
   readonly changes = new Signal<ReadonlyMap<number, boolean>>(new Map());
@@ -39,8 +43,9 @@ export class Arrangement {
 
   private readonly originals: ReadonlyMap<number, Found>;
   private current: ReadonlyMap<number, Found>;
-  private undos: State[] = [];
-  private redos: State[] = [];
+  onStep?: () => void;
+  private undos: Step[] = [];
+  private redos: Step[] = [];
   private lastStep?: { key: string; at: number };
   /** What was there when a drag started. */
   private dragged?: { from: State; ids: ReadonlySet<number> };
@@ -157,12 +162,24 @@ export class Arrangement {
     this.travel(this.redos, this.undos);
   }
 
+  get undoAt(): number | undefined {
+    return this.undos.at(-1)?.at;
+  }
+
+  get redoAt(): number | undefined {
+    return this.redos.at(-1)?.at;
+  }
+
   get canUndo(): boolean {
-    return this.undos.length > 0;
+    return this.undoAt !== undefined;
   }
 
   get canRedo(): boolean {
-    return this.redos.length > 0;
+    return this.redoAt !== undefined;
+  }
+
+  dropRedos(): void {
+    this.redos = [];
   }
 
   private get state(): State {
@@ -183,17 +200,18 @@ export class Arrangement {
   }
 
   private remember(state: State): void {
-    this.undos.push(state);
+    this.undos.push({ state, at: nextStep() });
     this.redos = [];
     this.lastStep = undefined;
+    this.onStep?.();
   }
 
-  private travel(from: State[], to: State[]): void {
-    const state = this.dragged ? undefined : from.pop();
-    if (!state) return;
-    to.push(this.state);
+  private travel(from: Step[], to: Step[]): void {
+    const step = this.dragged ? undefined : from.pop();
+    if (!step) return;
+    to.push({ state: this.state, at: step.at });
     this.lastStep = undefined;
-    this.show(state);
+    this.show(step.state);
   }
 
   private show({ nodes, changes, selection }: State): void {
