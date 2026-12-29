@@ -30,7 +30,8 @@ const call = (method: 'GET' | 'PUT' | 'POST' | 'DELETE', url: string, request: R
 const put = (id: string, payload: Buffer, cookie = owner) =>
   call('PUT', `/api/files/${id}/thumbnail`, { cookie, payload, type: 'image/png' });
 const signup = async (email: string) => {
-  const payload = { email, name: 'Person', password: 'password-1' };
+  // The email as the name, because no two sign-ups may have one name.
+  const payload = { email, name: email, password: 'password-1' };
   const reply = await call('POST', '/api/auth/signup', { payload });
   return String(reply.headers['set-cookie']).split(';')[0]!;
 };

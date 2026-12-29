@@ -40,7 +40,9 @@ function Page() {
   useEffect(() => {
     if (path === '/reset-password') return;
     if (user && isEntry) navigate(nextPath(window.location) ?? '/files', { replace: true });
-    if (!user && isEntry && path !== '/signup') navigate('/login', { replace: true });
+    // The login page keeps its query, which says where to go on to and why a sign-in was refused.
+    if (!user && isEntry && path !== '/signup' && path !== '/login')
+      navigate('/login', { replace: true });
   }, [path, user, isEntry]);
 
   if (path === '/reset-password') return <ResetPasswordPage />;

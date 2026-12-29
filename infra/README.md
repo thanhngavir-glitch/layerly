@@ -25,12 +25,13 @@ Server dừng ngay với tên biến bị thiếu hoặc sai, và không in giá
 | `SIGNUP_CODE` | trống | Mã mời, ít nhất 8 ký tự. Khi có giá trị, mọi người đăng ký đều phải nhập đúng, kể cả người đầu tiên. Bắt buộc đặt nếu app mở ra Internet. |
 | `TRUST_PROXY` | `false` | Bật khi có proxy chạy trên cùng máy và nối tới app qua localhost, để giới hạn đăng nhập tính theo IP thật của khách. App chỉ tin `X-Forwarded-*` từ localhost. Với Docker Compose, proxy ở ngoài container không phải là localhost nên giá trị này chưa có tác dụng. |
 | `MAX_IMAGE_MB` | `100` | Kích thước lớn nhất của một ảnh đặt lên canvas. |
+| `VTC_SSO_BASE_URL`, `VTC_SSO_SERVICE_ID`, `VTC_SSO_PRIVATE_KEY` | trống | Đăng nhập bằng VTC. Đặt cả ba hoặc để trống cả ba. Cần thêm `PUBLIC_ORIGIN` hoặc `APP_ORIGIN`, là địa chỉ để SSO đưa người dùng quay về. Địa chỉ `http` chỉ được chấp nhận cho `localhost` và `127.0.0.1`. |
 
 ## Tài khoản
 
 Đăng ký và đăng nhập dùng mật khẩu ứng dụng. `ALLOWED_EMAIL_DOMAINS` là tùy chọn và `ALLOW_SIGNUP` mặc định bật.
 
-Người đăng ký đầu tiên là admin. Người đăng ký sau là Art cho tới khi admin chọn vai trò khác (Admin, Boss, Lead, Dev, Art) ở trang **Accounts**; [docs/demo.md](../docs/demo.md#vai-trò) ghi mỗi vai trò làm được gì. Khi không còn admin nào vào được, chạy `docker compose -f infra/docker-compose.yml exec app node apps/server/dist/admin-create.js <email>`, hoặc `pnpm admin:create <email>` trên máy dev. Lệnh này cấp quyền admin cho email đó, tạo tài khoản nếu chưa có, rồi in một link đặt mật khẩu dùng một lần. Lệnh trên máy dev có test; lệnh trong container chưa chạy thử vì chưa build được image.
+Người đầu tiên đăng ký hoặc đăng nhập bằng VTC là admin, khi app chưa có admin nào. Người vào sau là Art cho tới khi admin chọn vai trò khác (Admin, Boss, Lead, Dev, Art) ở trang **Accounts**; [docs/demo.md](../docs/demo.md#vai-trò) ghi mỗi vai trò làm được gì. Khi không còn admin nào vào được, chạy `docker compose -f infra/docker-compose.yml exec app node apps/server/dist/admin-create.js <email>`, hoặc `pnpm admin:create <email>` trên máy dev. Lệnh này cấp quyền admin cho email đó, tạo tài khoản nếu chưa có, rồi in một link đặt mật khẩu dùng một lần. Lệnh trên máy dev có test; lệnh trong container chưa chạy thử vì chưa build được image.
 
 ## Kho PSD
 

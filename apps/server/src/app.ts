@@ -34,6 +34,7 @@ import {
 } from './modules/psd-library/index.js';
 import { registerPsdDesigns } from './modules/psd-designs/index.js';
 import { registerPsdEffects } from './modules/psd-effects/index.js';
+import { registerVtcSso } from './modules/vtc-sso/index.js';
 import { isAllowedOrigin, registerSecurity } from './security.js';
 import { openStorage, StorageError, type ObjectStorage } from './storage/index.js';
 import { RoomManager } from './sync/room-manager.js';
@@ -184,6 +185,7 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     shareOrigin: options.config.shareOrigin,
     maxImageBytes,
     ...(options.config.DEMO_AUTO_LOGIN === '1' ? { demoAutoLogin: true } : {}),
+    ...(options.config.vtcSso ? { vtcSignIn: true } : {}),
   }));
   fastify.post('/api/auth/login', async (request, reply) => {
     const body = request.body as { email?: unknown; password?: unknown };
@@ -224,6 +226,13 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     if ('error' in result) return sendFailure(reply, result.error);
     startSession(reply, result.token);
     return reply.send({ user: publicUser(result.user) });
+  });
+  registerVtcSso(fastify, {
+    settings: options.config.vtcSso,
+    address: options.config.shareOrigin,
+    auth,
+    startSession,
+    closeUser: (userId) => rooms.closeUser(userId),
   });
   fastify.post('/api/auth/logout', async (request, reply) => {
     await auth.logout(request.cookies[sessionCookie]);

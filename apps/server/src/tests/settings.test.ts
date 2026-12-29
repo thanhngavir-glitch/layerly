@@ -63,6 +63,78 @@ describe('the file with settings', () => {
   });
 });
 
+describe('sign-in with VTC', () => {
+  const DEV = { NODE_ENV: 'development', DATABASE_URL: 'postgres://nobody@localhost/none' };
+  const VTC = {
+    VTC_SSO_BASE_URL: 'https://sso.example.com/sso/',
+    VTC_SSO_SERVICE_ID: 'made-up-service',
+    VTC_SSO_PRIVATE_KEY: SECRET,
+    PUBLIC_ORIGIN: 'https://design.example.com',
+  };
+
+  it('is off without its settings, also when the file names them with nothing after', () => {
+    expect(loadConfig(DEV).vtcSso).toBeUndefined();
+    const empty = { VTC_SSO_BASE_URL: '', VTC_SSO_SERVICE_ID: '', VTC_SSO_PRIVATE_KEY: '' };
+    expect(loadConfig({ ...DEV, ...empty }).vtcSso).toBeUndefined();
+  });
+
+  it('is on with all three', () => {
+    expect(loadConfig({ ...DEV, ...VTC }).vtcSso).toEqual({
+      baseUrl: 'https://sso.example.com/sso',
+      serviceId: 'made-up-service',
+      privateKey: SECRET,
+    });
+  });
+
+  it.each([
+    [['VTC_SSO_BASE_URL']],
+    [['VTC_SSO_SERVICE_ID']],
+    [['VTC_SSO_PRIVATE_KEY']],
+    [['VTC_SSO_BASE_URL', 'VTC_SSO_SERVICE_ID']],
+    [['VTC_SSO_BASE_URL', 'VTC_SSO_PRIVATE_KEY']],
+    [['VTC_SSO_SERVICE_ID', 'VTC_SSO_PRIVATE_KEY']],
+  ])('stops the server with only %s set, naming them without values', (names) => {
+    const some = Object.fromEntries(names.map((name) => [name, VTC[name as keyof typeof VTC]]));
+    const message = reasonOf({ ...DEV, PUBLIC_ORIGIN: VTC.PUBLIC_ORIGIN, ...some });
+    expect(message).toMatch(/^VTC_SSO_BASE_URL, VTC_SSO_SERVICE_ID and VTC_SSO_PRIVATE_KEY/);
+    expect(message).not.toContain('marked');
+    expect(message).not.toContain('made-up');
+    expect(message).not.toContain('sso.example.com');
+  });
+
+  it('takes an http address only for this computer', () => {
+    for (const address of ['http://localhost:9000/sso', 'http://127.0.0.1:9000']) {
+      const local = { ...VTC, VTC_SSO_BASE_URL: address, PUBLIC_ORIGIN: 'http://localhost:4322' };
+      expect(loadConfig({ ...DEV, ...local }).vtcSso?.baseUrl).toBe(address);
+    }
+    for (const address of [
+      'http://marked.example.com',
+      'ftp://localhost/marked',
+      'https://marked:marked@sso.example.com',
+      'https://sso.example.com/?marked=1',
+      'marked',
+    ]) {
+      const message = reasonOf({ ...DEV, ...VTC, VTC_SSO_BASE_URL: address });
+      expect(message).toMatch(/^VTC_SSO_BASE_URL: /);
+      expect(message).not.toContain('marked');
+    }
+    const message = reasonOf({ ...DEV, ...VTC, PUBLIC_ORIGIN: 'http://marked.example.com' });
+    expect(message).toMatch(/^PUBLIC_ORIGIN or APP_ORIGIN: /);
+    expect(message).not.toContain('marked');
+  });
+
+  it('needs an address of the app for the way back', () => {
+    const message = reasonOf({ ...DEV, ...VTC, PUBLIC_ORIGIN: '' });
+    expect(message).toMatch(/PUBLIC_ORIGIN or APP_ORIGIN/);
+    expect(message).not.toContain('marked');
+    const own = { ...DEV, ...VTC, PUBLIC_ORIGIN: '', APP_ORIGIN: 'https://studio.local:4422' };
+    expect(loadConfig(own).vtcSso).toBeDefined();
+  });
+
+  it('is off in the demo, which has no address for other people', () => {    expect(loadConfig({ ...DEV, ...VTC, DEMO_AUTO_LOGIN: '1' }).vtcSso).toBeUndefined();
+  });
+});
+
 describe('settings that do not work', () => {
   it.each([
     [{ DATABASE_URL: '' }, /^DATABASE_URL: is required/],

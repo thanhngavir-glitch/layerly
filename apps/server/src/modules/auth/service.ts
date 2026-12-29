@@ -12,15 +12,21 @@ export type AuthFailure =
   | 'signup-disabled'
   | 'wrong-code'
   | 'email-used'
+  | 'name-used'
   | 'invalid-email'
   | 'password-too-short'
   | 'disabled'
+  | 'vtc-conflict'
   | 'admin-last';
 export type AccountSummary = Pick<
   typeof users.$inferSelect,
   'id' | 'email' | 'name' | 'disabled' | 'isAdmin' | 'createdAt'
 > & { role: AccountRole };
 export const MIN_PASSWORD_LENGTH = 8;
+/** The form of a name that is stored, so that the same letters are always the same signs. */
+export const storedName = (name: string) => name.normalize('NFC').trim().slice(0, 120);
+/** Two names are the same when these forms of them are. The database may not know all capitals. */
+const comparedName = (name: string) => name.normalize('NFC').trim().toLowerCase();
 /** What each of the demo people is, so that every role can be tried. */
 const DEMO_ROLES: readonly AccountRole[] = ['admin', 'boss', 'lead', 'dev', 'art'];
 const SIGNUPS_PER_ADDRESS = 5;
@@ -28,6 +34,11 @@ const SIGNUP_WINDOW_MS = 3_600_000;
 const RESET_LINK_TTL_MS = 24 * 3_600_000;
 /** Serialises every change that decides who is an administrator. */
 const lockAdmins = sql`SELECT pg_advisory_xact_lock(918273645)`;
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+/** Whoever gets an account while there is no administrator becomes one. Ask under `lockAdmins`. */
+const lacksAdmin = async (tx: Transaction) =>
+  (await tx.select({ id: users.id }).from(users).where(eq(users.isAdmin, true)).limit(1)).length ===
+  0;
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 export type AuthResult =
   | { user: typeof users.$inferSelect; token: string }
@@ -110,18 +121,18 @@ export class AuthService {
             .where(eq(users.email, email))
             .limit(1);
           if (exists[0]) return { error: 'email-used' as const };
-          const admins = await tx
-            .select({ id: users.id })
-            .from(users)
-            .where(eq(users.isAdmin, true))
-            .limit(1);
+          const name = storedName(nameInput) || storedName(email.split('@')[0]!);
+          const wanted = comparedName(name);
+          const taken = await tx.select({ name: users.name }).from(users);
+          if (taken.some((other) => comparedName(other.name) === wanted))
+            return { error: 'name-used' as const };
           const inserted = await tx
             .insert(users)
             .values({
               email,
-              name: nameInput.trim().slice(0, 120) || email.split('@')[0]!,
+              name,
               passwordHash,
-              isAdmin: admins.length === 0,
+              isAdmin: await lacksAdmin(tx),
             })
             .returning();
           return inserted[0] ? { user: inserted[0] } : { error: 'invalid-password' as const };
@@ -150,6 +161,59 @@ export class AuthService {
       this.limiter.release(email, ip);
       throw error;
     }
+  }
+  /**
+   * Opens the account of somebody whom the SSO of VTC has checked, by their user ID there, else by
+   * their email. `joined` says that a password account became this person's.
+   */
+  async signInWithVtc({
+    vtcUserId,
+    email,
+  }: {
+    vtcUserId: string;
+    email: string;
+  }): Promise<
+    | { user: typeof users.$inferSelect; token: string; joined: boolean }
+    | { error: AuthFailure }
+  > {
+    type Found = { error: AuthFailure } | { user: typeof users.$inferSelect; joined: boolean };
+    const found = await this.db.transaction(async (tx): Promise<Found> => {
+      // The same lock as for a sign-up, so that two first sign-ins make one account.
+      await tx.execute(lockAdmins);
+      const by = async (column: typeof users.vtcUserId | typeof users.email, value: string) =>
+        (await tx.select().from(users).where(eq(column, value)).limit(1))[0];
+      const known = await by(users.vtcUserId, vtcUserId);
+      const account = known ?? (await by(users.email, email));
+      if (account?.disabled) return { error: 'disabled' };
+      if (known) return { user: known, joined: false };
+      if (!account) {
+        const name = storedName(email.split('@')[0]!);
+        const isAdmin = await lacksAdmin(tx);
+        const inserted = await tx
+          .insert(users)
+          .values({ email, name, vtcUserId, isAdmin })
+          .returning();
+        return { user: inserted[0]!, joined: false };
+      }
+      if (account.vtcUserId) return { error: 'vtc-conflict' };
+      // Whoever made the password account may not be the owner of the email, so nothing that they
+      // hold keeps working.
+      const joined = await tx
+        .update(users)
+        .set({
+          vtcUserId,
+          passwordHash: null,
+          isAdmin: account.isAdmin || (await lacksAdmin(tx)),
+        })
+        .where(eq(users.id, account.id))
+        .returning();
+      await tx.delete(sessions).where(eq(sessions.userId, account.id));
+      await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, account.id));
+      return { user: joined[0]!, joined: true };
+    });
+    if ('error' in found) return found;
+    const session = await this.session(found.user);
+    return 'error' in session ? session : { ...session, joined: found.joined };
   }
   async demoLogin(index: number): Promise<AuthResult> {
     const user = await this.demoUser(Math.min(DEMO_ROLES.length, Math.max(1, Math.floor(index) || 1)));
@@ -336,6 +400,8 @@ export function authFailureStatus(error: AuthFailure): { status: number; message
   if (error === 'wrong-code')
     return { status: 403, message: 'This invite code is not right. Ask an admin for the current one.' };
   if (error === 'email-used') return { status: 409, message: 'Email is already in use' };
+  if (error === 'name-used')
+    return { status: 409, message: 'This name is taken. Use the name that your admin gave you.' };
   if (error === 'invalid-email') return { status: 400, message: 'Enter a valid email address' };
   if (error === 'password-too-short')
     return {

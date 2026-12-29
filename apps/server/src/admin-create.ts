@@ -2,7 +2,7 @@ import { loadEnv } from '../env.mjs';
 import { createDatabase, closeDatabase, migrateDatabase } from './db/index.js';
 import { users } from './db/schema.js';
 import { eq } from 'drizzle-orm';
-import { AuthService } from './modules/auth/service.js';
+import { AuthService, storedName } from './modules/auth/service.js';
 import { loadConfig } from './config.js';
 const email = process.argv[2]?.trim().toLowerCase();
 if (!email) {
@@ -20,7 +20,7 @@ try {
     user = (
       await db
         .insert(users)
-        .values({ email, name: email.split('@')[0]!, isAdmin: true })
+        .values({ email, name: storedName(email.split('@')[0]!), isAdmin: true })
         .returning()
     )[0];
   else if (!user.isAdmin)

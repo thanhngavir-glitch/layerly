@@ -11,7 +11,7 @@ const PRIVATE_FILE = /(^|\/)(\.env(\..+)?|id_(rsa|ed25519|ecdsa)|[^/]+\.(pem|key
 const EXAMPLE = /(^|\/)\.env\.example$/;
 /** Examples name these, and everybody fills them in at home. */
 const FILLED_IN =
-  '^(DATABASE_URL|TEST_POSTGRES_URL|SIGNUP_CODE|PUBLIC_ORIGIN|S3_ENDPOINT|S3_BUCKET|[A-Z0-9_]*(PASSWORD|SECRET|ACCESS_KEY|ACCESS_KEY_ID|TOKEN|ROOT_USER))=.*[^[:space:]]';
+  '^(DATABASE_URL|TEST_POSTGRES_URL|SIGNUP_CODE|PUBLIC_ORIGIN|S3_ENDPOINT|S3_BUCKET|[A-Z0-9_]*(PASSWORD|SECRET|PRIVATE_KEY|ACCESS_KEY|ACCESS_KEY_ID|TOKEN|ROOT_USER))=.*[^[:space:]]';
 
 function git(...args) {
   const { status, stdout, stderr } = spawnSync('git', args, {
