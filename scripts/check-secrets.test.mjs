@@ -46,8 +46,9 @@ test('stops a commit with a file that is private', () => {
 
 test('lets examples name settings, but not fill in the private ones', () => {
   const names = 'S3_BUCKET=\nS3_SECRET_ACCESS_KEY=\nS3_REGION=us-east-1\n# DATABASE_URL=postgres://...\n';
-  assert.equal(check({ '.env.example': names }).status, 0);
-  for (const line of ['S3_BUCKET=real', 'POSTGRES_PASSWORD=change-me', 'SIGNUP_CODE=abc'])
+  assert.equal(check({ '.env.example': `${names}VTC_SSO_PRIVATE_KEY=\n` }).status, 0);
+  const filledIn = ['S3_BUCKET=real', 'POSTGRES_PASSWORD=change-me', 'SIGNUP_CODE=abc'];
+  for (const line of [...filledIn, 'VTC_SSO_PRIVATE_KEY=abc'])
     assert.equal(check({ 'infra/.env.example': `${names}${line}\n` }).status, 1, line);
 });
 

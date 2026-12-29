@@ -30,9 +30,14 @@ export const users = pgTable(
     /** Up to when this person has seen what was saved in the library. */
     reviewsSeenAt: timestamp('reviews_seen_at', { withTimezone: true }),
     passwordHash: text('password_hash'),
+    /** The user ID at the SSO of VTC. Text, because it can be larger than a number in JavaScript. */
+    vtcUserId: text('vtc_user_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => ({ emailUnique: uniqueIndex('users_email_unique').on(table.email) }),
+  (table) => ({
+    emailUnique: uniqueIndex('users_email_unique').on(table.email),
+    vtcUserUnique: uniqueIndex('users_vtc_user_id_unique').on(table.vtcUserId),
+  }),
 );
 
 export const sessions = pgTable(

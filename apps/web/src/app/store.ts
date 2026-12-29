@@ -14,6 +14,8 @@ export type AppConfig = {
   /** The address in links for other people. This page may be open at another one. */
   shareOrigin?: string;
   demoAutoLogin?: boolean;
+  /** People can sign in with their VTC account too. */
+  vtcSignIn?: boolean;
   /** The largest picture the server accepts, in bytes. */
   maxImageBytes?: number;
 };

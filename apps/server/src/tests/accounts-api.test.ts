@@ -49,7 +49,8 @@ async function call(method: Method, url: string, payload?: object, cookie?: stri
     cookie: header?.split(';')[0] ?? '',
   };
 }
-const signup = (email: string, password = 'password-1', name = 'Person') =>
+// The email as the name, because no two sign-ups may have one name.
+const signup = (email: string, password = 'password-1', name = email) =>
   call('POST', '/api/auth/signup', { email, password, name });
 const login = (email: string, password = 'password-1') =>
   call('POST', '/api/auth/login', { email, password });
@@ -119,6 +120,76 @@ describe('sign up, log out and log in', () => {
   it('answers a stale session cookie as signed out instead of an error', async () => {
     const me = await call('GET', '/api/auth/me', undefined, 'design_studio_session=stale');
     expect(me).toMatchObject({ status: 200, body: { user: null } });
+  });
+});
+
+describe('a name that is taken', () => {
+  const taken = { status: 409, body: { error: 'name-used' } };
+  // With an invite code, one address may sign up as often as it likes.
+  const code = 'fresh-mango-42';
+  let count = 0;
+  const named = (name: string, email = `person${(count += 1)}@example.com`) =>
+    call('POST', '/api/auth/signup', { email, name, password: 'password-1', code });
+  beforeEach(() => start({ SIGNUP_CODE: code }));
+  const names = async () => (await db.select().from(users)).map((user) => user.name).sort();
+
+  it('is refused, however it is written', async () => {
+    expect((await named('Đức Anh')).status).toBe(200);
+    for (const name of [
+      'Đức Anh',
+      'ĐỨC ANH',
+      'đức anh',
+      '  Đức Anh ',
+      'Đức Anh'.normalize('NFD'),
+      'ĐỨC ANH'.normalize('NFD'),
+    ])
+      expect(await named(name), name).toMatchObject({
+        ...taken,
+        body: {
+          error: 'name-used',
+          message: 'This name is taken. Use the name that your admin gave you.',
+        },
+        cookie: '',
+      });
+    expect((await named('Đức Em')).status).toBe(200);
+    expect(await names()).toHaveLength(2);
+  });
+
+  it('is stored in one Unicode form', async () => {
+    const apart = 'Đặng'.normalize('NFD');
+    expect((await named(apart)).status).toBe(200);
+    expect(await names()).toEqual([apart.normalize('NFC')]);
+    expect(await named('Đặng'.normalize('NFC'))).toMatchObject(taken);
+  });
+
+  it('stays taken when its account is switched off', async () => {
+    await named('Admin');
+    await named('Gone');
+    await db.update(users).set({ disabled: true }).where(eq(users.name, 'Gone'));
+    expect(await named('gone')).toMatchObject(taken);
+  });
+
+  it('may be the email part, which is used when the name is left empty', async () => {
+    await named('Lan');
+    expect(await named('  ', 'lan@example.org')).toMatchObject(taken);
+    expect((await named('', 'mai@example.org')).status).toBe(200);
+    expect(await named('MAI')).toMatchObject(taken);
+  });
+
+  it('goes to one of two who sign up at the same time', async () => {
+    const both = await Promise.all([named('Twin'), named('twin')]);
+    expect(both.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(await names()).toHaveLength(1);
+  });
+
+  it('is not told to somebody without the invite code', async () => {
+    const person = { email: 'a@example.com', name: 'Known', password: 'password-1', code };
+    expect((await call('POST', '/api/auth/signup', person)).status).toBe(200);
+    const stranger = { ...person, email: 'b@example.com', code: 'wrong-code-1' };
+    expect(await call('POST', '/api/auth/signup', stranger)).toMatchObject({
+      status: 403,
+      body: { error: 'wrong-code' },
+    });
   });
 });
 

@@ -77,6 +77,10 @@ const envSchema = z.object({
     .refine((code) => !code || code.length >= MIN_CODE_LENGTH, {
       message: `needs at least ${MIN_CODE_LENGTH} characters`,
     }),
+  /** Sign-in with the SSO of VTC. All three or none of them. */
+  VTC_SSO_BASE_URL: orEmpty(z.string().optional()),
+  VTC_SSO_SERVICE_ID: orEmpty(z.string().optional()),
+  VTC_SSO_PRIVATE_KEY: orEmpty(z.string().optional()),
   /** Take the address of visitors from a proxy on this computer. Never set it without a proxy. */
   TRUST_PROXY: z.string().default('false'),
   DEMO_AUTO_LOGIN: z.string().optional(),
@@ -98,6 +102,8 @@ export type ServerConfig = Settings & {
   fontFolders: string[];
   /** Only there when files are kept in S3. */
   s3?: S3Settings;
+  /** Only there when people can sign in with VTC. */
+  vtcSso?: { baseUrl: string; serviceId: string; privateKey: string };
 };
 
 /** Settings that do not work. The message names them and never repeats their values. */
@@ -135,6 +141,29 @@ function s3Settings(settings: Settings): S3Settings | undefined {
   };
 }
 
+/** Plain http is for this computer only. Elsewhere others on the way could read a ticket. */
+const isProtected = ({ protocol, hostname }: URL) =>
+  protocol === 'https:' ||
+  (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1'));
+
+/** `address` is where the SSO sends people back to. */
+function vtcSsoSettings(settings: Settings, address: string | undefined): ServerConfig['vtcSso'] {
+  const { VTC_SSO_BASE_URL: baseUrl, VTC_SSO_SERVICE_ID: serviceId } = settings;
+  const privateKey = settings.VTC_SSO_PRIVATE_KEY;
+  if (!baseUrl && !serviceId && !privateKey) return undefined;
+  if (!baseUrl || !serviceId || !privateKey)
+    throw new ConfigError(
+      'VTC_SSO_BASE_URL, VTC_SSO_SERVICE_ID and VTC_SSO_PRIVATE_KEY: set all three or none of them',
+    );
+  const url = URL.canParse(baseUrl) ? new URL(baseUrl) : undefined;
+  if (!url || !isProtected(url) || url.username || url.password || url.search || url.hash)
+    throw new ConfigError('VTC_SSO_BASE_URL: is not an address like https://sso.example.com');
+  if (!address) throw new ConfigError('PUBLIC_ORIGIN or APP_ORIGIN: is required for VTC_SSO_*');
+  if (!isProtected(new URL(address)))
+    throw new ConfigError('PUBLIC_ORIGIN or APP_ORIGIN: has to start with https for VTC_SSO_*');
+  return { baseUrl: baseUrl.replace(/\/+$/, ''), serviceId, privateKey };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const result = envSchema.safeParse(env);
   if (!result.success)
@@ -155,6 +184,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     throw new ConfigError('DEMO_AUTO_LOGIN=1 is only allowed when NODE_ENV=development');
   if (parsed.NODE_ENV !== 'development' && (!parsed.TLS_CERT_FILE || !parsed.TLS_KEY_FILE))
     throw new ConfigError('TLS_CERT_FILE and TLS_KEY_FILE are required outside development');
+  const address = publicOrigins[0] ?? ownOrigins[0];
+  const vtcSso = vtcSsoSettings(parsed, address);
   return {
     ...parsed,
     ALLOW_SIGNUP: parsed.ALLOW_SIGNUP === 'false' || parsed.ALLOW_SIGNUP === '0' ? 'false' : 'true',
@@ -163,12 +194,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     featureFlags,
     origins: [...new Set([...ownOrigins, ...publicOrigins])],
     // The demo can only be opened on this computer, where each browser keeps to its own address.
-    shareOrigin: demoAutoLogin ? undefined : (publicOrigins[0] ?? ownOrigins[0]),
+    shareOrigin: demoAutoLogin ? undefined : address,
     trustProxy: isOn(parsed.TRUST_PROXY),
     fontFolders: parsed.FONT_DIRS.split(',')
       .map((folder) => folder.trim())
       .filter(Boolean),
     s3: s3Settings(parsed),
+    // Without an address for other people there is nowhere for the SSO to send them back to.
+    vtcSso: demoAutoLogin ? undefined : vtcSso,
   };
 }
 export function tlsOptions(config: ServerConfig): { cert: Buffer; key: Buffer } | undefined {

@@ -1,14 +1,29 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError, errorMessage, send } from '../app/api.js';
-import { nextPath } from '../app/links.js';
+import { linkTo, nextPath } from '../app/links.js';
 import { navigate } from '../app/router.js';
 import { useAppStore, type User } from '../app/store.js';
 import { Icon } from '../ui/Icon.js';
 import { AuthCard, FormAlert, FormField, MIN_PASSWORD_LENGTH, SubmitButton } from './AuthCard.js';
 
-type Errors = { name?: string; email?: string; password?: string; code?: string; form?: string };
+type Errors = {
+  name?: string;
+  email?: string;
+  password?: string;
+  code?: string;
+  form?: string;
+  vtc?: string;
+};
 
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
+
+const VTC_FAILED = 'The sign-in with VTC did not work. Try again.';
+/** Why the server sent somebody back from a sign-in with VTC. Anything else reads as the last one. */
+const VTC_PROBLEMS = new Map([
+  ['vtc-conflict', 'Another VTC account already uses this email. Ask an admin.'],
+  ['disabled', 'This account is switched off. Ask an admin.'],
+  ['rate-limited', 'Too many attempts, try again later.'],
+]);
 
 export function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
   const { config, setUser } = useAppStore();
@@ -20,7 +35,10 @@ export function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
   const [code, setCode] = useState(query.get('code') ?? '');
   const needsCode = isSignup && config.needsSignupCode === true;
   const next = nextPath(window.location);
-  const [errors, setErrors] = useState<Errors>({});
+  const problem = query.get('problem');
+  const [errors, setErrors] = useState<Errors>(() =>
+    !isSignup && problem ? { vtc: VTC_PROBLEMS.get(problem) ?? VTC_FAILED } : {},
+  );
   const [busy, setBusy] = useState(false);
 
   const check = (): Errors => {
@@ -53,6 +71,7 @@ export function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
       const reason = error instanceof ApiError ? error.code : undefined;
       if (reason === 'email-used') setErrors({ email: message });
       else if (reason === 'wrong-code') setErrors({ code: message });
+      else if (reason === 'name-used') setErrors({ name: message });
       else setErrors({ form: message });
       setBusy(false);
     }
@@ -113,6 +132,19 @@ export function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
           </div>
         </div>
       )}
+      {errors.vtc && <FormAlert>{errors.vtc}</FormAlert>}
+      {!isSignup && config.vtcSignIn && (
+        <>
+          {/* At the address of the links, because the server sends the browser back there. */}
+          <a
+            className="btn btn--secondary btn--lg btn--block"
+            href={linkTo(`/api/auth/vtc${next ? `?${new URLSearchParams({ next })}` : ''}`)}
+          >
+            Sign in with VTC
+          </a>
+          <p className="login-or">or</p>
+        </>
+      )}
       <form onSubmit={(event) => void submit(event)} noValidate>
         {errors.form && <FormAlert>{errors.form}</FormAlert>}
         {isSignup && (
@@ -123,6 +155,7 @@ export function LoginPage({ mode }: { mode: 'login' | 'signup' }) {
             value={name}
             onChange={setName}
             error={errors.name}
+            hint="Use the name your admin gave you."
             maxLength={100}
             autoFocus
           />

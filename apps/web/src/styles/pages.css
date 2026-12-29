@@ -25,6 +25,10 @@ body.login { min-height: 100vh; display: grid; place-items: center; padding: var
 .alert strong { display: block; font-weight: var(--fw-semibold); }
 .alert .countdown { font-variant-numeric: tabular-nums; font-weight: var(--fw-semibold); }
 .login-foot { margin-top: var(--sp-6); color: var(--text-secondary); font-size: var(--fs-12); text-align: center; }
+/* A link that looks like a button, and the line between the two ways to sign in. */
+.login-card a.btn:hover { text-decoration: none; }
+.login-or { display: flex; align-items: center; gap: var(--sp-4); margin: var(--sp-6) 0; color: var(--text-tertiary); font-size: var(--fs-12); }
+.login-or::before, .login-or::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
 .login-meta { margin-top: var(--sp-8); color: var(--text-tertiary); font-size: var(--fs-12); text-align: center; }
 .btn.is-loading { position: relative; color: transparent !important; }
 .btn.is-loading::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff; animation: spin 700ms linear infinite; }

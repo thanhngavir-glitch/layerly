@@ -42,13 +42,16 @@ afterEach(async () => {
 });
 afterAll(() => closeDatabase(sql));
 
-const signUp = (code?: string, more: { email?: string; from?: string } = {}) =>
-  app!.inject({
+const signUp = (code?: string, more: { email?: string; from?: string } = {}) => {
+  // The email as the name, because no two sign-ups may have one name.
+  const email = more.email ?? `${randomUUID()}@example.com`;
+  return app!.inject({
     method: 'POST',
     url: '/api/auth/signup',
     headers: more.from ? { 'x-forwarded-for': more.from } : {},
-    payload: { email: more.email ?? `${randomUUID()}@example.com`, name: 'A', password: 'long enough', code },
+    payload: { email, name: email, password: 'long enough', code },
   });
+};
 
 describe('invite code', () => {
   it('is needed by everyone, also by the first person', async () => {
@@ -177,6 +180,9 @@ describe('without an account', () => {
     'GET /api/config',
     'GET /api/auth/me',
     'GET /api/auth/demo-login',
+    // Signing in with VTC starts here and comes back here; both have their own tests.
+    'GET /api/auth/vtc',
+    'GET /api/auth/vtc/continue',
     'POST /api/auth/login',
     'POST /api/auth/signup',
     'POST /api/auth/logout',
