@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { PsdManifest } from '@design-studio/psd-io';
 import { makePsd } from '@design-studio/psd-io/samples';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { buildApp, type DesignStudioApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { closeDatabase, type Database, type SqlClient } from '../db/index.js';
@@ -275,10 +275,15 @@ describe.skipIf(!hasMinio)('the app with its files in S3', () => {
       const values = { projectId: folder, name: 'waits.psd', hash, size: content.length };
       const [row] = await db.insert(psdAssets).values(values).returning();
       network.become('failing');
+      // The tests after this one need the storage, also when this one fails.
+      onTestFinished(() => network.become('fine'));
       await open();
       await vi.waitFor(() => expect(log.join('')).toContain('psd_waits_for_storage'), 15_000);
-      const [waiting] = await db.select().from(psdAssets).where(eq(psdAssets.id, row!.id));
-      expect(waiting).toMatchObject({ status: 'queued', attempts: 0 });
+      // The server writes that line before it puts the file back in line.
+      await vi.waitFor(async () => {
+        const [waiting] = await db.select().from(psdAssets).where(eq(psdAssets.id, row!.id));
+        expect(waiting).toMatchObject({ status: 'queued', attempts: 0 });
+      }, 10_000);
       network.become('fine');
       expect((await settled(row!.id)).status).toBe('ready');
     });
