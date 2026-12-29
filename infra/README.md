@@ -26,6 +26,7 @@ Server dừng ngay với tên biến bị thiếu hoặc sai, và không in giá
 | `TRUST_PROXY` | `false` | Bật khi có proxy chạy trên cùng máy và nối tới app qua localhost, để giới hạn đăng nhập tính theo IP thật của khách. App chỉ tin `X-Forwarded-*` từ localhost. Với Docker Compose, proxy ở ngoài container không phải là localhost nên giá trị này chưa có tác dụng. |
 | `MAX_IMAGE_MB` | `100` | Kích thước lớn nhất của một ảnh đặt lên canvas. |
 | `VTC_SSO_BASE_URL`, `VTC_SSO_SERVICE_ID`, `VTC_SSO_PRIVATE_KEY` | trống | Đăng nhập bằng VTC. Đặt cả ba hoặc để trống cả ba. Cần thêm `PUBLIC_ORIGIN` hoặc `APP_ORIGIN`, là địa chỉ để SSO đưa người dùng quay về. Địa chỉ `http` chỉ được chấp nhận cho `localhost` và `127.0.0.1`. |
+| `PLUGIN_KEY_SECRET` | trống | Mã hóa khóa của Plane trong database. 64 chữ số hex, tạo bằng `openssl rand -hex 32`. Để trống thì app chạy bình thường nhưng không nối được Plane. Giá trị khác 64 chữ số hex làm server dừng. Khi mất hoặc đổi giá trị này, admin phải nối lại Plane ở trang **Plugins**. |
 
 ## Tài khoản
 

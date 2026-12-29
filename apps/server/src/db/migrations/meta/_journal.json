@@ -64,6 +64,13 @@
       "when": 1798540000000,
       "tag": "0008_vtc_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798546000000,
+      "tag": "0009_plane_connection",
+      "breakpoints": true
     }
   ]
 }

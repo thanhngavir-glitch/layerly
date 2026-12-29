@@ -81,6 +81,13 @@ const envSchema = z.object({
   VTC_SSO_BASE_URL: orEmpty(z.string().optional()),
   VTC_SSO_SERVICE_ID: orEmpty(z.string().optional()),
   VTC_SSO_PRIVATE_KEY: orEmpty(z.string().optional()),
+  /** Encrypts the keys of plugins such as Plane. Without it no plugin can be connected. */
+  PLUGIN_KEY_SECRET: orEmpty(
+    z
+      .string()
+      .regex(/^[0-9a-f]{64}$/i, 'is not 64 hexadecimal digits')
+      .optional(),
+  ),
   /** Take the address of visitors from a proxy on this computer. Never set it without a proxy. */
   TRUST_PROXY: z.string().default('false'),
   DEMO_AUTO_LOGIN: z.string().optional(),

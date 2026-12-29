@@ -25,7 +25,7 @@ export function Workspace({
   parent?: { label: string; path: string };
   actions?: ReactNode;
   search?: { value: string; onChange: (value: string) => void };
-  page: 'files' | 'psd' | 'reviews' | 'accounts';
+  page: 'files' | 'psd' | 'reviews' | 'accounts' | 'plugins';
   children: ReactNode;
 }) {
   const user = useAppStore((state) => state.user)!;
@@ -64,6 +64,7 @@ export function Workspace({
         {item('psd', '/psd', 'layers', 'PSD Library')}
         {user.capabilities.review && item('reviews', REVIEWS_PATH, 'message-circle', 'Reviews')}
         {user.capabilities.manageAccounts && item('accounts', '/admin', 'users', 'Accounts')}
+        {user.capabilities.manageAccounts && item('plugins', '/plugins', 'component', 'Plugins')}
         <div className="spacer" />
         <button
           className="me-row"
