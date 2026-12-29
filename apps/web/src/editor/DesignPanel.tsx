@@ -18,6 +18,7 @@ import {
   PropertiesSection,
   VariantSection,
 } from '../features/components/index.js';
+import { isScene, PlaneSection } from '../features/plane/index.js';
 import { WordsSection } from '../features/psd-design/index.js';
 import { Icon } from '../ui/Icon.js';
 import { toggleMenu } from '../ui/Menu.js';
@@ -101,6 +102,14 @@ export function DesignPanel({ session }: { session: EditorSession }) {
     // A new selection starts with fresh fields.
     <div key={nodes.map(({ id }) => id).join()}>
       <SelectionName session={session} nodes={nodes} />
+      {only && (
+        <PlaneSection
+          links={session.planeLinks}
+          nodeId={only.id}
+          name={only.name}
+          canLink={isScene(controller.store, only.id)}
+        />
+      )}
       {only && <WordsSection session={session} node={only.id} />}
       {isInner && <InnerLayerSection session={session} nodes={nodes} />}
       {nodes.every(({ component }) => component !== undefined) && (

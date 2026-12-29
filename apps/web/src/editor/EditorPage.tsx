@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { api, errorMessage, type FileRecord } from '../app/api.js';
 import { navigate } from '../app/router.js';
 import { useAppStore } from '../app/store.js';
+import { PlaneLabels, SceneLink } from '../features/plane/index.js';
 import { ImportCard, SaveDialogs } from '../features/psd-design/index.js';
 import { filePath } from '../app/links.js';
 import { ShareDialog } from '../ui/ShareDialog.js';
@@ -95,6 +96,8 @@ function Editor({ session, file, onRename }: EditorProps) {
       <LeftPanel session={session} file={file} onRename={onRename} />
       <main className="stage" style={{ background }}>
         <CanvasView key={colorProfile} session={session} />
+        {!layout.isUiHidden && <PlaneLabels session={session} />}
+        <SceneLink session={session} />
         {!layout.isUiHidden && <Toolbar session={session} />}
         <PictureUploads />
         <ImportCard fileId={session.fileId} />
