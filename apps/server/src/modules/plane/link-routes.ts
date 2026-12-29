@@ -1,0 +1,219 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import type { User } from '../../db/schema.js';
+import type { PsdLibrary } from '../psd-library/index.js';
+import { listProjects, listTasks, removeLink, UUID, type CallProblem } from './client.js';
+import type { PlaneConnection } from './connection.js';
+import type { LinkTarget, PlaneLink, PlaneLinks } from './links.js';
+import type { PlaneModuleOptions } from './index.js';
+
+type Options = Pick<PlaneModuleOptions, 'requireUser' | 'requireFile'> & {
+  connection: PlaneConnection;
+  links: PlaneLinks;
+  library: PsdLibrary;
+};
+
+const CODE = /^[a-z0-9]{6}$/;
+const taskFields = {
+  taskId: z.string().regex(UUID),
+  taskKey: z.string(),
+  taskName: z.string(),
+};
+const sceneSchema = z.object({ ...taskFields, nodeId: z.string().min(1), name: z.string() });
+const psdSchema = z.object(taskFields);
+
+const UNCONFIRMED = 'Plane has not confirmed this link. Link it again or remove it.';
+const NOT_FOUND = 'Plane does not have this, or you cannot see it.';
+
+/** None of them is 401: the web app takes every 401 as "signed out". */
+function refusal(
+  problem: CallProblem | 'unconfirmed',
+  userName: string,
+): [status: number, message: string] {
+  const messages: Record<typeof problem, [number, string]> = {
+    invalid_key: [
+      400,
+      'Plane does not accept the key of Layerly any more. Ask an admin to connect Plane again.',
+    ],
+    invalid_request: [400, 'Plane did not accept this request.'],
+    user_unknown: [
+      403,
+      `Plane has no member with the name “${userName}”. Your name in Plane must be the same as in Layerly, and you must be a member of the workspace.`,
+    ],
+    user_ambiguous: [
+      403,
+      `More than one person in Plane has the name “${userName}”, so Plane does not know who you are. Ask your Plane admin.`,
+    ],
+    not_allowed: [403, 'You do not have the right to do this in Plane.'],
+    not_found: [404, NOT_FOUND],
+    plane_busy: [429, 'Plane is busy. Try again in a minute.'],
+    no_answer: [502, 'Plane did not answer. Try again in a moment.'],
+    unconfirmed: [502, UNCONFIRMED],
+  };
+  return messages[problem];
+}
+
+const refuse = (reply: FastifyReply, status: number, error: string, message?: string) =>
+  reply.code(status).send({ error, ...(message && { message }) });
+
+/** A link as the browser sees it. */
+const present = (link: PlaneLink) => ({
+  code: link.code,
+  nodeId: link.nodeId,
+  isConfirmed: link.planeLinkId !== null,
+  key: link.taskKey,
+  name: link.taskName,
+  url: link.taskUrl,
+});
+
+export function registerPlaneLinkRoutes(
+  app: FastifyInstance,
+  { connection, links, library, requireUser, requireFile }: Options,
+): void {
+  const fail = (reply: FastifyReply, problem: CallProblem | 'unconfirmed', user: User) => {
+    const [status, message] = refusal(problem, user.name);
+    return refuse(reply, status, problem, message);
+  };
+  /** Answers the request itself and returns nothing when Plane is not connected. */
+  const requirePlane = async (reply: FastifyReply) => {
+    const current = await connection.current();
+    if (!current) await refuse(reply, 409, 'plane_off', 'Plane is not connected.');
+    return current;
+  };
+  const requirePsd = async (request: FastifyRequest, reply: FastifyReply) => {
+    const { psdId } = request.params as { psdId: string };
+    const asset = UUID.test(psdId) ? await library.get(psdId) : undefined;
+    if (!asset) await refuse(reply, 404, 'not_found');
+    return asset;
+  };
+
+  app.get('/api/plane/projects', async (request, reply) => {
+    const user = await requireUser(request, reply);
+    const current = user && (await requirePlane(reply));
+    if (!current) return reply;
+    const answer = await listProjects({ ...current, userName: user.name });
+    return 'problem' in answer ? fail(reply, answer.problem, user) : answer;
+  });
+  app.get<{ Params: { projectId: string }; Querystring: { search?: unknown } }>(
+    '/api/plane/projects/:projectId/tasks',
+    async (request, reply) => {
+      const user = await requireUser(request, reply);
+      if (!user) return reply;
+      const { projectId } = request.params;
+      // It goes into the path of the call.
+      if (!UUID.test(projectId)) return refuse(reply, 404, 'not_found', NOT_FOUND);
+      const current = await requirePlane(reply);
+      if (!current) return reply;
+      const { search } = request.query;
+      const answer = await listTasks(
+        { ...current, userName: user.name },
+        projectId,
+        typeof search === 'string' ? search : '',
+      );
+      return 'problem' in answer ? fail(reply, answer.problem, user) : answer;
+    },
+  );
+
+  const list = async (target: { fileId: string } | { psdId: string }) => {
+    const current = await connection.current();
+    if (!current) return { isConnected: false, links: [] };
+    const found = await links.of(target, current.workspaceId);
+    return { isConnected: true, links: found.map(present) };
+  };
+
+  const link = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    user: User,
+    target: LinkTarget,
+    task: z.infer<typeof psdSchema>,
+    name: string,
+  ) => {
+    const current = await requirePlane(reply);
+    if (!current) return reply;
+    const { taskId, taskKey, taskName } = task;
+    const kept = await links.keep(target, { taskId, taskKey, taskName }, current.workspaceId);
+    if (kept.link.planeLinkId) return present(kept.link);
+    const plane = { ...current, userName: user.name };
+    const result = await links.confirm(plane, kept.link, name, request);
+    if (result === 'removed')
+      return refuse(reply, 409, 'link_removed', 'Somebody removed this link meanwhile.');
+    if ('link' in result) return present(result.link);
+    const { problem, isAfterLoss } = result;
+    if (problem === 'no_answer' || problem === 'unconfirmed')
+      return fail(reply, 'unconfirmed', user);
+    // Only who made the row knows that Plane got nothing before.
+    if (kept.isNew && !isAfterLoss) await links.deleteUnconfirmed(kept.link.code);
+    return fail(reply, problem, user);
+  };
+
+  app.get<{ Params: { fileId: string } }>(
+    '/api/files/:fileId/plane-links',
+    async (request, reply) => {
+      const file = await requireFile(request, reply);
+      return file ? list({ fileId: file.id }) : reply;
+    },
+  );
+  app.post('/api/files/:fileId/plane-links', async (request, reply) => {
+    const user = await requireUser(request, reply);
+    const file = user && (await requireFile(request, reply));
+    if (!file) return reply;
+    const body = sceneSchema.safeParse(request.body);
+    if (!body.success) return refuse(reply, 400, 'invalid_request');
+    const { nodeId, name } = body.data;
+    return link(request, reply, user, { fileId: file.id, nodeId }, body.data, name);
+  });
+  app.get('/api/psds/:psdId/plane-links', async (request, reply) => {
+    if (!(await requireUser(request, reply))) return reply;
+    const asset = await requirePsd(request, reply);
+    return asset ? list({ psdId: asset.id }) : reply;
+  });
+  app.post('/api/psds/:psdId/plane-links', async (request, reply) => {
+    const user = await requireUser(request, reply);
+    const asset = user && (await requirePsd(request, reply));
+    if (!asset) return reply;
+    const body = psdSchema.safeParse(request.body);
+    if (!body.success) return refuse(reply, 400, 'invalid_request');
+    return link(request, reply, user, { psdId: asset.id }, body.data, asset.name);
+  });
+
+  app.delete<{ Params: { code: string } }>('/api/plane-links/:code', async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return reply;
+    const { code } = request.params;
+    const found = CODE.test(code) ? await links.find(code) : undefined;
+    if (!found) return refuse(reply, 404, 'not_found', 'This link does not exist any more.');
+    const current = await requirePlane(reply);
+    if (!current) return reply;
+    // Plane would say 404 for it, and a good link would be forgotten.
+    if (found.workspaceId !== current.workspaceId)
+      return refuse(
+        reply,
+        409,
+        'other_workspace',
+        'This link belongs to another workspace of Plane.',
+      );
+    const plane = { ...current, userName: user.name };
+    let linkId = found.planeLinkId;
+    if (!linkId) {
+      // Sending the same link again is the way to learn its ID.
+      const result = await links.confirm(plane, found, 'Untitled', request);
+      if (result === 'removed') return { ok: true };
+      if ('link' in result) linkId = result.link.planeLinkId;
+      else if (result.problem !== 'not_found') return fail(reply, result.problem, user);
+    }
+    const left = linkId ? await removeLink(plane, linkId) : undefined;
+    if (left) return fail(reply, left.problem, user);
+    await links.delete(code);
+    return { ok: true };
+  });
+
+  app.get<{ Params: { code: string } }>('/api/short-links/:code', async (request, reply) => {
+    if (!(await requireUser(request, reply))) return reply;
+    const { code } = request.params;
+    const found = CODE.test(code) ? await links.find(code) : undefined;
+    if (!found) return refuse(reply, 404, 'not_found');
+    if (!found.psdId) return { fileId: found.fileId, nodeId: found.nodeId };
+    return (await library.get(found.psdId)) ? { psdId: found.psdId } : refuse(reply, 410, 'deleted');
+  });
+}

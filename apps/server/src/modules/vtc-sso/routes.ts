@@ -12,7 +12,7 @@ const COOKIE = 'design_studio_vtc';
 const COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: 'lax', path: START } as const;
 /** The pages that a sign-in may go on to. Anything else could lead to another site. */
 const NEXT =
-  /^\/(s\/[\w-]+|editor\/[\w-]+(\?thread=[\w-]+)?|psd\/folder\/[\w-]+|psd\/[\w-]+(\?(thread=[\w-]+|comments))?|psd\/[\w-]+\/versions(\/[\w-]+)?(\?thread=[\w-]+)?)$/;
+  /^\/(s\/[\w-]+|editor\/[\w-]+(\?(thread=[\w-]+|scene=[\w%-]+&link=[\w-]+))?|psd\/folder\/[\w-]+|psd\/[\w-]+(\?(thread=[\w-]+|comments))?|psd\/[\w-]+\/versions(\/[\w-]+)?(\?thread=[\w-]+)?)$/;
 
 export type VtcSsoRouteOptions = {
   settings: ServerConfig['vtcSso'];

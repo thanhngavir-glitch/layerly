@@ -19,17 +19,24 @@ export class PlaneConnection {
     return this.secret !== undefined;
   }
 
-  async status(): Promise<PlaneStatus> {
-    if (!this.secret) return { state: 'unavailable' };
+  /** What a call to Plane needs, when it is connected. */
+  async current(): Promise<{ address: string; key: string; workspaceId: string } | undefined> {
+    if (!this.secret) return undefined;
     const [row] = await this.db.select().from(planeConnection);
-    if (!row) return { state: 'off' };
+    if (!row) return undefined;
     try {
-      openKey(this.secret, row.encryptedKey);
+      const key = openKey(this.secret, row.encryptedKey);
+      return { address: row.address, key, workspaceId: row.workspaceId };
     } catch {
       // Made with another secret, so it has to be connected again.
-      return { state: 'off' };
+      return undefined;
     }
-    return { state: 'on', address: row.address };
+  }
+
+  async status(): Promise<PlaneStatus> {
+    if (!this.secret) return { state: 'unavailable' };
+    const current = await this.current();
+    return current ? { state: 'on', address: current.address } : { state: 'off' };
   }
 
   async save(address: string, key: string, workspaceId: string): Promise<void> {

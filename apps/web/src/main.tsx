@@ -11,7 +11,7 @@ import { AdminPage } from './auth/AdminPage.js';
 import { ChangePasswordDialog } from './auth/ChangePasswordDialog.js';
 import { LoginPage } from './auth/LoginPage.js';
 import { ResetPasswordPage } from './auth/ResetPasswordPage.js';
-import { PluginsPage } from './features/plane/index.js';
+import { PluginsPage, ShortLinkPage } from './features/plane/index.js';
 import { PsdPages, UploadHost } from './features/psd-library/index.js';
 import { SyncHost } from './features/psd-sync/index.js';
 import { FilesPage } from './files/FilesPage.js';
@@ -33,12 +33,14 @@ const BenchmarkPage = import.meta.env.DEV
 
 const EDITOR = /^\/editor\/([^/]+)$/;
 const PSD = /^\/psd(\/|$)/;
+const SHORT = /^\/s\/([\w-]+)$/;
 
 function Page() {
   const path = usePath();
   const user = useAppStore((state) => state.user);
   const isEntry =
-    !EDITOR.test(path) && !PSD.test(path) && !['/admin', '/plugins', '/files'].includes(path);
+    ![EDITOR, PSD, SHORT].some((page) => page.test(path)) &&
+    !['/admin', '/plugins', '/files'].includes(path);
   useEffect(() => {
     if (path === '/reset-password') return;
     if (user && isEntry) navigate(nextPath(window.location) ?? '/files', { replace: true });
@@ -52,6 +54,8 @@ function Page() {
   const fileId = EDITOR.exec(path)?.[1];
   if (fileId) return <EditorPage key={fileId} fileId={fileId} />;
   if (PSD.test(path)) return <PsdPages path={path} />;
+  const code = SHORT.exec(path)?.[1];
+  if (code) return <ShortLinkPage key={code} code={code} />;
   if (path === '/plugins') return <PluginsPage />;
   return path === '/admin' ? <AdminPage /> : <FilesPage />;
 }

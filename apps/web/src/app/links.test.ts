@@ -28,8 +28,33 @@ describe('where to go after signing in', () => {
     expect(invitePath('fresh-mango-42')).toBe('/signup?code=fresh-mango-42');
     expect(invitePath('')).toBe('/signup');
   });
+  it('continues to a short link and to the frame that it names', () => {
+    expect(from('/s/k7m2qx')).toBe('/s/k7m2qx');
+    expect(from('/login?next=%2Fs%2Fk7m2qx')).toBe('/s/k7m2qx');
+    const scene = '/editor/a1-b2?scene=1%402&link=k7m2qx';
+    expect(from(scene)).toBe(scene);
+    expect(from(`/login?next=${encodeURIComponent(scene)}`)).toBe(scene);
+    for (const next of [
+      '/editor/a1?scene=1%402',
+      '/editor/a1?link=k7m2qx&scene=1%402',
+      `${scene}&next=//evil`,
+      '/s',
+      '/s/',
+    ])
+      expect(from(`/login?next=${encodeURIComponent(next)}`), next).toBeUndefined();
+  });
   it('never leads to another site', () => {
-    for (const next of ['https://evil.example.com', '//evil.example.com', '/editor/../../x', '/editor//evil', '/psd//evil', '/psd/../x'])
+    for (const next of [
+      'https://evil.example.com',
+      '//evil.example.com',
+      '/editor/../../x',
+      '/editor//evil',
+      '/psd//evil',
+      '/psd/../x',
+      '/s//x',
+      '/s/../x',
+      '/editor/a1?scene=//evil.example.com&link=k7m2qx',
+    ])
       expect(from(`/login?next=${encodeURIComponent(next)}`), next).toBeUndefined();
   });
 });

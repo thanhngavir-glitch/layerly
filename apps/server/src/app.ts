@@ -371,7 +371,9 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     const file = await fileService.get(request.params.fileId);
     if (!file || file.ownerId !== user.id) return reply.code(404).send({ error: 'not_found' });
     const design = await designs.ofFile(file.id);
+    const removeFromPlane = await planeLinks.beforeFileRemoved(file.id);
     await fileService.remove(file.id);
+    removeFromPlane(user.name, request);
     await rooms.closeFile(file.id);
     if (design) await designs.forget(design);
     // The file is gone already, also when its picture has to stay for now.
@@ -450,8 +452,9 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     roleFor: options.roleFor ?? roleFor,
   });
 
-  registerPlane(fastify, {
-    ...{ db: options.db, secret: options.config.PLUGIN_KEY_SECRET, requireUser },
+  const planeLinks = registerPlane(fastify, {
+    ...{ db: options.db, secret: options.config.PLUGIN_KEY_SECRET, requireUser, requireFile },
+    ...{ library, shareOrigin: options.config.shareOrigin },
   });
 
   const designs = await registerPsdDesigns(fastify, {

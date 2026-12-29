@@ -44,6 +44,7 @@ import { CommentsPanel } from '../psd-review/CommentsPanel.js';
 import { shownThreads } from '../psd-review/shown-threads.js';
 import { useComments, type Comments } from '../psd-review/use-comments.js';
 import { PhotoshopSection } from '../psd-sync/index.js';
+import { PsdPlaneSection } from '../plane/index.js';
 import { ExportPanel } from './ExportPanel.js';
 import { AreaSection, FileSection, PositionSection, WarningsSection } from './InfoSections.js';
 import { LayerTree } from './LayerTree.js';
@@ -542,6 +543,7 @@ function OpenFile({
           ))}
         {/* An export goes on, and its settings stay, while somebody reads the comments. */}
         <div className="rp__body" hidden={tab !== 'export'}>
+          <PsdPlaneSection key={file.id} psdId={file.id} name={file.name} />
           <PhotoshopSection psd={file} />
           {viewer && (
             <button

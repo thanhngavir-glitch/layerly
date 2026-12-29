@@ -17,14 +17,14 @@ export function invitePath(code: string, next?: string): string {
   return query.size > 0 ? `/signup?${query}` : '/signup';
 }
 
-const FILE = /^\/(editor\/[\w-]+(\?thread=[\w-]+)?|psd\/folder\/[\w-]+|psd\/[\w-]+(\?(thread=[\w-]+|comments))?|psd\/[\w-]+\/versions(\/[\w-]+)?(\?thread=[\w-]+)?)$/;
+const FILE = /^\/(s\/[\w-]+|editor\/[\w-]+(\?(thread=[\w-]+|scene=[\w%-]+&link=[\w-]+))?|psd\/folder\/[\w-]+|psd\/[\w-]+(\?(thread=[\w-]+|comments))?|psd\/[\w-]+\/versions(\/[\w-]+)?(\?thread=[\w-]+)?)$/;
 
 /**
- * Where to go after signing in, if that is a file or a folder. Anything else could lead to another
- * site.
+ * Where to go after signing in, if that is a file, a folder or a short link. Anything else could
+ * lead to another site.
  */
 export function nextPath({ pathname, search }: { pathname: string; search: string }): string | undefined {
-  const next = /^\/(editor|psd)\//.test(pathname)
+  const next = /^\/(editor|psd|s)\//.test(pathname)
     ? pathname + search
     : new URLSearchParams(search).get('next');
   return next && FILE.test(next) ? next : undefined;
