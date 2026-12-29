@@ -1,0 +1,36 @@
+.plugin {
+  max-width: 340px;
+  padding: var(--sp-6);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+.plugin header,
+.plugin footer {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.plugin svg {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+.plugin header span {
+  margin-left: auto;
+  color: var(--text-tertiary);
+}
+.plugin header .is-on {
+  color: var(--success);
+}
+.plugin p {
+  margin: var(--sp-5) 0 var(--sp-6);
+  color: var(--text-secondary);
+}
+.plugin footer {
+  justify-content: space-between;
+}
+.plugin small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-tertiary);
+}

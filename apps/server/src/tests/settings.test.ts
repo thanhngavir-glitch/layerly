@@ -135,6 +135,29 @@ describe('sign-in with VTC', () => {
   });
 });
 
+describe('the secret for keys of plugins', () => {
+  const DEV = { NODE_ENV: 'development', DATABASE_URL: 'postgres://nobody@localhost/none' };
+
+  it('is not needed, also when the file names it with nothing after', () => {
+    expect(loadConfig(DEV).PLUGIN_KEY_SECRET).toBeUndefined();
+    expect(loadConfig({ ...DEV, PLUGIN_KEY_SECRET: '' }).PLUGIN_KEY_SECRET).toBeUndefined();
+  });
+
+  it('is taken with 64 hexadecimal digits', () => {
+    for (const secret of ['0123456789abcdef'.repeat(4), 'ABCDEF0123456789'.repeat(4)])
+      expect(loadConfig({ ...DEV, PLUGIN_KEY_SECRET: secret }).PLUGIN_KEY_SECRET).toBe(secret);
+  });
+
+  it.each(['marked', 'a'.repeat(63), 'a'.repeat(65), `${'a'.repeat(63)}g`, ` ${'a'.repeat(64)}`])(
+    'stops the server without showing the value: %s',
+    (secret) => {
+      const message = reasonOf({ ...DEV, PLUGIN_KEY_SECRET: secret });
+      expect(message).toMatch(/^PLUGIN_KEY_SECRET: /);
+      expect(message).not.toContain(secret);
+    },
+  );
+});
+
 describe('settings that do not work', () => {
   it.each([
     [{ DATABASE_URL: '' }, /^DATABASE_URL: is required/],
@@ -171,6 +194,7 @@ describe('settings that do not work', () => {
     [{ DATABASE_URL: '' }, 'DATABASE_URL'],
     [{ S3_BUCKET: '' }, 'S3_BUCKET'],
     [{ S3_ENDPOINT: 'http://127.0.0.1:9' }, 'S3_ENDPOINT'],
+    [{ PLUGIN_KEY_SECRET: SECRET }, 'PLUGIN_KEY_SECRET'],
   ])(
     'stop the server with a clear reason: %o',
     async (change, name) => {

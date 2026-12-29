@@ -26,6 +26,7 @@ import {
   roleFor,
   roleOf,
 } from './modules/permissions/index.js';
+import { registerPlane } from './modules/plane/index.js';
 import {
   PSD_TYPE,
   psdKind,
@@ -447,6 +448,10 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
   await registerPsdEffects(fastify, {
     ...{ db: options.db, storage, dataDir: options.config.DATA_DIR, library, requireUser },
     roleFor: options.roleFor ?? roleFor,
+  });
+
+  registerPlane(fastify, {
+    ...{ db: options.db, secret: options.config.PLUGIN_KEY_SECRET, requireUser },
   });
 
   const designs = await registerPsdDesigns(fastify, {
