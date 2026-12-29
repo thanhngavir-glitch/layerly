@@ -35,6 +35,26 @@ jobs:
         if: failure()
         run: tail -n 50 "$RUNNER_TEMP/postgres.log" .minio/minio.log || true
 
+  # Only what passed on `main` is published. The browser tests do not block, so they are not waited for.
+  image:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image and push it
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/layerly:${GITHUB_SHA::7}"
+          docker build --platform linux/amd64 --file infra/Dockerfile --tag "$image" .
+          docker push "$image"
+
   # These tests have only passed on macOS so far, so for now they inform and do not block. Remove
   # `continue-on-error` once they pass here.
   browsers:
