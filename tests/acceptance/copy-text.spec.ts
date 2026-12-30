@@ -257,6 +257,24 @@ test('the viewer tells when the words cannot be read, and reads them on the next
   expect(await pasted(first)).toBe(TITLE);
 });
 
+test('text layers of a PSD that was opened as a design give their words too', async ({
+  first,
+  folder,
+}) => {
+  test.setTimeout(60_000);
+  await openInViewer(first, folder, texts('design.psd'));
+  await first.page.getByRole('button', { name: 'Open as design file' }).click();
+  await expect(first.page).toHaveURL(/\/editor\//, { timeout: 20_000 });
+  await first.isReady();
+  await expect(first.page.getByRole('region', { name: 'PSD', exact: true })).toBeVisible();
+  // There they are pictures, so their words come from the PSD.
+  await first.layer('design').click();
+  await first.canvas.focus();
+  await first.press('ControlOrMeta+c');
+  await expect(notice(first, '2 texts copied')).toBeVisible();
+  expect(await pasted(first)).toBe(`${TITLE}\nĐóng`);
+});
+
 const commented = async (person: Person, folder: Folder, text: string) => {
   await openInViewer(person, folder, texts('talk.psd'));
   await tool(person, 'Comment').click();
