@@ -154,3 +154,4 @@ export * from '../modules/psd-library/tables.js';
 export * from '../modules/psd-designs/tables.js';
 export * from '../modules/psd-effects/tables.js';
 export * from '../modules/plane/tables.js';
+export * from '../modules/recents/tables.js';

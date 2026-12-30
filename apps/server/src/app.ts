@@ -35,6 +35,7 @@ import {
 } from './modules/psd-library/index.js';
 import { registerPsdDesigns } from './modules/psd-designs/index.js';
 import { registerPsdEffects } from './modules/psd-effects/index.js';
+import { registerRecents } from './modules/recents/index.js';
 import { registerVtcSso } from './modules/vtc-sso/index.js';
 import { isAllowedOrigin, registerSecurity } from './security.js';
 import { openStorage, StorageError, type ObjectStorage } from './storage/index.js';
@@ -463,6 +464,12 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     fontFolders: options.config.fontFolders,
     memory: options.config.PSD_MEMORY_MB * 1024 * 1024,
     roleFor: options.roleFor ?? roleFor,
+  });
+
+  registerRecents(fastify, {
+    ...{ db: options.db, library, requireUser, requireFile },
+    roleFor: options.roleFor ?? roleFor,
+    thumbnailAt: (fileId) => thumbnails.savedAt(fileId),
   });
 
   fastify.get('/sync', { websocket: true }, (socket, request) => {

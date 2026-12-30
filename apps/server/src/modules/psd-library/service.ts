@@ -213,14 +213,19 @@ export class PsdLibrary {
     return summaries;
   }
 
-  /** Files in deleted folders are hidden as well. */
   async get(id: string): Promise<PsdAsset | undefined> {
+    return (await this.getAll([id]))[0];
+  }
+
+  /** Those of these files that can be opened. Files in deleted folders are hidden as well. */
+  async getAll(ids: readonly string[]): Promise<PsdAsset[]> {
+    if (ids.length === 0) return [];
     const rows = await this.db
       .select({ asset: psdAssets })
       .from(psdAssets)
       .innerJoin(projects, eq(projects.id, psdAssets.projectId))
-      .where(and(eq(psdAssets.id, id), isActive, isNull(projects.deletedAt)));
-    return rows[0]?.asset;
+      .where(and(inArray(psdAssets.id, [...ids]), isActive, isNull(projects.deletedAt)));
+    return rows.map(({ asset }) => asset);
   }
 
   async getDeleted(id: string): Promise<PsdAsset | undefined> {
