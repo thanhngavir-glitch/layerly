@@ -4,7 +4,9 @@ const MARKABLE = '.can-mark, input, textarea, [contenteditable=true]';
 /** Whether a person marked text on the page. Then copying is about that text, not about layers. */
 export function hasMarkedText(): boolean {
   const selection = document.getSelection();
-  return selection !== null && !selection.isCollapsed && selection.toString().trim() !== '';
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return false;
+  // Firefox can give no text for the selection itself while the rest of the page cannot be marked.
+  return selection.getRangeAt(0).toString().trim() !== '';
 }
 
 export function unmarkText(): void {

@@ -23,7 +23,12 @@ async function pasted({ page }: Person): Promise<string> {
   await field.evaluate((element) => element.remove());
   return text;
 }
-const marked = ({ page }: Person) => page.evaluate(() => document.getSelection()?.toString() ?? '');
+/** The text of the range, because Firefox can give none for the selection itself. */
+const marked = ({ page }: Person) =>
+  page.evaluate(() => {
+    const selection = document.getSelection();
+    return selection?.rangeCount ? selection.getRangeAt(0).toString() : '';
+  });
 const notice = ({ page }: Person, text: string) =>
   page.locator('.toast').filter({ hasText: text }).last();
 
@@ -265,6 +270,9 @@ test('comments, names and sizes are marked with the mouse, and layers are copied
   folder,
 }) => {
   await commented(first, folder, 'Sửa lại chữ này');
+  // Also while a layer is selected that has words of its own.
+  await tool(first, 'Select').click();
+  await (await row(first, 'Title')).click();
   const text = messages(first).first().locator('.thread__text');
   await pullAcross(first, text);
   expect(await marked(first)).toContain('Sửa lại chữ');
@@ -273,9 +281,9 @@ test('comments, names and sizes are marked with the mouse, and layers are copied
 
   // Now a layer is what was chosen last.
   await tab(first, 'Export').click();
-  await tool(first, 'Select').click();
-  await (await row(first, 'Title')).click();
+  await (await row(first, 'Đóng')).click();
   expect(await marked(first)).toBe('');
+  await (await row(first, 'Title')).click();
   await first.press('ControlOrMeta+c');
   await expect(notice(first, 'Text copied')).toBeVisible();
   expect(await pasted(first)).toBe(TITLE);
@@ -298,6 +306,9 @@ test('comments, names and sizes are marked with the mouse, and layers are copied
 
   await first.press('Escape');
   await first.canvas.focus();
+  // The first one closes the comment, the next one lets go of the layer.
+  await first.press('Escape');
+  await expect(messages(first)).toHaveCount(0);
   await first.press('Escape');
   await pullAcross(first, first.page.locator('.viewer-facts dd').first());
   expect(await marked(first)).toContain('400');
