@@ -25,6 +25,7 @@ export function listenToKeyboard(session: EditorSession): () => void {
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target instanceof Element ? event.target : document.body;
     if (isSaving(event)) return saveToPsd(event);
+    if (controller.matches('⌘F', event)) return find(event);
     if (event.defaultPrevented || event.isComposing || !session.isLoaded.value) return;
     if (target.closest(TYPING)) return;
     const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
@@ -64,6 +65,13 @@ export function listenToKeyboard(session: EditorSession): () => void {
     if (activeElement?.closest(TYPING) && activeElement !== session.textField)
       (activeElement as HTMLElement).blur();
     void session.psd.save();
+  };
+  /** Works everywhere too, because the search of the browser cannot look into the canvas. */
+  const find = (event: KeyboardEvent) => {
+    event.preventDefault();
+    const { dialog } = session.layout.value;
+    const isCovered = dialog !== undefined && dialog !== 'shortcuts';
+    if (!event.repeat && !isCovered && session.isLoaded.value) controller.host['find-in-design']?.();
   };
   const isPasting = (event: KeyboardEvent) => {
     const { keyboardLayout: layout } = controller.settings.value;

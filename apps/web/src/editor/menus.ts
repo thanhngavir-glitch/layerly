@@ -201,6 +201,7 @@ export function mainMenuItems(session: EditorSession): MenuItem[] {
         session,
         ...['undo', 'redo', 'separator', 'cut', 'copy', 'paste', 'duplicate', 'delete'],
         ...['separator', 'copy-as-png', 'copy-as-svg'],
+        ...['separator', 'find-in-design'],
         ...['separator', 'select-all', 'select-none', 'select-children', 'select-parent'],
         ...['select-next', 'select-previous'],
       ),

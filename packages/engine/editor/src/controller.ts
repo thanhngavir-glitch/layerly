@@ -69,6 +69,8 @@ type LabelledFrame = {
 
 const DRAG_THRESHOLD = 3;
 const HIT_TOLERANCE = 4;
+/** Going to a layer that is smaller than this on the screen goes closer to it. */
+const SMALLEST_SEEN = 8;
 
 /**
  * Connects the document, the scene and the user's input. It knows nothing about the browser or
@@ -425,16 +427,27 @@ export class EditorController {
 
   /** Shows a component on its page and selects it. Without one, that of the selected instances. */
   goToComponent(component = this.shownComponent()): void {
-    const page = component && this.pageOf(component);
-    if (!page) return;
+    if (component) this.goToLayer(component);
+  }
+
+  /** Shows a layer on its page and selects it. Returns whether there is such a layer. */
+  goToLayer(id: string): boolean {
+    this.refresh();
+    const page = this.pageOf(id);
+    if (!page) return false;
     this.setPage(page);
-    this.selection.set([component]);
-    const node = this.scene.getNode(component);
-    if (!node) return;
-    if (containsRect(this.visibleArea(), node.bounds)) return;
+    const node = this.scene.getNode(id);
+    if (!node) return false;
+    this.selection.set([id]);
     const { width, height } = this.visibleArea();
-    if (node.bounds.width > width || node.bounds.height > height) this.zoomToSelection();
+    const { zoom } = this.camera.value;
+    // Far away, a text can be in view without anybody seeing it.
+    if (zoom < 1 && Math.min(node.bounds.width, node.bounds.height) * zoom < SMALLEST_SEEN)
+      this.camera.fit(node.bounds, this.view);
+    else if (containsRect(this.visibleArea(), node.bounds)) return true;
+    else if (node.bounds.width > width || node.bounds.height > height) this.zoomToSelection();
     else this.camera.centerOn(node.bounds, this.view);
+    return true;
   }
 
   canRestoreComponent(): boolean {

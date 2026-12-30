@@ -17,6 +17,7 @@ import { Icon, type IconName } from '../ui/Icon.js';
 import { openMenuAt } from '../ui/Menu.js';
 import { RenameInput } from '../ui/RenameInput.js';
 import { useSignal } from '../ui/use-signal.js';
+import { iconOf } from './layer-icon.js';
 import { dropTargetAt, layerRows, type DropTarget, type LayerRow } from './layer-rows.js';
 import { layerItems } from './menus.js';
 import type { EditorSession } from './session.js';
@@ -26,29 +27,6 @@ const ROW_HEIGHT = 32;
 const OVERSCAN = 6;
 const DRAG_TYPE = 'application/x-design-studio-layers';
 
-const ICONS: Partial<Record<SceneNode['type'], IconName>> = {
-  FRAME: 'frame',
-  GROUP: 'group',
-  SECTION: 'square-dashed',
-  RECTANGLE: 'square',
-  ELLIPSE: 'circle',
-  POLYGON: 'triangle',
-  STAR: 'star',
-  LINE: 'minus',
-  TEXT: 'type',
-  STICKY: 'file',
-  COMPONENT: 'component',
-  COMPONENT_SET: 'component',
-  INSTANCE: 'diamond',
-};
-
-function iconOf({ type, properties }: SceneNode, isOfPsd: boolean): IconName {
-  if (isOfPsd && properties.psdLayer?.texts) return 'type';
-  const isArrow = type === 'LINE' && properties.strokes.some(({ cap }) => cap.startsWith('ARROW'));
-  if (type === 'RECTANGLE' && properties.fills.some((paint) => paint.type === 'IMAGE')) return 'image';
-  return isArrow ? 'move-up-right' : (ICONS[type] ?? 'pen-line');
-}
-
 export function LayersSection({ session }: { session: EditorSession }) {
   const { controller } = session;
   const { scene, commands } = controller;
@@ -57,6 +35,7 @@ export function LayersSection({ session }: { session: EditorSession }) {
   const peers = useSignal(controller.presence.peers);
   const isOfPsd = useSignal(session.psd.state) !== undefined;
   const { renaming } = useSignal(session.layout);
+  const visits = useSignal(session.search.visits);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [drop, setDrop] = useState<DropTarget>();
   const dragged = useRef<string[]>([]);
@@ -86,6 +65,8 @@ export function LayersSection({ session }: { session: EditorSession }) {
 
   // A layer picked on the canvas opens its parents and scrolls into view.
   const revealed = useRef<string>(undefined);
+  // Going to a search result does so again, also when its layer is selected already.
+  useEffect(() => void (revealed.current = undefined), [visits]);
   useEffect(() => {
     const id = renaming ?? selection.anchor ?? selection.nodeIds[0];
     if (!id || !scene.getNode(id)) {
@@ -105,7 +86,7 @@ export function LayersSection({ session }: { session: EditorSession }) {
     else if (top + ROW_HEIGHT > element.scrollTop + element.clientHeight)
       element.scrollTop = top + ROW_HEIGHT - element.clientHeight;
     updateView();
-  }, [selection, rows, renaming]);
+  }, [selection, rows, renaming, visits]);
 
   const toggle = useCallback((id: string) => {
     setExpanded((old) => {

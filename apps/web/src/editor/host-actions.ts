@@ -20,6 +20,11 @@ export function hostActions(session: EditorSession): Record<EveryFile, () => voi
     'copy-as-png': () => copyAsPng(session),
     'copy-as-svg': () => copyAsSvg(session),
     actions: () => session.changeLayout({ dialog: 'actions' }),
+    'find-in-design': () => {
+      const shown = { isUiHidden: false, isLeftCollapsed: false, dialog: undefined };
+      session.changeLayout({ ...shown, leftView: 'file' });
+      session.search.open();
+    },
     shortcuts: () =>
       session.changeLayout({ dialog: layout.value.dialog === 'shortcuts' ? undefined : 'shortcuts' }),
     preferences: () => session.changeLayout({ dialog: 'preferences' }),
