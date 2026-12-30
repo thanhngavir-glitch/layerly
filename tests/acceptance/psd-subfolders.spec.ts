@@ -101,6 +101,7 @@ test('a file goes to another folder from its menu, with only the keyboard', asyn
   first,
   folder,
   filled,
+  browserName,
 }) => {
   const { page } = first;
   await filled(folder, 'a.psd', 'b.psd');
@@ -118,7 +119,8 @@ test('a file goes to another folder from its menu, with only the keyboard', asyn
   await expect(dialog(first)).toContainText('Move “a.psd”');
   await expect(dialog(first).getByLabel(`${folder.name}, the files are here`)).toBeDisabled();
   await dialog(first).getByLabel('Find a folder').fill('inside');
-  await first.press('Tab');
+  // Safari only goes to fields of text without the Alt key.
+  await first.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
   await first.press('Space');
   await first.press('Enter');
   await expect(toasts(first)).toContainText('“a.psd” moved to “Inside”.');
