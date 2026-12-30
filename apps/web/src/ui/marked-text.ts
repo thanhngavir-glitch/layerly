@@ -1,5 +1,5 @@
 /** Text on the page that a person marks to copy it, in places where the rest cannot be marked. */
-const MARKABLE = '.can-mark, input, textarea, [contenteditable=true]';
+const MARKABLE = '.can-mark, .ps__hint, input, textarea, [contenteditable=true]';
 
 /** Whether a person marked text on the page. Then copying is about that text, not about layers. */
 export function hasMarkedText(): boolean {

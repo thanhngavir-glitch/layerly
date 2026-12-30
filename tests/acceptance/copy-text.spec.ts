@@ -153,11 +153,12 @@ test('everybody finds "Copy text" and "Copy name" in the menus of the editor', a
   await first.press('Escape');
 });
 
+/** Like Photoshop, it gives every layer a number, which a design needs to belong to the PSD. */
 const texts = (name: string) =>
   psd(name, [
-    box('Back', 0, 0, 400, 300, WHITE),
+    box('Back', 0, 0, 400, 300, WHITE, { id: 1 }),
     {
-      name: 'Popup',
+      ...{ id: 2, name: 'Popup' },
       children: [
         makeText(5, 'Đóng', { x: 100, y: 200, font: 'Inter' }),
         makeText(6, TITLE, { x: 100, y: 100, font: 'Inter' }, { name: 'Title' }),
@@ -337,7 +338,18 @@ test('comments, names and sizes are marked with the mouse, and layers are copied
   await items(first).first().click({ button: 'right' });
   await copyEntry(first).click();
   await expect(notice(first, 'Comment copied')).toBeVisible();
+  await pullAcross(first, notice(first, 'Comment copied'));
+  expect(await marked(first)).toContain('Comment');
   expect(await pasted(first)).toBe('Sửa lại chữ này');
+
+  // A dialog still listens to the keys after a text in it was marked.
+  await first.page.locator('.file-head__name').click();
+  await menuItem(first, 'Delete…').click();
+  const dialog = first.page.getByRole('dialog', { name: /Delete/ });
+  await pullAcross(first, dialog.locator('.dialog__body'));
+  expect(await marked(first)).not.toBe('');
+  await first.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });
 
 test('nothing is marked by accident', async ({ first, folder }) => {

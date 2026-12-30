@@ -28,6 +28,8 @@ export function ModalLayer({
   return createPortal(
     <div
       ref={layer}
+      // Takes the focus when somebody marks a text, so that the keys still work.
+      tabIndex={-1}
       className={`scrim ${className}`.trim()}
       onPointerDown={(event) => event.target === event.currentTarget && close.current()}
       onKeyDown={(event) => {
