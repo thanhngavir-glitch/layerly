@@ -210,3 +210,37 @@ test('the shortcut works from other fields and the actions list, and pages keep 
   await first.press('Enter');
   await expect(pageRow(first, 'Page 1')).toHaveAttribute('aria-current', 'true');
 });
+
+test('the shortcut opens nothing behind a dialog, and works again after it', async ({ first }) => {
+  const { page } = first;
+  await first.createEmptyFile();
+  await first.canvas.focus();
+  await first.press('c');
+  await first.click([300, 300]);
+  await page.getByRole('textbox', { name: 'Add a comment' }).fill('Hello');
+  await first.press('Enter');
+  const thread = page.getByRole('dialog', { name: 'Comment thread' });
+  const question = page.getByRole('dialog', { name: 'Delete thread' });
+  const ask = async () => {
+    await thread.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name: 'Delete thread…' }).click();
+    await expect(question).toBeVisible();
+  };
+  await ask();
+  await first.press('ControlOrMeta+f');
+  // Escape still belongs to the dialog, and nothing has come up behind it.
+  await first.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(field(first)).toHaveCount(0);
+
+  // The window of the thread is not a dialog that covers the rest.
+  await find(first, 'hello');
+  await ask();
+  await first.press('ControlOrMeta+f');
+  await expect(field(first)).toBeVisible();
+  await expect(field(first)).not.toBeFocused();
+  await first.press('Escape');
+  await expect(question).toHaveCount(0);
+  await first.press('ControlOrMeta+f');
+  await expect(field(first)).toBeFocused();
+});
