@@ -5,13 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makePsd } from '@design-studio/psd-io/samples';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { buildApp, type DesignStudioApp } from '../app.js';
 import { loadConfig } from '../config.js';
 import { closeDatabase, type SqlClient } from '../db/index.js';
 import * as schema from '../db/schema.js';
 import { roleFor } from '../modules/permissions/index.js';
+import { PsdLibrary } from '../modules/psd-library/index.js';
 import { MOST_REMEMBERED } from '../modules/recents/service.js';
 import { emptyTables, openTestDatabase } from './test-database.js';
 
@@ -197,6 +198,19 @@ describe('files that somebody opened', () => {
     await call('DELETE', `/psds/${popup}`);
     for (const id of [popup, randomUUID(), 'unknown']) expect(await open('psds', id)).toBe(404);
     for (const id of [randomUUID(), 'unknown']) expect(await open('files', id)).toBe(404);
+  });
+
+  it('are PSDs by the same rule as on their own page', async () => {
+    const popup = await addPsd('popup.psd');
+    await open('psds', popup);
+    const rule = vi.spyOn(PsdLibrary.prototype, 'getAll').mockResolvedValue([]);
+    try {
+      expect(await names()).toEqual([]);
+      expect((await call('GET', `/psds/${popup}`, ben)).statusCode).toBe(404);
+    } finally {
+      rule.mockRestore();
+    }
+    expect(await names()).toEqual(['popup.psd']);
   });
 
   it('are limited in number, and many take no more queries than one', async () => {
