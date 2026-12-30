@@ -345,6 +345,43 @@ describe('names of private files in Plane', () => {
   });
 });
 
+describe('a link in Plane that was made at another address of the app', () => {
+  const link = async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/files/${fileId}/plane-links`,
+      headers: { cookie: owner.cookie, host: 'studio.local:4422' },
+      payload: { ...TASK, nodeId: '1@2', name: 'Shop' },
+    });
+    expect(response.statusCode).toBe(200);
+    return response.json().code as string;
+  };
+  const storedId = async (code: string) =>
+    (await sql`SELECT plane_link_id FROM plane_links WHERE code = ${code}`)[0]!.plane_link_id as string;
+  const nameInPlane = () => plane.links.map(({ name }) => name);
+
+  it('is replaced when the file becomes private, and can be removed after that', async () => {
+    const code = await link();
+    await setPrivate(true);
+    await vi.waitFor(() => expect(nameInPlane()).toEqual(['Private design']));
+    await vi.waitFor(async () => expect(await storedId(code)).toBe(plane.links[0]!.id));
+    expect((await call(owner, 'DELETE', `/plane-links/${code}`)).status).toBe(200);
+    expect(plane.links).toEqual([]);
+  });
+
+  it('is replaced with the next change when Plane could not remove it at once', async () => {
+    const code = await link();
+    const old = plane.links[0]!.id;
+    plane.script = [undefined, { status: 500 }];
+    await setPrivate(true);
+    await vi.waitFor(() => expect(plane.script).toEqual([]));
+    expect(await storedId(code)).toBe(old);
+    await setPrivate(true);
+    await vi.waitFor(() => expect(nameInPlane()).toEqual(['Private design']));
+    await vi.waitFor(async () => expect(await storedId(code)).toBe(plane.links[0]!.id));
+  });
+});
+
 describe('the realtime connection of a private file', () => {
   it('is refused like that of a file that does not exist', async () => {
     await setPrivate(true);
