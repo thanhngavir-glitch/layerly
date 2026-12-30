@@ -1,0 +1,141 @@
+.find {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+.find__open {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  height: var(--control-h);
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--bg-field);
+  color: var(--text-secondary);
+  text-align: left;
+}
+.find__open:hover {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  color: var(--text);
+}
+.find__open .i {
+  width: 14px;
+  height: 14px;
+}
+.find__keys {
+  margin-left: auto;
+  color: var(--text-tertiary);
+}
+.find__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.find__field {
+  flex: 1;
+}
+.find__count {
+  flex: none;
+  padding-right: var(--sp-3);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.find .ps__hint {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-1) 0;
+  overflow-wrap: anywhere;
+}
+.find__scroll {
+  max-height: 36vh;
+  margin: var(--sp-2) calc(var(--sp-4) * -1) calc(var(--sp-3) * -1);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.find__list {
+  position: relative;
+  margin: 0 var(--sp-4);
+}
+.find__page,
+.find__hit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  height: 40px;
+}
+.find__page {
+  align-items: flex-end;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-3) var(--sp-3);
+  color: var(--text-secondary);
+  font-weight: var(--fw-semibold);
+}
+.find__page > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.find__page-count {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+}
+.find__hit {
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-sm);
+}
+.find__hit:hover {
+  background: var(--bg-hover);
+}
+.find__hit.is-active {
+  background: var(--bg-selected);
+}
+.find__icon,
+.find__state {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  color: var(--text-secondary);
+}
+.find__icon .i {
+  width: 14px;
+  height: 14px;
+}
+.find__state .i {
+  width: 12px;
+  height: 12px;
+}
+.find__words {
+  flex: 1;
+  min-width: 0;
+}
+.find__name,
+.find__text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 16px;
+}
+.find__name small,
+.find__text {
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}
+.find__hit.is-hidden .find__name {
+  opacity: 0.6;
+}
+.find__hit:is([data-type^='component'], [data-type='instance']) :is(.find__icon, .find__name) {
+  color: var(--component);
+}
+.find mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--warning) 40%, transparent);
+  color: var(--text);
+}

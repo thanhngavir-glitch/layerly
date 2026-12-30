@@ -34,6 +34,7 @@ Layerly runs in the browser and on your own server. Several people can draw in t
 - **Export** to PNG, JPG, SVG and PDF
 - **Public or private files.** The owner decides whether everyone with the link can open a design, or nobody else
 - **Team roles** that decide who may comment, and who may save to the Photoshop library
+- **Search** for text and layers on all pages of a design, also without typing the accents
 - Command palette, keyboard shortcuts, light and dark theme
 
 ### Photoshop library

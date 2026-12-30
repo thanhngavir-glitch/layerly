@@ -65,6 +65,18 @@ export function listenToKeyboard(session: EditorSession): () => void {
       (activeElement as HTMLElement).blur();
     void session.psd.save();
   };
+  /**
+   * The search of the browser cannot look into the canvas. This comes before all fields, because
+   * some of them keep their keys to themselves.
+   */
+  const onFindKey = (event: KeyboardEvent) => {
+    if (!controller.matches('⌘F', event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { dialog } = session.layout.value;
+    const isCovered = dialog !== undefined && dialog !== 'shortcuts';
+    if (!event.repeat && !isCovered && session.isLoaded.value) controller.host['find-in-design']?.();
+  };
   const isPasting = (event: KeyboardEvent) => {
     const { keyboardLayout: layout } = controller.settings.value;
     return !controller.gesture && matchesKeys('⌘V', event, { mac: session.mac, layout });
@@ -92,11 +104,13 @@ export function listenToKeyboard(session: EditorSession): () => void {
     if (event.key === ' ') controller.holdSpace(false);
   };
   const release = () => controller.holdSpace(false);
+  window.addEventListener('keydown', onFindKey, true);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', release);
   document.addEventListener('paste', onPaste);
   return () => {
+    window.removeEventListener('keydown', onFindKey, true);
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('blur', release);

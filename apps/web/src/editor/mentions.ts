@@ -1,12 +1,8 @@
 import type { PersonRef } from '../app/comments-api.js';
+import { plainText } from '../ui/search-key.js';
 
 const MAX_SUGGESTIONS = 6;
 const LONGEST_QUERY = 40;
-
-/** People often type names without the marks: "nguyen" finds "Nguyễn". */
-function simplify(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase();
-}
 
 /** The name that is being typed after an @ in front of the caret, and where it starts. */
 export function mentionAt(text: string, caret: number): { start: number; query: string } | undefined {
@@ -17,10 +13,11 @@ export function mentionAt(text: string, caret: number): { start: number; query: 
   return isWordStart && !/\n|^\s/.test(query) ? { start, query } : undefined;
 }
 
+/** People often type names without the marks: "nguyen" finds "Nguyễn". */
 export function suggestPeople(people: readonly PersonRef[], query: string): PersonRef[] {
-  const wanted = simplify(query);
+  const wanted = plainText(query);
   return people
-    .filter(({ name }) => simplify(` ${name}`).includes(` ${wanted}`))
+    .filter(({ name }) => plainText(` ${name}`).includes(` ${wanted}`))
     .slice(0, MAX_SUGGESTIONS);
 }
 

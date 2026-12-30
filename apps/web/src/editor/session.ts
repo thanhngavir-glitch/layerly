@@ -10,6 +10,7 @@ import {
 import type { SceneDiff } from '@design-studio/renderer-api';
 import type { CanvasKitRenderer } from '@design-studio/renderer-canvaskit';
 import type { User } from '../app/store.js';
+import { DesignSearch } from '../features/design-search/design-search.js';
 import { PlaneLinks } from '../features/plane/plane-links.js';
 import { PsdLink } from '../features/psd-design/psd-link.js';
 import { theme } from '../ui/theme.js';
@@ -91,6 +92,7 @@ export class EditorSession {
   });
   readonly mac = isMac();
   readonly comments: Comments;
+  readonly search: DesignSearch;
   /** The links of this file to tasks of Plane. */
   readonly planeLinks: PlaneLinks;
   /** The PSD that this file belongs to, if there is one. */
@@ -124,6 +126,7 @@ export class EditorSession {
       controller,
       new URLSearchParams(window.location.search).get('thread') ?? undefined,
     );
+    this.search = new DesignSearch(controller);
     this.planeLinks = new PlaneLinks({ fileId });
     this.psd = new PsdLink(fileId, controller, () => this.sendChanges());
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -174,6 +177,7 @@ export class EditorSession {
     for (const cleanup of this.cleanups) cleanup();
     this.client.stop();
     this.comments.dispose();
+    this.search.dispose();
     this.psd.dispose();
     this.controller.dispose();
     this.renderer = undefined;

@@ -8,6 +8,7 @@ export type ActionGroup = 'Tools' | 'View' | 'Zoom' | 'Selection' | 'Edit' | 'Te
 /** Actions that belong to the window around the canvas. The app decides what they do. */
 export type AppActionId =
   | 'actions'
+  | 'find-in-design'
   | 'place-image'
   | 'export'
   | 'save-to-psd'
@@ -133,6 +134,7 @@ export const ACTIONS: EditorAction[] = [
   },
   app('place-image', 'Place image…', 'Tools', ['⇧⌘K']),
   app('actions', 'Actions', 'Tools', ['⌘K', '⌘/']),
+  app('find-in-design', 'Find text and layers', 'Tools', ['⌘F']),
 
   app('toggle-ui', 'Show/Hide UI', 'View', ['⌘\\']),
   app('minimize-ui', 'Minimize UI', 'View', ['⇧⌘\\']),

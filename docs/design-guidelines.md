@@ -202,6 +202,7 @@ Card 400px giữa màn hình gồm logo Layerly, tiêu đề "Sign in", ô "Work
 
 **Panel trái:**
 - Header gồm tên file (bấm mở menu file) và tên folder.
+- **Find text and layers:** ô tìm chữ và layer trên mọi page, luôn thấy ở đầu panel; kết quả nhóm theo page, page hiện tại trước. Tách khỏi tìm kiếm của Pages vì ô đó lọc danh sách page.
 - **Pages:** có tìm kiếm và nút thêm page. Page hiện tại có dấu check.
 - **Layers:** dạng cây, thụt lề 16px mỗi cấp. Icon theo loại node: frame, auto layout dọc/ngang, group, section, component, variant, instance, text, image, rectangle, ellipse, vector. Tên component/instance/variant tô màu `--component`. Layer đang có người khác chọn hiện chấm màu của người đó.
 
@@ -373,6 +374,7 @@ Danh sách máy đọc được nằm ở `design/prototype/assets/js/editor-dat
 | Tool | Comment / Sticky note | `C` / `S` | observed |
 | Tool | Actions | `⌘K` | observed |
 | Tool | Actions (phím phụ) | `⌘/` | std |
+| Tool | Find text and layers | `⌘F` | std |
 | Tool | Eyedropper (trong color picker) | `I` | std |
 | View | Pixel grid / Layout guides / Rulers | `⇧'` / `⇧G` / `⇧R` | observed |
 | View | Comments / Annotations / Pixel preview | `⇧C` / `⇧Y` / `⇧⌘P` | observed |
