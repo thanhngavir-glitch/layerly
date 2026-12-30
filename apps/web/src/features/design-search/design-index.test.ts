@@ -76,7 +76,7 @@ describe('finding texts and layers in a design', () => {
 
   it('finds the words of a picture that came from a PSD', () => {
     const { add, page, ids } = design();
-    const psdLayer = { id: 5, from: 'x', box: { x: 0, y: 0, width: 1, height: 1 }, texts: { a: 'Phần thưởng' } };
+    const psdLayer = { id: 5, from: 'x', box: { x: 0, y: 0, width: 1, height: 1 }, texts: { a: 'Phần\u0003thưởng' } };
     const picture = add('RECTANGLE', page, { name: 'Layer 5', psdLayer });
     expect(ids('phan thuong')).toEqual([picture]);
   });

@@ -5,6 +5,7 @@ import {
   type NodeProperties,
   type NodeType,
 } from '@design-studio/document';
+import { showBreaks } from '@design-studio/psd-design';
 import {
   ComponentLibrary,
   InstanceResolver,
@@ -59,9 +60,9 @@ const KEYS: ReadonlySet<string> = new Set([
 
 /**
  * Text to compare, where every kind of space counts as a blank. A line break in the middle of a
- * text is no reason not to find it.
+ * text is no reason not to find it, also not the kind that only Photoshop has.
  */
-export const oneLine = (text: string): string => text.replace(/\s/g, ' ');
+export const oneLine = (text: string): string => showBreaks(text).replace(/\s/g, ' ');
 export const comparable = (text: string): string => plainText(oneLine(text));
 
 /**
