@@ -25,12 +25,13 @@ Muốn thử trang đăng nhập, dùng một trong năm email trên với mật
 - **Chữ:** phím `T`, gõ tiếng Việt, định dạng từng đoạn; font Inter, Be Vietnam Pro, Noto Sans và Noto Color Emoji được phục vụ từ chính app.
 - **Pen và Pencil:** phím `P` và `⇧P`; `Enter` hoặc double-click vào hình để sửa từng điểm.
 - **Comment:** phím `C` để ghim, trả lời, nhắc tên bằng `@`, resolve; `⇧C` để ẩn hoặc hiện. Góp ý đã xong thì mờ đi, nằm dưới góp ý chưa xong và ở cuối danh sách.
+- **Link công khai hoặc riêng tư:** chủ file bấm **Share** trong file, hoặc **Share and access…** ở menu của file, rồi chọn **Public – anyone with the link** hoặc **Private – only you**. File mới là Public: ai có tài khoản và có link đều mở và sửa được. Với Private, chỉ chủ file mở được, kể cả admin cũng không; người đang mở bị ngắt ngay, thay đổi chưa kịp lưu nằm lại trong tab của họ, và file có hình ổ khóa ở trang file. File thiết kế mở từ PSD là của cả team nên luôn Public.
 - **Export:** PNG, JPG, SVG, PDF trong panel Export hoặc `⇧⌘E`; `⇧⌘C` để copy thành PNG.
 - **Component:** làm một lần, đặt nhiều nơi, sửa bản chính thì mọi nơi đổi theo; variants, property, thay và tách instance; xem [phần dưới](#component).
 - **Giao diện:** bảng lệnh `⌘K`, bảng phím tắt, menu chuột phải, giao diện sáng và tối.
 - **Kho PSD:** tải PSD lên, xem layer, xuất ảnh, sửa bằng Photoshop rồi để app tự cập nhật cho cả team, đưa layer vào file thiết kế, sửa cả PSD ngay trên web rồi lưu ngược lại; xem phần dưới.
 
-Chưa có: auto layout, boolean, prototype và Present, variables, import SVG/PDF, video, lịch sử phiên bản và phân quyền theo file. Ai có tài khoản và có link đều mở và sửa được file thiết kế.
+Chưa có: auto layout, boolean, prototype và Present, variables, import SVG/PDF, video, lịch sử phiên bản, và chọn từng người được mở file.
 
 ## Vai trò
 
@@ -39,7 +40,7 @@ Mỗi tài khoản có một vai trò. Admin chọn ở cột **Role** của tra
 | Được làm gì                                                  | Admin (người 1) | Boss (2) | Lead (3) | Dev (4) | Art (5) |
 | ------------------------------------------------------------ | --------------- | -------- | -------- | ------- | ------- |
 | Quản lý tài khoản, vai trò, mã mời                           | có              |          |          |         |         |
-| Vẽ và sửa file thiết kế                                      | có              | có       | có       | có      | có      |
+| Vẽ và sửa file thiết kế công khai                            | có              | có       | có       | có      | có      |
 | Mở góp ý mới, ở file thiết kế và ở file PSD                  | có              | có       | có       | có      |         |
 | Trả lời, đánh dấu đã xong, mở lại góp ý                      | có              | có       | có       | có      | có      |
 | Xóa góp ý của người khác                                     | có              | có       | có       |         |         |
