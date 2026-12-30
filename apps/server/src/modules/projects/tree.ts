@@ -74,7 +74,6 @@ export async function holdFolder(
     .orderBy(asc(projects.id))
     .for('share');
   const isThere = way.length > 0 && held.length === way.length;
-  if (!isThere || held.some(({ deletedAt }) => deletedAt))
-    throw new FolderGoneError(whenGone);
+  if (!isThere || held.some(({ deletedAt }) => deletedAt)) throw new FolderGoneError(whenGone);
   return way.length;
 }

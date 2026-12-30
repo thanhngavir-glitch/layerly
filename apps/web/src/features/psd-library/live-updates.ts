@@ -14,7 +14,10 @@ export type LibraryNews = {
   about?: 'comments' | 'effects';
 };
 /** Whether news can change what is shown of these folders. */
-export function concerns({ projectId, others = [] }: LibraryNews, folders: readonly string[]): boolean {
+export function concerns(
+  { projectId, others = [] }: LibraryNews,
+  folders: readonly string[],
+): boolean {
   if (!projectId || folders.length === 0) return true;
   return [projectId, ...others].some((id) => folders.includes(id));
 }

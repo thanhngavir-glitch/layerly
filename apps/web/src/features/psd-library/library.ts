@@ -76,7 +76,9 @@ const encoded = encodeURIComponent;
 /** Folders at every depth. */
 export const listFolders = () => api<PsdFolderSummary[]>('/api/projects');
 export const createFolder = (name: string, parentId?: string) =>
-  send<PsdFolder>('POST', parentId ? `/api/projects/${parentId}/folders` : '/api/projects', { name });
+  send<PsdFolder>('POST', parentId ? `/api/projects/${parentId}/folders` : '/api/projects', {
+    name,
+  });
 export const renameFolder = (id: string, name: string) =>
   send<PsdFolder>('PATCH', `/api/projects/${id}`, { name });
 export const deleteFolder = (id: string) => send('DELETE', `/api/projects/${id}`);

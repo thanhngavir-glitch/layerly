@@ -13,6 +13,50 @@ import { usePage } from '../ui/use-page.js';
 
 type Crumb = { label: string; path: string };
 
+/** How many of a long path stay in sight: where it starts, and the ones next to its end. */
+const FIRST = 1;
+const LAST = 2;
+
+/** The pages above this one. The middle of a long path is in a menu, so that its end can be read. */
+function Parents({ crumbs }: { crumbs: Crumb[] }) {
+  const hidden = crumbs.slice(FIRST, -LAST);
+  return crumbs.map(({ label, path }, index) => {
+    if (index > FIRST && index < FIRST + hidden.length) return null;
+    return (
+      <Fragment key={path}>
+        {index === FIRST && hidden.length > 0 ? (
+          <button
+            className="icon-btn"
+            type="button"
+            aria-haspopup="menu"
+            aria-label="Folders in between"
+            onClick={(event) =>
+              toggleMenu(
+                event.currentTarget,
+                hidden.map((crumb) => ({ label: crumb.label, run: () => navigate(crumb.path) })),
+              )
+            }
+          >
+            <Icon name="ellipsis" />
+          </button>
+        ) : (
+          <a
+            href={path}
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+              event.preventDefault();
+              navigate(path);
+            }}
+          >
+            {label}
+          </a>
+        )}
+        <span aria-hidden="true">/</span>
+      </Fragment>
+    );
+  });
+}
+
 /** The left column of the pages around the editor. */
 export function Workspace({
   crumb,
@@ -88,21 +132,7 @@ export function Workspace({
       <main className="fb-main">
         <header className="fb-top">
           <h1 className="crumb">
-            {[parent ?? []].flat().map(({ label, path }) => (
-              <Fragment key={path}>
-                <a
-                  href={path}
-                  onClick={(event) => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey) return;
-                    event.preventDefault();
-                    navigate(path);
-                  }}
-                >
-                  {label}
-                </a>
-                <span aria-hidden="true">/</span>
-              </Fragment>
-            ))}
+            <Parents crumbs={[parent ?? []].flat()} />
             <span className="cur">{crumb}</span>
           </h1>
           <div className="fb-actions">

@@ -79,6 +79,24 @@ test('a folder is made in a folder, and the way to it leads back', async ({ firs
   await expect(folderCard(first, 'Màn chờ').first()).toContainText(`in ${folder.name}`);
 });
 
+test('the end of a long path stays in sight, and its middle is in a menu', async ({
+  first,
+  folder,
+}) => {
+  const { page } = first;
+  await page.setViewportSize({ width: 900, height: 600 });
+  let deepest = folder;
+  for (const name of ['A folder with a long name', 'Another one', 'Popups', 'Buttons'])
+    deepest = await makeFolder(first, name, deepest);
+  await openFolder(first, deepest);
+  await expect(crumbs(first)).toHaveText('PSD Library//Another one/Popups/Buttons');
+  await expect(crumbs(first).getByText('Buttons')).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Folders in between' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText([folder.name, 'A folder with a long name']);
+  await choose(first, folder.name);
+  await expect(crumbs(first)).toHaveText(`PSD Library/${folder.name}`);
+});
+
 test('a file goes to another folder from its menu, with only the keyboard', async ({
   first,
   folder,
@@ -238,7 +256,6 @@ test('files from the computer are dropped on a folder, and go into it', async ({
 });
 
 test('people who may only look go through folders, and get no way to change them', async ({
-  first,
   visit,
   folder,
   filled,
