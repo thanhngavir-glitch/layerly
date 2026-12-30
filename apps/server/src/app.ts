@@ -473,6 +473,8 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     ...{ access: new FileAccessService(options.db), requireUser, requireFile },
     onChange: (file, user, request) => {
       rooms.accessChanged(file);
+      // Whoever still has the file open is told, for example because other people can be mentioned now.
+      rooms.announce(file.id, 'access_changed');
       planeLinks.renewNames(file.id, user.name, request);
     },
   });

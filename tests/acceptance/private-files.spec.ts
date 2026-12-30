@@ -103,6 +103,37 @@ test('changes that had not arrived wait in the tab until the file is public agai
   await remove(owner, url);
 });
 
+test('whom the owner can mention follows who can open the file, in all of their windows', async ({
+  visit,
+}) => {
+  const [owner, elsewhere] = [await visit({ signInAs: 2 }), await visit({ signInAs: 2 })];
+  const other = await visit({ signInAs: 3 });
+  const me = await other.page.context().request.get('/api/auth/me');
+  const { name } = (await me.json()) as { name: string };
+  const url = await owner.createEmptyFile();
+  await elsewhere.open(url);
+  const field = ({ page }: Person) => page.getByRole('textbox', { name: 'Add a comment' });
+  const offered = ({ page }: Person) => page.getByRole('option', { name });
+  for (const person of [owner, elsewhere]) {
+    await person.canvas.focus();
+    await person.press('c');
+    await person.click([300, 300]);
+    await field(person).pressSequentially(`@${name.slice(0, 3)}`);
+    await expect(offered(person)).toBeVisible();
+  }
+  for (const [option, count] of [[PRIVATE, 0], [PUBLIC, 1]] as const) {
+    await openShare(owner);
+    await choose(owner, option);
+    await close(owner);
+    for (const person of [owner, elsewhere]) {
+      await field(person).focus();
+      await expect(offered(person)).toHaveCount(count);
+    }
+  }
+  await elsewhere.page.goto('about:blank');
+  await remove(owner, url);
+});
+
 test('the list of files shows a lock and offers the same choice, also with the keyboard', async ({
   visit,
 }) => {

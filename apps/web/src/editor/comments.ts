@@ -129,6 +129,7 @@ export class Comments {
     const { thread, threadId } = (payload ?? {}) as { thread?: CommentThread; threadId?: string };
     if (event === 'comment_thread' && thread) this.accept(thread);
     if (event === 'comment_thread_deleted' && threadId) this.forget(threadId);
+    if (event === 'access_changed') void this.load();
     if (event === 'account') void refreshAccount();
     if (event === 'notification') void this.notify().catch(() => undefined);
   }

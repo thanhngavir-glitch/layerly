@@ -1,6 +1,6 @@
 import { DocumentStore } from '@design-studio/document';
 import { EditorController } from '@design-studio/editor-engine';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CommentThread } from '../app/comments-api.js';
 import { useAppStore, type User } from '../app/store.js';
 import { openFirst } from './CommentMessage.js';
@@ -61,6 +61,16 @@ describe('comments in the editor', () => {
     comments.receive('comment_thread_deleted', { threadId: '1' });
     comments.receive('comment_thread', { thread: thread('1', { revision: 4 }) });
     expect(ids()).toEqual(['2']);
+  });
+
+  it('asks again who can be mentioned when the owner changes who can open the file', async () => {
+    const [me, other] = [{ id: 'me', name: 'Me' }, { id: 'other', name: 'Other' }];
+    const load = vi.spyOn(comments.api, 'load').mockResolvedValue({ threads: [], people: [me] });
+    await comments.load();
+    expect(comments.people.value).toEqual([me]);
+    load.mockResolvedValue({ threads: [], people: [me, other] });
+    comments.receive('access_changed', undefined);
+    await vi.waitFor(() => expect(comments.people.value).toEqual([me, other]));
   });
 
   it('pins a comment to the layer under the pointer and follows it', () => {

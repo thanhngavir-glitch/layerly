@@ -384,6 +384,20 @@ describe('the realtime connection of a private file', () => {
     expect(await names()).toEqual(expect.arrayContaining(['Mine', 'Theirs']));
   });
 
+  it('tells every window that stays when the choice changes, and nobody who has to leave', async () => {
+    const changes = ({ messages }: Awaited<ReturnType<typeof connect>>) =>
+      messages.filter(({ event }) => event === 'access_changed').length;
+    const windows = [await connect(owner), await connect(owner)];
+    const theirs = await connect(other);
+    await Promise.all([...windows, theirs].map(({ has }) => has('sync')));
+    await setPrivate(true);
+    await vi.waitFor(() => expect(windows.map(changes)).toEqual([1, 1]));
+    await theirs.closed;
+    expect(changes(theirs)).toBe(0);
+    await setPrivate(false);
+    await vi.waitFor(() => expect(windows.map(changes)).toEqual([2, 2]));
+  });
+
   it('ends in the same way when the file is deleted', async () => {
     const [mine, theirs] = [await connect(owner), await connect(other)];
     await Promise.all([mine.has('sync'), theirs.has('sync')]);
