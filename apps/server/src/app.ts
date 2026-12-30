@@ -27,6 +27,7 @@ import {
   roleOf,
 } from './modules/permissions/index.js';
 import { registerPlane } from './modules/plane/index.js';
+import { FolderGoneError, TooDeepError } from './modules/projects/index.js';
 import {
   PSD_TYPE,
   psdKind,
@@ -125,6 +126,10 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
   });
   fastify.setErrorHandler(async (error, request, reply) => {
     if (error instanceof NotAllowedError) return reply.code(403).send(error.refusal);
+    if (error instanceof FolderGoneError)
+      return reply.code(404).send({ error: 'folder_gone', message: error.message });
+    if (error instanceof TooDeepError)
+      return reply.code(409).send({ error: 'too_deep', message: error.message });
     if (!(error instanceof StorageError)) throw error;
     request.log.error({ event: 'storage_failed', error: error.message });
     // Browsers try again after this answer, and none of them takes it for a missing file.

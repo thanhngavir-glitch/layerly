@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
 import { users } from '../../db/schema.js';
-import { projects } from '../projects/tables.js';
+import { isInSight, projects } from '../projects/index.js';
 import {
   psdAssets,
   psdEdits,
@@ -34,8 +34,8 @@ export type Notice = {
   read: boolean;
 };
 const MAX_NOTICES = 30;
-/** Files in deleted folders are gone as well. */
-export const isThere = and(isNull(psdAssets.deletedAt), isNull(projects.deletedAt));
+/** Files in folders that nobody sees are gone as well. */
+export const isThere = and(isNull(psdAssets.deletedAt), isInSight(psdAssets.projectId));
 
 /** Who works on which file, who follows it, and what they should hear about it. */
 export class PsdTeam {

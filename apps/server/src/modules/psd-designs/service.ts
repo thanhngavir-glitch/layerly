@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { DocumentStore, NodeProperties } from '@design-studio/document';
 import {
   applyDraft,
@@ -102,8 +102,8 @@ export class PsdDesigns {
 
   async start(): Promise<void> {
     await this.recover();
-    this.stopListening = this.options.library.onChange(({ projectId, comments }) => {
-      if (!comments) this.inBackground(this.follow(projectId));
+    this.stopListening = this.options.library.onChange(({ projectId, others = [], comments }) => {
+      if (!comments) this.inBackground(this.follow([projectId, ...others]));
     });
   }
 
@@ -436,13 +436,13 @@ export class PsdDesigns {
 
   // ---- Newer versions of the PSD
 
-  /** Something in a folder is different. Only files that somebody looks at have to know. */
-  private async follow(projectId: string): Promise<void> {
+  /** Something in these folders is different. Only files that somebody looks at have to know. */
+  private async follow(projectIds: string[]): Promise<void> {
     const rows = await this.db
       .select({ fileId: psdDesigns.fileId })
       .from(psdDesigns)
       .innerJoin(psdAssets, eq(psdAssets.id, psdDesigns.assetId))
-      .where(eq(psdAssets.projectId, projectId));
+      .where(inArray(psdAssets.projectId, projectIds));
     for (const { fileId } of rows) {
       if (!this.options.rooms.isInUse(fileId)) continue;
       this.tell(fileId);

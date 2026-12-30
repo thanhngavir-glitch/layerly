@@ -4,6 +4,7 @@ import type { Database } from '../../db/index.js';
 import { users } from '../../db/schema.js';
 import { StorageError } from '../../storage/index.js';
 import { assertMay, NotAllowedError, type Capability } from '../permissions/index.js';
+import { isInSight } from '../projects/index.js';
 import { psdDesigns } from '../psd-designs/tables.js';
 import { runWorker, type WorkerLimits } from './run-worker.js';
 import type { PsdStorage } from './storage.js';
@@ -167,7 +168,7 @@ export class PsdVersions {
     const [asset] = await tx
       .select()
       .from(psdAssets)
-      .where(eq(psdAssets.id, assetId))
+      .where(and(eq(psdAssets.id, assetId), isInSight(psdAssets.projectId)))
       .for('update');
     if (!asset || asset.deletedAt) return undefined;
     const versions = await tx
@@ -313,9 +314,8 @@ export class PsdVersions {
             ) AS is_only_here
           FROM psd_versions v
           JOIN psd_assets a ON a.id = v.asset_id
-          JOIN projects p ON p.id = a.project_id
           WHERE v.number <> a.version AND v.expires_at IS NULL
-            AND a.deleted_at IS NULL AND p.deleted_at IS NULL
+            AND a.deleted_at IS NULL AND ${isInSight(sql`a.project_id`)}
           GROUP BY v.asset_id, v.hash
         ) contents
         GROUP BY asset_id
