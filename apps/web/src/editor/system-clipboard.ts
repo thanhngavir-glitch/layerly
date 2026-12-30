@@ -10,11 +10,13 @@ const MARK = '<meta name="design-studio-layers">';
  * the words of the layers, if there are any. Says whether the browser allowed it.
  */
 export function claimSystemClipboard(words: readonly string[]): boolean {
-  return copyByCommand((data) => {
+  const fill = (data: DataTransfer) => {
     // Word processors prefer this one over the plain words.
     data.setData('text/html', MARK + words.map(asHtml).join(''));
     if (words.length > 0) data.setData('text/plain', words.join('\n'));
-  });
+  };
+  // Safari only copies while something is marked, whatever it is.
+  return copyByCommand(fill, words.join('\n') || ' ');
 }
 
 const ESCAPED: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };

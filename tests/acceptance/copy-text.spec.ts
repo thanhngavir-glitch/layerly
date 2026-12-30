@@ -294,9 +294,10 @@ test('comments, names and sizes are marked with the mouse, and layers are copied
   // A size that cannot be changed can still be taken along.
   const width = first.field('Width');
   const value = await width.inputValue();
-  // Playwright does not click on what cannot be changed, but people do.
+  // Playwright does not click on what cannot be changed, but people do. Twice, because Safari only
+  // puts the cursor into a field on the first click.
   const { x, y } = (await width.boundingBox())!;
-  await first.page.mouse.click(x + 10, y + 8);
+  await first.page.mouse.dblclick(x + 10, y + 8);
   await expect(width).toBeFocused();
   await first.press('ControlOrMeta+c');
   expect(await pasted(first)).toBe(value);
