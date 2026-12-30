@@ -413,9 +413,11 @@ test('a developer sees and exports effects, but cannot change them', async ({
   expect(refused.status()).toBe(403);
 
   // Somebody who takes the number along sees what others make of it, and does not put it back.
+  // The drag before selected the layer under the effect.
+  await effect(dev, 'glow').click();
   const position = dev.field('X position');
   await position.focus();
-  await expect(position).toHaveValue('80');
+  await expect(position).toHaveValue('200');
   await effect(artist, 'glow').click();
   await artist.field('X position').fill('95');
   await artist.press('Enter');
