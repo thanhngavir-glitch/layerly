@@ -39,6 +39,7 @@ Layerly runs in the browser and on your own server. Several people can draw in t
 ![A PSD opened in the browser with its layers](docs/images/psd-library.png)
 
 - **Open PSD and PSB files in the browser**, browse their layers and export any layer, group or area
+- **Folders in folders**, and files that move between them with their versions, comments and links
 - **Edit in Photoshop, update everyone.** Link a file on your computer once. Each save becomes a new version in the library and reaches the linked computers of your team
 - **Never overwrites unsaved work.** If two people change the same version, both are kept and you choose
 - **Version history** with previews, downloads and restore
