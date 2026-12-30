@@ -138,7 +138,7 @@ test('everybody finds "Copy text" and "Copy name" in the menus of the editor', a
 
   await dev.page.getByRole('option', { selected: true }).click({ button: 'right' });
   await menuItem(dev, 'Copy name').click();
-  expect(await pasted(dev)).toBe('Page 1');
+  await expect.poll(() => pasted(dev)).toBe('Page 1');
 
   // Nothing to copy from a rectangle.
   await first.draw('r', [300, 100], [360, 160]);
@@ -286,7 +286,10 @@ test('comments, names and sizes are marked with the mouse, and layers are copied
   // A size that cannot be changed can still be taken along.
   const width = first.field('Width');
   const value = await width.inputValue();
-  await width.click();
+  // Playwright does not click on what cannot be changed, but people do.
+  const { x, y } = (await width.boundingBox())!;
+  await first.page.mouse.click(x + 10, y + 8);
+  await expect(width).toBeFocused();
   await first.press('ControlOrMeta+c');
   expect(await pasted(first)).toBe(value);
   await width.focus();
@@ -329,7 +332,7 @@ test('nothing is marked by accident', async ({ first, folder }) => {
   expect(await marked(first)).toBe('');
 
   // Pulling at a number.
-  const field = first.page.getByTestId('right-panel').locator('.field', { has: first.field('X position') });
+  const field = page.locator('.rp .field', { has: page.getByLabel('X position', { exact: true }) });
   const lead = (await field.locator('[data-scrub]').boundingBox())!;
   const before = await first.field('X position').inputValue();
   await page.mouse.move(lead.x + 4, lead.y + 8);
