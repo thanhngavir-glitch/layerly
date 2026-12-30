@@ -17,6 +17,7 @@ Muốn thử trang đăng nhập, dùng một trong năm email trên với mật
 Đã có:
 
 - **File:** tạo, mở, đổi tên, xóa (xóa là vĩnh viễn, chưa có thùng rác), ảnh thu nhỏ thật, nội dung mẫu trong file mới.
+- **Recents:** tab **Recently viewed** nhớ theo tài khoản mọi file thiết kế và PSD bạn đã mở, kể cả file người khác gửi link; chuột phải > **Remove from recents** để bỏ khỏi danh sách. File của riêng bạn nằm ở tab **Your files**. Mỗi người có tối đa 300 file mở gần nhất.
 - **Làm việc cùng nhau:** thay đổi, cursor và vùng chọn của người khác hiện ngay; trạng thái Saved/Saving/Offline.
 - **Vẽ và sắp xếp:** Move/Hand/Scale, Frame/Section, Rectangle/Line/Arrow/Ellipse/Polygon/Star, resize, xoay, lật, căn lề, fill/stroke, khung cắt nội dung, group, Layers dạng cây có kéo thả, nhiều page, undo/redo, copy/paste.
 - **Vẽ nhiều hình liên tiếp:** bấm đúp một công cụ vẽ trên thanh công cụ để khóa nó (nút hiện hình ổ khóa); `V`, `Esc` hoặc chọn công cụ khác thì mở khóa. Muốn luôn như vậy, bật **Preferences > Keep tool selected after use** (mặc định tắt, nhớ theo từng người trên máy đó). Text, Pen và Comment không theo cài đặt này.
