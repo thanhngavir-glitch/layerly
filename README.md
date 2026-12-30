@@ -32,6 +32,7 @@ Layerly runs in the browser and on your own server. Several people can draw in t
 - **Recents** with every design and PSD you opened, also those that somebody shared with you by a link
 - **Comments** pinned to layers, with replies and mentions
 - **Export** to PNG, JPG, SVG and PDF
+- **Public or private files.** The owner decides whether everyone with the link can open a design, or nobody else
 - **Team roles** that decide who may comment, and who may save to the Photoshop library
 - Command palette, keyboard shortcuts, light and dark theme
 

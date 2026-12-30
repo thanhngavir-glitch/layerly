@@ -261,6 +261,35 @@ test.describe('links to tasks of Plane', () => {
     await anna.page.goto('about:blank');
   });
 
+  test('a private file is not told in Plane, and its short link opens it for the owner alone', async ({
+    visit,
+  }) => {
+    const anna = await signedIn(visit);
+    const file = await frameFile(anna);
+    await linkTo(anna, 'EX-42');
+    expect(plane.links.map(({ name }) => name)).toEqual(['Frame']);
+    await anna.page.getByRole('button', { name: 'Share', exact: true }).click();
+    await anna.page.getByRole('radio', { name: 'Private – only you' }).click();
+    await expect.poll(() => plane.links.map(({ name }) => name)).toEqual(['Private design']);
+
+    // Binh is the admin.
+    const binh = await signedIn(visit, 'Binh');
+    binh.expectedProblems.push(/status of 404 .*\/api\/short-links\//);
+    await binh.page.goto(shortLink());
+    await expect(binh.page.getByRole('alert')).toHaveText('This link does not exist any more.');
+    await expect(binh.page.getByText('that file may be private or deleted')).toBeVisible();
+    await anna.page.goto(shortLink());
+    await expect(anna.page).toHaveURL(new RegExp(`^${file}`));
+    await anna.isReady();
+
+    await anna.page.getByRole('button', { name: 'Share', exact: true }).click();
+    await anna.page.getByRole('radio', { name: 'Public – anyone with the link' }).click();
+    await expect.poll(() => plane.links.map(({ name }) => name)).toEqual(['Frame']);
+    await binh.page.reload();
+    await binh.isReady();
+    for (const person of [anna, binh]) await person.page.goto('about:blank');
+  });
+
   test('a deleted frame is told at its short link, and undo brings everything back', async ({
     visit,
   }) => {

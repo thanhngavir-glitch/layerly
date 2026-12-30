@@ -1,4 +1,4 @@
-import { DocumentStore, DocumentSyncClient, type SyncFailure, type SyncStatus } from '@design-studio/document';
+import { DocumentStore, DocumentSyncClient, type SyncFailure, type SyncStatus, type UnsentFate } from '@design-studio/document';
 import {
   EditorController,
   isMac,
@@ -81,6 +81,8 @@ export class EditorSession {
   readonly controller: EditorController;
   readonly status = new Signal<SyncStatus>('connecting');
   readonly failure = new Signal<SyncFailure | undefined>(undefined);
+  /** What became of the last changes when the connection ended for good. */
+  unsent: UnsentFate = 'none';
   readonly isLoaded = new Signal(false);
   readonly layout = new Signal<EditorLayout>({
     isUiHidden: false,
@@ -141,7 +143,10 @@ export class EditorSession {
         }
         if (!isConnected && wasConnected) presence.clear();
       },
-      onFatal: (reason) => this.failure.publish(reason),
+      onFatal: (reason, unsent) => {
+        this.unsent = unsent;
+        this.failure.publish(reason);
+      },
       onPresence: (clientId, data) => presence.receive(clientId, data),
       onEvent: (event, payload) => {
         const clientId = (payload as { clientId?: string } | undefined)?.clientId;

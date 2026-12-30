@@ -5,9 +5,11 @@ import { navigate } from '../app/router.js';
 import { useAppStore } from '../app/store.js';
 import { Avatar, personColor } from '../ui/Avatar.js';
 import { Dialog } from '../ui/Dialog.js';
+import { PrivateMark } from '../ui/FileAccessChoice.js';
 import { Icon } from '../ui/Icon.js';
 import { openMenuAt, toggleMenu, type MenuItem } from '../ui/Menu.js';
 import { RenameInput } from '../ui/RenameInput.js';
+import { ShareDialog } from '../ui/ShareDialog.js';
 import { showToast } from '../ui/Toast.js';
 import { createFile } from './create-file.js';
 import {
@@ -68,6 +70,7 @@ export function FilesPage() {
   const [selected, setSelected] = useState<string>();
   const [renaming, setRenaming] = useState<string>();
   const [deleting, setDeleting] = useState<FileRecord>();
+  const [sharing, setSharing] = useState<string>();
 
   const round = useRef(0);
   const load = () => {
@@ -95,21 +98,19 @@ export function FilesPage() {
   const shown = shownIn[tab];
   const otherTab: Tab = tab === 'own' ? 'viewed' : 'own';
 
+  const change = (id: string, next: Partial<FileRecord>) => {
+    const apply = <T extends { id: string }>(entry: T): T =>
+      entry.id === id ? { ...entry, ...next } : entry;
+    setContent((all) => all && { files: all.files.map(apply), recents: all.recents.map(apply) });
+  };
   const rename = async (file: FileRecord, name: string | undefined) => {
     setRenaming(undefined);
     if (!name) return;
-    const replace = (next: Partial<FileRecord>) => {
-      const change = <T extends { id: string }>(entry: T): T =>
-        entry.id === file.id ? { ...entry, ...next } : entry;
-      setContent(
-        (all) => all && { files: all.files.map(change), recents: all.recents.map(change) },
-      );
-    };
-    replace({ name });
+    change(file.id, { name });
     try {
-      replace(await send<FileRecord>('PATCH', `/api/files/${file.id}`, { name }));
+      change(file.id, await send<FileRecord>('PATCH', `/api/files/${file.id}`, { name }));
     } catch (error) {
-      replace({ name: file.name });
+      change(file.id, { name: file.name });
       showToast(errorMessage(error));
     }
   };
@@ -150,6 +151,7 @@ export function FilesPage() {
         : []),
       ...(own
         ? ([
+            { label: 'Share and access…', run: () => setSharing(own.id) },
             'separator',
             { label: 'Rename', run: () => setRenaming(own.id) },
             { label: 'Delete…', danger: true, run: () => setDeleting(own) },
@@ -160,7 +162,11 @@ export function FilesPage() {
 
   const itemProps = (entry: Entry) => ({
     tabIndex: 0,
-    'aria-label': `${entry.name}, ${entry.kind === 'psd' ? 'Photoshop file' : 'design file'}`,
+    'aria-label': [
+      entry.name,
+      entry.kind === 'psd' ? 'Photoshop file' : 'design file',
+      ...(entry.own?.isPrivate ? ['private'] : []),
+    ].join(', '),
     onClick: () => setSelected(entry.id),
     onDoubleClick: () => renaming !== entry.id && open(entry),
     onContextMenu: (event: React.MouseEvent) => {
@@ -255,6 +261,7 @@ export function FilesPage() {
                   {tab === 'viewed' ? 'Viewed' : 'Edited'} {timeAgo(entry.time)}
                 </span>
               </div>
+              {entry.own?.isPrivate && <PrivateMark />}
               {entry.maker && (
                 <Avatar
                   name={entry.maker.name}
@@ -298,6 +305,7 @@ export function FilesPage() {
                   </span>
                   <KindBadge kind={entry.kind} />
                   {nameOf(entry)}
+                  {entry.own?.isPrivate && <PrivateMark />}
                 </div>
               </td>
               <td>{timeAgo(entry.time)}</td>
@@ -387,6 +395,13 @@ export function FilesPage() {
         </div>
       </div>
       {list}
+      {sharing && (
+        <ShareDialog
+          fileId={sharing}
+          onClose={() => setSharing(undefined)}
+          onAccess={({ isPrivate }) => change(sharing, { isPrivate })}
+        />
+      )}
       {deleting && (
         <Dialog
           title="Delete file"

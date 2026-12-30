@@ -15,6 +15,8 @@ type SocketFactory = (url: string) => SocketLike;
 /** `saved` means the server has stored every local change. */
 export type SyncStatus = 'connecting' | 'offline' | 'saving' | 'saved';
 export type SyncFailure = 'not-found' | 'unauthorized';
+/** What became of changes that the server had not confirmed when the connection ended for good. */
+export type UnsentFate = 'none' | 'kept' | 'lost';
 
 /** Where changes wait that the server had not confirmed when their page went away. */
 export type UnsentChanges = {
@@ -34,7 +36,7 @@ export type SyncClientOptions = {
   onRole?: (role: 'editor' | 'viewer') => void;
   onStatus?: (status: SyncStatus) => void;
   /** The connection cannot recover by itself. */
-  onFatal?: (reason: SyncFailure) => void;
+  onFatal?: (reason: SyncFailure, unsent: UnsentFate) => void;
 };
 
 const FLUSH_DELAY_MS = 25;
@@ -52,6 +54,8 @@ export class DocumentSyncClient {
   private welcomed = false;
   /** Whether the content of the file has arrived. Right after the welcome it is still missing. */
   private hasContent = false;
+  /** Whether the content has arrived once since the page was opened. */
+  private wasOpen = false;
   private nextSeq = 1;
   private readonly pending = new Map<number, Uint8Array>();
   private stopped = true;
@@ -157,6 +161,7 @@ export class DocumentSyncClient {
         // Those of the page before are not part of this document yet. All others change nothing.
         for (const bytes of this.pending.values()) this.store.importRemote(bytes);
         this.hasContent = true;
+        this.wasOpen = true;
         this.reportStatus();
         break;
       case 'update':
@@ -252,6 +257,13 @@ export class DocumentSyncClient {
     }, delay);
   }
 
+  private keepUnsent(): UnsentFate {
+    if (this.pending.size === 0) return 'none';
+    const { unsent } = this.options;
+    unsent?.write([...this.pending.values()]);
+    return unsent && unsent.read().length >= this.pending.size ? 'kept' : 'lost';
+  }
+
   private forgetUnsent(): void {
     this.pending.clear();
     this.options.unsent?.write([]);
@@ -259,8 +271,10 @@ export class DocumentSyncClient {
 
   private fail(reason: SyncFailure): void {
     this.stop();
-    if (reason === 'not-found') this.forgetUnsent();
-    this.options.onFatal?.(reason);
+    // Nobody says whether the file is gone or became private. In a private one these changes still
+    // have a place, once it can be opened again. A page that never got in has none to keep.
+    if (reason === 'not-found' && !this.wasOpen) this.forgetUnsent();
+    this.options.onFatal?.(reason, this.keepUnsent());
   }
 
   private reportStatus(): void {

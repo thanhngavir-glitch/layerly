@@ -1,6 +1,7 @@
-import { and, desc, eq, isNotNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, lt, sql } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
 import { files, users, type FileRecord, type User } from '../../db/schema.js';
+import { openableBy } from '../files/access.js';
 import type { roleFor } from '../permissions/index.js';
 import type { PsdLibrary } from '../psd-library/index.js';
 import type { PsdAsset } from '../psd-library/tables.js';
@@ -60,10 +61,8 @@ export class Recents {
    * for one entry and for all of them.
    */
   async list(user: User): Promise<RecentFile[]> {
-    // The one place that decides which of the opened design files are in the list. The entry of any
-    // other file stays, so that it is back as soon as this is true again. For now everyone with an
-    // account can open every design file.
-    const isShown = isNotNull(files.id);
+    // The entry of a file that became private stays, so that it is back as soon as the file is public.
+    const isShown = openableBy(user.id);
     const entries = await this.db
       .select({
         psdId: openedFiles.psdId,

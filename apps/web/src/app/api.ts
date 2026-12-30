@@ -5,6 +5,8 @@ export type FileRecord = {
   id: string;
   name: string;
   ownerId: string;
+  /** Only its owner can open it. */
+  isPrivate: boolean;
   createdAt: string;
   updatedAt: string;
   /** When the preview was last drawn. Missing until someone has opened the file. */

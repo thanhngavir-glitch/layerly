@@ -3,7 +3,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
 import { CURRENT_SCHEMA_VERSION, DocumentStore, type NodeTree } from '@design-studio/document';
 import type { Database } from '../db/index.js';
-import { docSnapshots, docUpdates, files, type User } from '../db/schema.js';
+import { docSnapshots, docUpdates, files, type FileRecord, type User } from '../db/schema.js';
 import { fileRoleFor, type Role } from '../modules/permissions/index.js';
 import { readAll, StorageError, type ObjectStorage } from '../storage/index.js';
 import { encodeBytes, type ServerMessage } from './protocol.js';
@@ -51,6 +51,8 @@ export class RoomManager {
   private readonly opening = new Map<string, Promise<Room>>();
   private readonly background = new Set<Promise<void>>();
   private isClosing = false;
+  /** Grows whenever somebody decides anew who may open a file. */
+  private accessChanges = 0;
 
   constructor(
     private readonly db: Database,
@@ -278,18 +280,26 @@ export class RoomManager {
       socket.close(1008, 'app version mismatch');
       throw new Error('app version mismatch');
     }
-    const file = (await this.db.select().from(files).where(eq(files.id, fileId)).limit(1))[0];
-    if (!file) {
-      this.send(socket, { type: 'error', code: 'NOT_FOUND', message: 'This file no longer exists.' });
-      socket.close(1008, 'file not found');
-      throw new Error('File not found');
-    }
-    const room = await this.enter(fileId);
+    let room: Room | undefined;
+    let allowed: Role | null | undefined;
+    let known: number;
+    do {
+      // Whoever comes in while a file becomes private is in no room yet, so nobody sends them away.
+      known = this.accessChanges;
+      const [file] = await this.db.select().from(files).where(eq(files.id, fileId)).limit(1);
+      allowed = file && fileRoleFor(user, file);
+      if (!allowed) {
+        if (room?.clients.size === 0) this.runInBackground(this.releaseIfEmpty(room));
+        this.refuse(socket);
+        throw new Error('File not found');
+      }
+      room = await this.enter(fileId);
+    } while (known !== this.accessChanges);
     const client: Client = {
       socket,
       user,
       id: clientId,
-      role: roleOverride ?? fileRoleFor(user, file) ?? 'viewer',
+      role: roleOverride ?? allowed,
       joined: true,
     };
     room.clients.set(socket, client);
@@ -390,14 +400,26 @@ export class RoomManager {
     await this.opening.get(fileId)?.catch(() => undefined);
     const room = this.rooms.get(fileId);
     if (!room) return;
-    this.forget(room, (client) => {
-      this.send(client.socket, {
-        type: 'error',
-        code: 'NOT_FOUND',
-        message: 'This file no longer exists.',
-      });
-      client.socket.close(1008, 'file deleted');
-    });
+    this.forget(room, (client) => this.refuse(client.socket));
+  }
+
+  /**
+   * Disconnects everyone who may not open a file any more, after that was stored. What they drew and
+   * the server has confirmed stays, and everybody else goes on working.
+   */
+  accessChanged(file: FileRecord): void {
+    this.accessChanges += 1;
+    for (const client of [...(this.rooms.get(file.id)?.clients.values() ?? [])]) {
+      if (fileRoleFor(client.user, file)) continue;
+      this.refuse(client.socket);
+      this.leave(client);
+    }
+  }
+
+  /** Says the same whether a file is not there, was just deleted, or is not for this person. */
+  private refuse(socket: SocketLike): void {
+    this.send(socket, { type: 'error', code: 'NOT_FOUND', message: 'This file no longer exists.' });
+    socket.close(1008, 'file not found');
   }
 
   private forget(room: Room, sendAway: (client: Client) => void): void {

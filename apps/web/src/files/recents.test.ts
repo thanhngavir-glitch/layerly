@@ -5,7 +5,8 @@ import { arrange, ownEntry, recentEntry, type RecentRecord } from './recents.js'
 const me = { id: 'me', name: 'Me' };
 const other = { id: 'other', name: 'Somebody' };
 const file = (id: string, more: Partial<FileRecord> = {}): FileRecord => ({
-  ...{ id, name: id, ownerId: me.id, createdAt: '2026-01-01', updatedAt: '2026-01-02' },
+  ...{ id, name: id, ownerId: me.id, isPrivate: false },
+  ...{ createdAt: '2026-01-01', updatedAt: '2026-01-02' },
   ...more,
 });
 const opened = (record: FileRecord, openedAt: string): RecentRecord => ({

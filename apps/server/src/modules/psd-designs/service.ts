@@ -15,7 +15,7 @@ import {
 } from '@design-studio/psd-design';
 import type { DrawnPicture } from '@design-studio/psd-design/server';
 import type { Database } from '../../db/index.js';
-import type { User } from '../../db/schema.js';
+import { files as designFiles, type User } from '../../db/schema.js';
 import type { RoomManager } from '../../sync/room-manager.js';
 import { StorageError } from '../../storage/index.js';
 import type { BlobStore } from '../blobs/index.js';
@@ -141,11 +141,14 @@ export class PsdDesigns {
         file.id,
         'psd-design',
         (doc) => applyDraft(doc, draft, { page: pageOf(doc), name }),
-        (tx, baseline) =>
-          tx.insert(psdDesigns).values({
+        async (tx, baseline) => {
+          // The whole team works in it, whatever was chosen since it was made.
+          await tx.update(designFiles).set({ isPrivate: false }).where(eq(designFiles.id, file.id));
+          await tx.insert(psdDesigns).values({
             ...{ assetId: asset.id, fileId: file.id, baseline },
             ...{ baseHash: asset.hash, baseVersion: asset.version },
-          }),
+          });
+        },
       );
       return { fileId: file.id, isNew: true };
     } catch (error) {
