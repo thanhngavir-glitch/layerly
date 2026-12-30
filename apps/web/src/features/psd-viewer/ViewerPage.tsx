@@ -578,7 +578,13 @@ function OpenFile({
             </button>
           )}
           {viewer ? (
-            <Panels viewer={viewer} texts={texts} file={file} linkOf={pictureOf} onDownload={downloadPicture} />
+            <Panels
+              viewer={viewer}
+              texts={texts}
+              file={file}
+              linkOf={pictureOf}
+              onDownload={downloadPicture}
+            />
           ) : (
             <FileSection file={file} />
           )}
