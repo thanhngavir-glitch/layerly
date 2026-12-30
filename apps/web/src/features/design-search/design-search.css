@@ -137,5 +137,5 @@
 .find mark {
   border-radius: 2px;
   background: color-mix(in srgb, var(--warning) 40%, transparent);
-  color: inherit;
+  color: var(--text);
 }
