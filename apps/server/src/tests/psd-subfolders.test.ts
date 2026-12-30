@@ -535,6 +535,46 @@ describe('two people at once', () => {
     expect([left, right].sort()).toEqual([0, 8]);
   });
 
+  it('replace a file that is just moved or renamed, and the new content stays where it was sent', async () => {
+    const [from, to] = [await folderIn(undefined), await folderIn(undefined)];
+    for (const change of [{ projectId: to }, { name: 'b.psd' }]) {
+      const file = await add(from, 'a.psd');
+      const hash = await store();
+      const finish = await unfinished((tx) =>
+        tx.update(psdAssets).set(change).where(eq(psdAssets.id, file.id)),
+      );
+      const upload = { name: 'a.psd', hash, onConflict: 'replace' };
+      const answer = call('POST', `/projects/${from}/psds`, upload);
+      await someoneWaits();
+      await finish();
+      const sent = await made<Named>(answer);
+      expect(sent.id).not.toBe(file.id);
+      expect((await call('GET', `/psds/${sent.id}`)).body).toMatchObject({
+        ...{ projectId: from, name: 'a.psd', hash },
+      });
+      expect((await call('GET', `/psds/${file.id}`)).body).toMatchObject({
+        ...{ projectId: from, name: 'a.psd', hash: file.hash },
+        ...change,
+      });
+      await made(call('DELETE', `/psds/${sent.id}`));
+    }
+  });
+
+  it('save a file that is just moved, and the version goes with it', async () => {
+    const [from, to] = [await folderIn(undefined), await folderIn(undefined)];
+    const file = await add(from, 'a.psd');
+    const hash = await store();
+    const finish = await unfinished((tx) =>
+      tx.update(psdAssets).set({ projectId: to }).where(eq(psdAssets.id, file.id)),
+    );
+    const answer = call('POST', `/psds/${file.id}/versions`, { hash, base: file.hash, older: [] });
+    await someoneWaits();
+    await finish();
+    await made(answer);
+    expect((await look(from)).psds).toEqual([]);
+    expect((await look(to)).psds).toMatchObject([{ id: file.id, name: 'a.psd', hash }]);
+  });
+
   it('delete a file while it is moved, and it stays deleted', async () => {
     const [from, to] = [await folderIn(undefined), await folderIn(undefined)];
     const file = await add(from);

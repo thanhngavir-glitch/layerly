@@ -29,6 +29,7 @@ import {
   PsdVersions,
   type Basis,
   type NewVersion,
+  type Place,
   type SavedVersion,
   type VersionLimits,
 } from './versions.js';
@@ -319,8 +320,9 @@ export class PsdLibrary {
       const taken = await this.findByName(projectId, name);
       if (taken && !onConflict) return { taken };
       if (taken && onConflict === 'replace') {
-        const saved = await this.addVersion(taken, { hash, size, userId, source: 'upload' });
-        // It was deleted a moment ago, so the name is free now.
+        const version: NewVersion = { hash, size, userId, source: 'upload' };
+        const saved = await this.addVersion(taken, version, undefined, { projectId, name });
+        // It was deleted, moved or renamed a moment ago, so the name may be free now.
         if (!saved) continue;
         return { asset: saved.asset };
       }
@@ -334,14 +336,16 @@ export class PsdLibrary {
 
   /**
    * Adds a version of a file and tells the people who follow it. `basis` is what a linked
-   * computer knows about it. Returns nothing when the file is gone.
+   * computer knows about it. Returns nothing when the file is gone, or is not in the `place` that
+   * was given.
    */
   async addVersion(
     { id }: PsdAsset,
     file: NewVersion,
     basis?: Basis,
+    place?: Place,
   ): Promise<SavedVersion | undefined> {
-    return this.publish(await this.versions.save(id, file, basis), file.userId);
+    return this.publish(await this.versions.save(id, file, basis, place), file.userId);
   }
 
   async restoreVersion(
