@@ -1,5 +1,6 @@
 import { fakePlane, OTHER_TASK_ID, PLANE_KEY } from '../../apps/server/src/tests/fake-plane.js';
 import { expect, test, type Person } from './app.js';
+import { pasted } from './clipboard.js';
 import { openInViewer, psd } from './psd.js';
 import { PASSWORD, Share } from './share.js';
 import { fakeSso, PRIVATE_KEY } from './vtc-sso.js';
@@ -246,6 +247,8 @@ test.describe('links to tasks of Plane', () => {
     await linkTo(anna, 'EX-42');
     await linkTo(anna, 'EX-43');
     await expect(labels(anna)).toHaveText(['EX-42', 'EX-43']);
+    await section(anna).getByRole('button', { name: 'Copy name of EX-43' }).click();
+    await expect.poll(() => pasted(anna)).toMatch(/^EX-43 .+/);
     const removed = plane.links.find(({ taskId }) => taskId === OTHER_TASK_ID)!.url;
 
     await section(anna).getByRole('button', { name: 'Remove link to EX-43' }).click();

@@ -9,6 +9,7 @@ import {
   type MadeSpine,
 } from '../../packages/engine/effects/src/samples.js';
 import type { Person } from './app.js';
+import { pasted } from './clipboard.js';
 import {
   BLUE,
   box,
@@ -650,6 +651,8 @@ test('an effect is a row between the layers and can be dragged there', async ({
   await row(dev, GLOW).click({ button: 'right' });
   await expect(dev.page.getByRole('menuitem', { name: 'Export' })).toBeVisible();
   await expect(dev.page.getByRole('menuitem', { name: /^(Send|Bring)/ })).toHaveCount(0);
+  await dev.page.getByRole('menuitem', { name: 'Copy name' }).click();
+  await expect.poll(() => pasted(dev)).toBe('glow');
 });
 
 test('an effect goes one visible layer down or up, by menu and by keys', async ({

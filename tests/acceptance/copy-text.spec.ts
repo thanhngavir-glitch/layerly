@@ -1,28 +1,12 @@
 import type { Locator } from '@playwright/test';
 import { makeText } from '../../packages/engine/io/psd/src/samples.js';
 import type { Person } from './app.js';
+import { pasted } from './clipboard.js';
 import { box, clickAt, expect, openInViewer, place, psd, WHITE, type Folder } from './psd.js';
 import { composer, items, messages, send, stateOf, tab, test, tool } from './psd-comments.js';
 
 const TITLE = 'Phần thưởng\nmỗi ngày';
 
-/** What another program would get: the text that pasting puts into a plain field. */
-async function pasted({ page }: Person): Promise<string> {
-  await page.evaluate(() => {
-    const field = document.createElement('textarea');
-    field.id = 'other-program';
-    field.style.cssText = 'position:fixed;top:0;left:0;z-index:9999';
-    document.body.append(field);
-    field.focus();
-  });
-  await page.keyboard.press('ControlOrMeta+v');
-  const field = page.locator('#other-program');
-  // Without any text the field stays empty, so there is nothing to wait for.
-  await page.waitForTimeout(150);
-  const text = await field.inputValue();
-  await field.evaluate((element) => element.remove());
-  return text;
-}
 /** The text of the range, because Firefox can give none for the selection itself. */
 const marked = ({ page }: Person) =>
   page.evaluate(() => {
@@ -34,6 +18,8 @@ const notice = ({ page }: Person, text: string) =>
 
 /** Pulls with the mouse from the start of an element to its end. */
 async function pullAcross({ page }: Person, target: Locator): Promise<void> {
+  // Waits until it stands still, because dialogs slide in.
+  await target.hover();
   const { x, y, width, height } = (await target.boundingBox())!;
   await page.mouse.move(x + 1, y + height / 2);
   await page.mouse.down();
@@ -112,6 +98,13 @@ test('a frame gives the words in it, and a part of an edited text is copied as u
   await first.press('ControlOrMeta+c');
   expect(await pasted(first)).toBe('');
 
+  // A text that is selected along with its frame is not said twice.
+  await first.layer('Frame 1').or(first.layer('Frame')).first().click();
+  await first.layer('Mua ngay').click({ modifiers: ['ControlOrMeta'] });
+  await first.layer('Mua ngay').click({ button: 'right' });
+  await copyEntry(first).click();
+  await expect.poll(() => pasted(first)).toBe('Cửa hàng\nMua ngay');
+
   await first.canvas.focus();
   await first.press('t');
   await first.click([600, 300]);
@@ -145,8 +138,18 @@ test('everybody finds "Copy text" and "Copy name" in the menus of the editor', a
   await menuItem(dev, 'Copy name').click();
   await expect.poll(() => pasted(dev)).toBe('Page 1');
 
-  // Nothing to copy from a rectangle.
+  await dev.page.locator('.file-head__name').click();
+  const name = await dev.page.locator('.file-head__name span').innerText();
+  await menuItem(dev, 'Copy name').click();
+  await expect.poll(() => pasted(dev)).toBe(name);
+
+  // Nothing to copy from a rectangle, but its colour can be taken along.
   await first.draw('r', [300, 100], [360, 160]);
+  const color = await first.field('Fill hex').inputValue();
+  expect(color).toMatch(/^[0-9A-F]{6}$/);
+  await first.field('Fill hex').dblclick();
+  await first.press('ControlOrMeta+c');
+  expect(await pasted(first)).toBe(color);
   await first.layer('Rectangle').click({ button: 'right' });
   await expect(menuItem(first, 'Copy name')).toBeVisible();
   await expect(copyEntry(first)).toHaveCount(0);
@@ -373,6 +376,12 @@ test('nothing is marked by accident', async ({ first, folder }) => {
   await title.locator('.layer__name').dblclick();
   expect(await marked(first)).toBe('');
 
+  // Headings are no texts to take along.
+  await pullAcross(first, page.locator('.rp .ps__title').first());
+  expect(await marked(first)).toBe('');
+  await pullAcross(first, page.locator('.lp [class*="title"]').first());
+  expect(await marked(first)).toBe('');
+
   // Pulling at a number.
   const field = page.locator('.rp .field', { has: page.getByLabel('X position', { exact: true }) });
   const lead = (await field.locator('[data-scrub]').boundingBox())!;
@@ -385,11 +394,20 @@ test('nothing is marked by accident', async ({ first, folder }) => {
   expect(await marked(first)).toBe('');
 });
 
-test('the page of an older version lets people take its texts along', async ({
-  first,
-  folder,
-}) => {
+test('the page of an older version lets people take its texts along', async ({ first, folder }) => {
   await openInViewer(first, folder, texts('old.psd'));
+  await first.page.locator('.file-head__name').click();
+  await menuItem(first, 'Copy name').click();
+  await expect.poll(() => pasted(first)).toBe('old.psd');
+  await first.page.goto('/psd/reviews');
+  await first.page
+    .locator('.review-row', { hasText: 'old.psd' })
+    .first()
+    .click({ button: 'right' });
+  await menuItem(first, 'Copy name').click();
+  await expect(notice(first, 'Name copied')).toBeVisible();
+  await expect.poll(() => pasted(first)).toBe('old.psd');
+
   const { id, versions } = await stateOf(first, folder);
   await first.page.goto(`/psd/${id}/versions/00000000-0000-4000-8000-000000000000`);
   await pullAcross(first, first.page.locator('.file-head__name span'));

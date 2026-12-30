@@ -3,6 +3,7 @@ import {
   EditorController,
   isMac,
   Signal,
+  topmost,
   type ClipboardContent,
   type ClipboardPort,
   type EditorSettings,
@@ -172,7 +173,7 @@ export class EditorSession {
   /** What people read in these layers, also in the ones that are pictures of a PSD. */
   wordsOf(ids: readonly string[]): string[] {
     const { scene, store } = this.controller;
-    return wordsIn(scene, ids, (id) => {
+    return wordsIn(scene, topmost(scene, ids), (id) => {
       const entry = this.psd.entryOf(id);
       if (!entry || entry.texts.length === 0) return undefined;
       return Object.values(wordsOf(store, entry, id)).map(showBreaks);
