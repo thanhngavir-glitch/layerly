@@ -400,14 +400,7 @@ export class RoomManager {
     await this.opening.get(fileId)?.catch(() => undefined);
     const room = this.rooms.get(fileId);
     if (!room) return;
-    this.forget(room, (client) => {
-      this.send(client.socket, {
-        type: 'error',
-        code: 'NOT_FOUND',
-        message: 'This file no longer exists.',
-      });
-      client.socket.close(1008, 'file deleted');
-    });
+    this.forget(room, (client) => this.refuse(client.socket));
   }
 
   /**
@@ -423,7 +416,7 @@ export class RoomManager {
     }
   }
 
-  /** Says the same whether there is no such file or it is not for this person. */
+  /** Says the same whether a file is not there, was just deleted, or is not for this person. */
   private refuse(socket: SocketLike): void {
     this.send(socket, { type: 'error', code: 'NOT_FOUND', message: 'This file no longer exists.' });
     socket.close(1008, 'file not found');

@@ -231,6 +231,32 @@ describe('a private file for everybody else', () => {
     expect(threads[0].comments).toHaveLength(1);
   });
 
+  it('is in no list, although they had it open and were named in it', async () => {
+    const theirs = [await connect(other), await connect(admin)];
+    await Promise.all(theirs.map(({ has }) => has('sync')));
+    for (const who of [other, admin]) await call(who, 'GET', `/files/${fileId}`);
+    const mentions = [other.id, admin.id];
+    const body = 'Look, @other and @admin';
+    await call(owner, 'POST', `/files/${fileId}/comments`, { ...PLACE, body, mentions });
+    // Every address without a parameter, also those that are added later.
+    const lists = app.routes.filter(
+      ({ method, url }) => method === 'GET' && /^\/api\/(?!auth\/)[^:*]+$/.test(url),
+    );
+    expect(lists.length).toBeGreaterThan(5);
+    const showing = async (who: Person) => {
+      const answers = await Promise.all(
+        lists.map(async ({ url }) => ({ url, text: (await call(who, 'GET', url.slice(4))).text })),
+      );
+      return answers
+        .filter(({ text }) => text.includes(fileId) || text.includes('Secret poster'))
+        .map(({ url }) => url);
+    };
+    for (const who of [other, admin]) expect(await showing(who)).toContain('/api/notifications');
+    await setPrivate(true);
+    for (const who of [other, admin]) expect(await showing(who)).toEqual([]);
+    expect(await showing(owner)).toContain('/api/files');
+  });
+
   it('offers nobody to mention, and keeps its news back until it is public again', async () => {
     const comments = `/files/${fileId}/comments`;
     const mentions = [other.id];
@@ -354,6 +380,15 @@ describe('the realtime connection of a private file', () => {
     const again = await connect(other);
     await again.has('sync');
     expect(await names()).toEqual(expect.arrayContaining(['Mine', 'Theirs']));
+  });
+
+  it('ends in the same way when the file is deleted', async () => {
+    const [mine, theirs] = [await connect(owner), await connect(other)];
+    await Promise.all([mine.has('sync'), theirs.has('sync')]);
+    await setPrivate(true);
+    await call(owner, 'DELETE', `/files/${fileId}`);
+    expect(await mine.closed).toEqual(await theirs.closed);
+    expect(mine.messages.at(-1)).toEqual(theirs.messages.at(-1));
   });
 
   it('does not let anybody slip in while the file becomes private', async () => {
