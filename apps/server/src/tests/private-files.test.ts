@@ -308,7 +308,9 @@ describe('names of private files in Plane', () => {
     plane.onCall = async ({ method }) => {
       if (method !== 'POST') return;
       plane.onCall = undefined;
+      // The new name is there before the first request goes on and brings the old one.
       await setPrivate(true);
+      await vi.waitFor(() => expect(nameInPlane()).toEqual(['Private design']));
     };
     await call(owner, 'POST', `/files/${fileId}/plane-links`, { ...TASK, nodeId: '1@2', name: 'Shop' });
     await vi.waitFor(() => expect(nameInPlane()).toEqual(['Private design']));
