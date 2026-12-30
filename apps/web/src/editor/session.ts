@@ -7,16 +7,19 @@ import {
   type ClipboardPort,
   type EditorSettings,
 } from '@design-studio/editor-engine';
+import { showBreaks, wordsOf } from '@design-studio/psd-design';
 import type { SceneDiff } from '@design-studio/renderer-api';
 import type { CanvasKitRenderer } from '@design-studio/renderer-canvaskit';
 import type { User } from '../app/store.js';
 import { PlaneLinks } from '../features/plane/plane-links.js';
 import { PsdLink } from '../features/psd-design/psd-link.js';
+import { textsCopied } from '../ui/copy-text.js';
 import { theme } from '../ui/theme.js';
 import { showToast } from '../ui/Toast.js';
 import { Comments } from './comments.js';
 import { hostActions } from './host-actions.js';
 import { listenToKeyboard } from './keyboard-input.js';
+import { wordsIn } from './layer-words.js';
 import { readPalette } from './overlay-palette.js';
 import { claimSystemClipboard } from './system-clipboard.js';
 import { saveThumbnail } from './thumbnail.js';
@@ -43,6 +46,8 @@ const SEND_LIMIT_MS = 15_000;
 class SharedClipboard implements ClipboardPort {
   private own?: { content: ClipboardContent; stored: string | null };
 
+  constructor(private readonly wordsOf: (ids: readonly string[]) => string[]) {}
+
   read(): ClipboardContent | undefined {
     const stored = localStorage.getItem(CLIPBOARD_KEY);
     if (this.own && this.own.stored === stored) return this.own.content;
@@ -54,7 +59,8 @@ class SharedClipboard implements ClipboardPort {
   }
 
   write(content: ClipboardContent): void {
-    claimSystemClipboard();
+    const words = this.wordsOf(content.sourceIds);
+    if (claimSystemClipboard(words) && words.length > 0) showToast(textsCopied(words.length));
     try {
       localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(content));
     } catch {
@@ -111,7 +117,7 @@ export class EditorSession {
     user: User,
   ) {
     this.controller = new EditorController(DocumentStore.replica(), {
-      clipboard: new SharedClipboard(),
+      clipboard: new SharedClipboard((ids) => this.wordsOf(ids)),
       settings: storedSettings(user.id),
     });
     const { controller } = this;
@@ -161,6 +167,16 @@ export class EditorSession {
       );
     this.listen(user.id);
     this.client.start();
+  }
+
+  /** What people read in these layers, also in the ones that are pictures of a PSD. */
+  wordsOf(ids: readonly string[]): string[] {
+    const { scene, store } = this.controller;
+    return wordsIn(scene, ids, (id) => {
+      const entry = this.psd.entryOf(id);
+      if (!entry || entry.texts.length === 0) return undefined;
+      return Object.values(wordsOf(store, entry, id)).map(showBreaks);
+    });
   }
 
   dispose(): void {

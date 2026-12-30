@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { toClipboard } from './copy-text.js';
 import { showToast } from './Toast.js';
 
 /** A text that is there to be copied, like a link. Without a value it is still on its way. */
@@ -16,12 +17,10 @@ export function CopyField({
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [isCopied, setCopied] = useState(false);
-  const copy = () => {
+  const copy = async () => {
     input.current!.select();
-    navigator.clipboard.writeText(value!).then(
-      () => setCopied(true),
-      () => showToast('Copy the selected link with ⌘C'),
-    );
+    if (await toClipboard(value!)) setCopied(true);
+    else showToast('Copy the selected link with ⌘C');
   };
   return (
     <div className="copy-field">
@@ -43,7 +42,7 @@ export function CopyField({
           className="btn btn--primary btn--md"
           type="button"
           disabled={value === undefined}
-          onClick={copy}
+          onClick={() => void copy()}
         >
           {isCopied ? 'Copied' : button}
         </button>
