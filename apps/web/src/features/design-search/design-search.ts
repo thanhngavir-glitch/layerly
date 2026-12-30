@@ -75,6 +75,8 @@ export class DesignSearch {
 
   /** Goes to the active result, and from there to the next or the previous one. */
   step(direction: 1 | -1): void {
+    // Whoever types quickly does not have to wait until a large design has been read.
+    if (!this.state.value.pages && this.index?.refresh()) this.renew();
     const { active } = this.state.value;
     if (direction < 0 || active === this.visited) this.move(direction);
     const next = this.state.value.active;

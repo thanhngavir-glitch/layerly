@@ -20,6 +20,7 @@ Muốn thử trang đăng nhập, dùng một trong năm email trên với mật
 - **Làm việc cùng nhau:** thay đổi, cursor và vùng chọn của người khác hiện ngay; trạng thái Saved/Saving/Offline.
 - **Vẽ và sắp xếp:** Move/Hand/Scale, Frame/Section, Rectangle/Line/Arrow/Ellipse/Polygon/Star, resize, xoay, lật, căn lề, fill/stroke, khung cắt nội dung, group, Layers dạng cây có kéo thả, nhiều page, undo/redo, copy/paste.
 - **Vẽ nhiều hình liên tiếp:** bấm đúp một công cụ vẽ trên thanh công cụ để khóa nó (nút hiện hình ổ khóa); `V`, `Esc` hoặc chọn công cụ khác thì mở khóa. Muốn luôn như vậy, bật **Preferences > Keep tool selected after use** (mặc định tắt, nhớ theo từng người trên máy đó). Text, Pen và Comment không theo cài đặt này.
+- **Tìm chữ và layer:** bấm **Find text and layers** ở đầu panel trái hoặc `⌘F`. Tìm chữ trong text và tên layer trên mọi page, kể cả chữ trong instance và layer lấy từ PSD; không cần gõ dấu hay chữ hoa. `↑` `↓` để chọn, `Enter` và `⇧Enter` để đi tới kết quả sau và trước, `Esc` để đóng. Tìm theo tên page thì vẫn dùng kính lúp ở mục **Pages**.
 - **Phóng to, thu nhỏ:** `⌘` + lăn chuột hoặc chụm hai ngón trên trackpad, cùng độ nhạy ở editor và trang PSD. Trong editor, bật **Preferences > Zoom with scroll wheel** thì lăn chuột không cần `⌘`.
 - **Ảnh:** `⇧⌘K`, kéo thả hoặc dán PNG, JPG, WebP, GIF; chế độ Fill, Fit, Crop, Tile trong color picker.
 - **Chữ:** phím `T`, gõ tiếng Việt, định dạng từng đoạn; font Inter, Be Vietnam Pro, Noto Sans và Noto Color Emoji được phục vụ từ chính app.

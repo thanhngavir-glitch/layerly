@@ -60,6 +60,15 @@ describe('going through results', () => {
     expect(ask('qua')).toEqual([d, a, b, c]);
   });
 
+  it('goes to a result also when Enter comes before the design has been read', () => {
+    const { add, one, search, selected } = editor();
+    const text = add('TEXT', one, { characters: 'Kho báu' });
+    search.open();
+    search.setQuery('kho bau');
+    search.step(1);
+    expect(selected()).toEqual([text]);
+  });
+
   it('lets the arrow keys choose without going, and Enter goes there', () => {
     const { add, one, search, ask, selected, active } = editor();
     const [c, b, a] = ['c', 'b', 'a'].map((name) => add('FRAME', one, { name: `Ô ${name}` }));
