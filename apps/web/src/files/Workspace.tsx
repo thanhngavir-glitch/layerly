@@ -8,6 +8,7 @@ import { Icon, Logo, type IconName } from '../ui/Icon.js';
 import { toggleMenu } from '../ui/Menu.js';
 import { REVIEWS_PATH } from '../features/psd-library/library.js';
 import { FilesButton } from '../features/psd-sync/index.js';
+import { Crumbs, type Crumb } from './Crumbs.js';
 import { NotificationBell } from './NotificationBell.js';
 import { usePage } from '../ui/use-page.js';
 
@@ -21,8 +22,8 @@ export function Workspace({
   children,
 }: {
   crumb: string;
-  /** The page above this one, shown in front of its name. */
-  parent?: { label: string; path: string };
+  /** The page above this one, or all of them from the top, shown in front of its name. */
+  parent?: Crumb | Crumb[];
   actions?: ReactNode;
   search?: { value: string; onChange: (value: string) => void };
   page: 'files' | 'psd' | 'reviews' | 'accounts' | 'plugins';
@@ -85,24 +86,7 @@ export function Workspace({
       </nav>
       <main className="fb-main">
         <header className="fb-top">
-          <h1 className="crumb">
-            {parent && (
-              <>
-                <a
-                  href={parent.path}
-                  onClick={(event) => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey) return;
-                    event.preventDefault();
-                    navigate(parent.path);
-                  }}
-                >
-                  {parent.label}
-                </a>
-                <span aria-hidden="true">/</span>
-              </>
-            )}
-            <span className="cur">{crumb}</span>
-          </h1>
+          <Crumbs parents={[parent ?? []].flat()} name={crumb} />
           <div className="fb-actions">
             <FilesButton />
             <NotificationBell />

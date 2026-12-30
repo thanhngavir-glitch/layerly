@@ -46,7 +46,7 @@ Mỗi tài khoản có một vai trò. Admin chọn ở cột **Role** của tra
 | Mở góp ý mới, ở file thiết kế và ở file PSD                  | có              | có       | có       | có      |         |
 | Trả lời, đánh dấu đã xong, mở lại góp ý                      | có              | có       | có       | có      | có      |
 | Xóa góp ý của người khác                                     | có              | có       | có       |         |         |
-| Tải lên, lưu bản mới, khôi phục, đổi tên, xóa trong kho PSD  | có              | có       | có       |         | có      |
+| Tải lên, lưu bản mới, khôi phục, đổi tên, chuyển, xóa ở kho  | có              | có       | có       |         | có      |
 | Lưu file thiết kế vào PSD (**Save to PSD**)                  | có              | có       | có       |         | có      |
 | Thêm, sửa, xóa hiệu ứng động trên PSD                        | có              | có       | có       |         | có      |
 | Xem và export hiệu ứng động                                  | có              | có       | có       | có      | có      |
@@ -109,6 +109,20 @@ Trên trang xem PSD có thể sắp xếp lại layer để xuất ảnh theo ý
 Layer có biểu tượng khóa là layer bị khóa trong Photoshop. Kéo trên canvas và phím mũi tên không làm nó di chuyển, nhưng X, Y thì có.
 
 Kéo ra Desktop chỉ có trên Chrome, Edge và các trình duyệt cùng nhân, mỗi lần một layer hoặc group. Trình duyệt khác dùng nút tải trên thẻ ảnh. Group đã bị sắp xếp hoặc ẩn/hiện bên trong cũng chỉ tải bằng nút, vì ảnh phải ghép lại trước.
+
+### Folder con và chuyển file
+
+Trong một folder, bấm **New folder** để tạo folder con, tối đa 8 cấp. Trang folder hiện folder con trước, file sau; đường dẫn ở đầu trang (PSD Library / A / B) bấm được từng phần. Trang đầu của kho chỉ hiện folder ngoài cùng, số file và ảnh bìa tính cả những gì nằm trong folder con. Ô tìm kiếm ở trang đầu tìm được folder ở mọi cấp.
+
+| Muốn                               | Cách làm                                                                                           |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Chọn nhiều file                    | ⌘ (Ctrl trên Windows) rồi bấm từng file, ⇧ để chọn một dãy, ⌘A để chọn hết. Esc để bỏ chọn.        |
+| Chuyển file sang folder khác       | Menu của file hoặc nút trên thanh chọn, **Move to…**. Hoặc kéo file thả lên một folder ở trang đó. |
+| Tải file từ máy vào một folder con | Thả file lên folder con đó, hoặc mở nó rồi thả vào trang.                                          |
+
+File chuyển đi giữ nguyên phiên bản, góp ý, hiệu ứng, file đã nối trên máy, file thiết kế, liên kết Plane và địa chỉ. Nếu folder kia đã có file trùng tên thì chưa file nào được chuyển: bạn chọn giữ cả hai (file chuyển đến được thêm số), chỉ chuyển các file khác, hoặc thôi. App không bao giờ ghi đè.
+
+Xóa một folder thì mọi thứ bên trong bị ẩn theo, ở mọi cấp, và hiện lại khi khôi phục. Thứ gì đã bị xóa riêng từ trước thì vẫn ở trạng thái xóa. Chưa chuyển được một folder vào folder khác.
 
 ### Sửa bằng Photoshop, cả team tự cập nhật
 

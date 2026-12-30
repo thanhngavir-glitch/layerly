@@ -95,10 +95,10 @@ function watch(engine: SyncEngine, signal: AbortSignal): Promise<void> {
       stopLibrary?.();
       stopLibrary = undefined;
     } else
-      stopLibrary ??= watchLibrary(({ projectId, about }) => {
+      stopLibrary ??= watchLibrary(({ projectId, others = [], about }) => {
         // What people write about a file never changes it.
         if (about) return;
-        if (projectId) void engine.check(projectId).catch(() => undefined);
+        if (projectId) void engine.check(projectId, ...others).catch(() => undefined);
         else checkEverything();
       });
     const key = [...links, ...folders].map(({ id }) => id).join();

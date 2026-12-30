@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
-import { projects } from '../projects/tables.js';
+import { isInSight } from '../projects/index.js';
 import { StorageError } from '../../storage/index.js';
 import { ProcessingError, runWorker, type WorkerLimits } from './run-worker.js';
 import type { PsdStorage } from './storage.js';
@@ -109,17 +109,16 @@ export class PsdQueue {
       const [next] = await tx
         .select({ id: psdAssets.id })
         .from(psdAssets)
-        .innerJoin(projects, eq(projects.id, psdAssets.projectId))
         .where(
           and(
             eq(psdAssets.status, 'queued'),
             isNull(psdAssets.deletedAt),
-            isNull(projects.deletedAt),
+            isInSight(psdAssets.projectId),
           ),
         )
         .orderBy(asc(psdAssets.updatedAt))
         .limit(1)
-        .for('update', { of: psdAssets, skipLocked: true });
+        .for('update', { skipLocked: true });
       if (!next) return undefined;
       const rows = await tx
         .update(psdAssets)

@@ -231,10 +231,12 @@ export class TestLibrary implements SyncServer {
   private newest(hash: string): TestVersion {
     return this.versions.filter((version) => version.hash === hash).at(-1)!;
   }
+  /** Changes when somebody moves the file. */
+  projectId = 'project';
   psd(): PsdFile {
     const version = this.newest(this.head).number;
     return {
-      ...{ id: 'psd', projectId: 'project', name: 'a.psd', hash: this.head, version },
+      ...{ id: 'psd', projectId: this.projectId, name: 'a.psd', hash: this.head, version },
       ...{ size: this.blobs.get(this.head)!.length, status: this.status, error: null },
       ...{ width: 8, height: 8, layerCount: 1, groupCount: 0, createdAt: '', role: 'editor' },
       ...{ uploader: null, editors: [], openComments: 0, effectCount: 0 },
