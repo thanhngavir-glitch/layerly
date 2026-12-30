@@ -84,17 +84,24 @@ test('the end of a long path stays in sight, and its middle is in a menu', async
   folder,
 }) => {
   const { page } = first;
-  await page.setViewportSize({ width: 900, height: 600 });
   let deepest = folder;
   for (const name of ['A folder with a long name', 'Another one', 'Popups', 'Buttons'])
     deepest = await makeFolder(first, name, deepest);
   await openFolder(first, deepest);
   await expect(crumbs(first)).toHaveText('PSD Library//Another one/Popups/Buttons');
-  await expect(crumbs(first).getByText('Buttons')).toBeInViewport({ ratio: 1 });
-  await page.getByRole('button', { name: 'Folders in between' }).click();
-  await expect(page.getByRole('menuitem')).toHaveText([folder.name, 'A folder with a long name']);
+  const above = ['PSD Library', folder.name, 'A folder with a long name', 'Another one', 'Popups'];
+  // With less room only the menu is left of the way back, and it still has all of it.
+  for (const width of [1280, 900, 800]) {
+    await page.setViewportSize({ width, height: 600 });
+    await expect(crumbs(first).getByText('Buttons')).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Folders above' }).click();
+    await expect(page.getByRole('menuitem')).toHaveText(above);
+    await first.press('Escape');
+  }
+  await page.getByRole('button', { name: 'Folders above' }).click();
   await choose(first, folder.name);
   await expect(crumbs(first)).toHaveText(`PSD Library/${folder.name}`);
+  await expect(page.getByRole('link', { name: 'PSD Library' })).toBeInViewport();
 });
 
 test('a file goes to another folder from its menu, with only the keyboard', async ({
@@ -135,15 +142,20 @@ test('a file goes to another folder from its menu, with only the keyboard', asyn
   await expect(crumbs(first)).toHaveText(`PSD Library/${folder.name}/Inside`);
 });
 
-test('several files are dragged onto a folder, and another person sees it', async ({
+test('several files are dragged onto a folder, and people in both folders see it', async ({
   first,
   second,
+  visit,
   folder,
   filled,
 }) => {
   const inside = await filled(folder, 'a.psd', 'b.psd', 'c.psd', 'd.psd');
   await openFolder(second, inside);
   await mark(second);
+  const third = await visit({ signInAs: 3 });
+  await openFolder(third, folder);
+  await expect(card(third, 'a.psd')).toBeVisible();
+  await mark(third);
   await first.page.getByRole('button', { name: 'Sort by: Last added' }).click();
   await first.page.getByRole('menuitemcheckbox', { name: 'Alphabetical' }).click();
   await card(first, 'a.psd').click();
@@ -159,13 +171,18 @@ test('several files are dragged onto a folder, and another person sees it', asyn
   await expect(folderCard(first, 'Inside')).toContainText('2 files');
   await expect(card(second, 'a.psd')).toBeVisible();
   await expect(card(second, 'c.psd')).toBeVisible();
+  // So does somebody who looks at the folder that they came from.
+  await expect(card(third, 'a.psd')).toHaveCount(0);
+  await expect(card(third, 'c.psd')).toHaveCount(0);
+  await expect(card(third, 'b.psd')).toBeVisible();
+  await expect(folderCard(third, 'Inside')).toContainText('2 files');
 
   // One that is not selected goes alone.
   await card(first, 'b.psd').click();
   await card(first, 'd.psd').dragTo(folderCard(first, 'Inside'));
   await expect(card(second, 'd.psd')).toBeVisible();
   await expect(card(first, 'b.psd')).toBeVisible();
-  expect(await isMarked(second)).toBe(true);
+  expect([await isMarked(second), await isMarked(third)]).toEqual([true, true]);
 });
 
 test('a name that is in use in the other folder is never written over', async ({

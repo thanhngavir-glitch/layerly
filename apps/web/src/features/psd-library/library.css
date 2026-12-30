@@ -159,21 +159,6 @@ body.editor .psd-uploads {
 .drop-area .row {
   user-select: none;
 }
-.fb-top .crumb > a,
-.fb-top .crumb > .cur {
-  min-width: 2em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.fb-top .crumb > .cur {
-  flex-shrink: 0.25;
-  min-width: 5em;
-  margin-right: auto;
-}
-/* When there is no room for all of it, the end stays in sight */
-.fb-top .crumb {
-  justify-content: flex-end;
-}
 /* What the pointer carries when several files are dragged */
 .drag-count {
   position: fixed;
