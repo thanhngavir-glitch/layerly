@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -31,7 +31,6 @@ type Summary = Named & {
 type Content = { path: Named[]; folders: Summary[]; below: string[]; psds: Named[] };
 type Reply = { status: number; body: any };
 
-const sha256 = (content: Uint8Array) => createHash('sha256').update(content).digest('hex');
 let seed = 0;
 const makeFile = () => {
   seed += 1;
