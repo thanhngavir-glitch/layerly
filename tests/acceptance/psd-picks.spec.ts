@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Person } from './app.js';
+import { pasted } from './clipboard.js';
 import {
   BLUE,
   box,
@@ -83,6 +84,9 @@ test('a lead picks a version from the list of files that wait, and everybody see
     .getByRole('button')
     .filter({ hasText: folder.name });
   await expect(waiting).toContainText('2 old versions');
+  await waiting.click({ button: 'right' });
+  await lead.page.getByRole('menuitem', { name: 'Copy name' }).click();
+  await expect.poll(() => pasted(lead)).toBe('a.psd');
   await waiting.click();
   await version(lead, 3).click();
   await button(lead, 'Pick this version').click();

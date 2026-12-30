@@ -31,6 +31,7 @@ export function NumberField(props: NumberFieldProps) {
   const shown = value === undefined ? '' : `${formatNumber(value, decimals)}${suffix}`;
 
   const commit = (next: number) => {
+    if (disabled) return;
     const factor = 10 ** Math.max(decimals, 2);
     onCommit(Math.round(Math.max(min, Math.min(max, next)) * factor) / factor);
   };
@@ -101,7 +102,8 @@ export function NumberField(props: NumberFieldProps) {
         autoComplete="off"
         spellCheck={false}
         onFocus={(event) => {
-          setDraft(shown);
+          // A fixed number goes on showing what others make of it.
+          if (!disabled) setDraft(shown);
           event.currentTarget.select();
         }}
         onChange={(event) => {
@@ -126,7 +128,6 @@ export function NumberField(props: NumberFieldProps) {
             requestAnimationFrame(() => input.blur());
           } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
             event.preventDefault();
-            if (disabled) return;
             const from = (draft === undefined ? value : evaluate(draft)) ?? value ?? 0;
             const change = step * (event.shiftKey ? 10 : 1) * (event.key === 'ArrowUp' ? 1 : -1);
             commit(from + change);

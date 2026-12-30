@@ -326,6 +326,11 @@ test('comments, names and sizes are marked with the mouse, and layers are copied
   await width.focus();
   await first.press('ArrowUp');
   await expect(width).toHaveValue(value);
+  await first.page.mouse.move(x - 8, y + 8);
+  await first.page.mouse.down();
+  await first.page.mouse.move(x + 40, y + 8, { steps: 4 });
+  await first.page.mouse.up();
+  await expect(width).toHaveValue(value);
 
   await first.press('Escape');
   await first.canvas.focus();

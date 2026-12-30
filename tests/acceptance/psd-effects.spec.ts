@@ -411,6 +411,17 @@ test('a developer sees and exports effects, but cannot change them', async ({
   expect(one.look).toMatchObject({ x: 200, y: 150 });
   const refused = await request.patch(`/api/psds/${id}/effects/${one.id}`, { data: { name: 'x' } });
   expect(refused.status()).toBe(403);
+
+  // Somebody who takes the number along sees what others make of it, and does not put it back.
+  const position = dev.field('X position');
+  await position.focus();
+  await expect(position).toHaveValue('80');
+  await effect(artist, 'glow').click();
+  await artist.field('X position').fill('95');
+  await artist.press('Enter');
+  await expect(position).toHaveValue('95');
+  await dev.press('Tab');
+  await expect(position).toHaveValue('95');
 });
 
 test('effects stay when the PSD gets a new version, and say when their layer is gone', async ({
