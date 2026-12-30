@@ -229,11 +229,12 @@ export function FolderPage({ folderId }: { folderId: string }) {
     onDragLeave: (event: DragEvent) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
     },
+    // A folder on the page keeps what is dropped on it to itself.
+    onDropCapture: () => setDropping(false),
     onDrop: (event: DragEvent) => {
       if (!hasFiles(event)) return;
       // Without this the browser would leave the page and open the file.
       event.preventDefault();
-      setDropping(false);
       if (canEdit) void droppedFiles(event.dataTransfer).then(add);
       else if (content) showToast(NO_LIBRARY_CHANGES);
     },
