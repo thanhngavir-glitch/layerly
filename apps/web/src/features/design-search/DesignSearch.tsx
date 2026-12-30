@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from 'react';
-import { iconOf } from '../../editor/layer-icon.js';
+import { iconOf } from '../../editor/LayersSection.js';
 import type { EditorSession } from '../../editor/session.js';
 import { Icon, type IconName } from '../../ui/Icon.js';
 import { useSignal } from '../../ui/use-signal.js';

@@ -91,8 +91,8 @@ export class DesignSearch {
     const { controller } = this;
     // The instance stands in for a layer inside of it that is not there any more.
     this.isGoing = true;
-    const isShown =
-      controller.goToLayer(id) || Boolean(hit.within && controller.goToLayer(hit.within.id));
+    const show = (layer: string) => controller.goToLayer(layer, { isReadable: true });
+    const isShown = show(id) || Boolean(hit.within && show(hit.within.id));
     this.isGoing = false;
     if (isShown) this.visits.publish(this.visits.value + 1);
   }
