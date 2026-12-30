@@ -185,6 +185,7 @@ const OPEN_TO_ALL = [
   'DELETE /api/psds/:psdId/editing',
   'DELETE /api/psds/links/:linkId',
   'POST /api/psds/match',
+  'POST /api/psds/:psdId/opened',
   'POST /api/psds/notices/read',
   'POST /api/psds/:psdId/pictures/keep',
   'POST /api/psds/:psdId/design',
@@ -301,6 +302,8 @@ const abilities: Record<string, Ability> = {
       versions: lookAt('/versions'),
       comments: lookAt('/comments'),
       effects: lookAt('/effects'),
+      'remembering a file': async (who) =>
+        call(who, 'POST', `/psds/${(await newPsd()).id}/opened`),
       'an export of effects': async (who) =>
         call(who, 'GET', (await addedEffect()).replace(/[^/]+$/, 'export')),
       'a download': lookAt('/original'),
