@@ -167,6 +167,7 @@ body.editor .psd-uploads {
 }
 .fb-top .crumb > .cur {
   flex-shrink: 0.25;
+  min-width: 5em;
   margin-right: auto;
 }
 /* When there is no room for all of it, the end stays in sight */
