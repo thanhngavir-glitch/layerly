@@ -29,9 +29,9 @@ Layerly runs in the browser and on your own server. Several people can draw in t
 - **Text** with mixed formatting and self-hosted fonts that cover Vietnamese
 - **Pictures** by drag and drop or paste, with fill, fit, crop and tile
 - **Components** with instances, variants, properties and overrides
+- **Recents** with every design and PSD you opened, also those that somebody shared with you by a link
 - **Comments** pinned to layers, with replies and mentions
 - **Export** to PNG, JPG, SVG and PDF
-- **Recents** with every design and PSD you opened, also those that somebody shared with you by a link
 - **Team roles** that decide who may comment, and who may save to the Photoshop library
 - Command palette, keyboard shortcuts, light and dark theme
 
