@@ -5,6 +5,7 @@ import { useAppStore } from '../app/store.js';
 import { PlaneLabels, SceneLink } from '../features/plane/index.js';
 import { ImportCard, SaveDialogs } from '../features/psd-design/index.js';
 import { filePath } from '../app/links.js';
+import { rememberOpened } from '../files/recents.js';
 import { ShareDialog } from '../ui/ShareDialog.js';
 import { usePage } from '../ui/use-page.js';
 import { useSignal } from '../ui/use-signal.js';
@@ -33,6 +34,7 @@ export default function EditorPage({ fileId }: { fileId: string }) {
     api<FileRecord>(`/api/files/${encodeURIComponent(fileId)}`)
       .then((record) => {
         if (!isActive) return;
+        rememberOpened('files', record.id);
         opened = new EditorSession(record.id, user);
         setFile(record);
         setSession(opened);

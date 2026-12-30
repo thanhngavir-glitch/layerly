@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../../app/api.js';
 import { useMay } from '../../app/roles.js';
 import { navigate, useSearch } from '../../app/router.js';
+import { rememberOpened } from '../../files/recents.js';
 import { timeAgo } from '../../files/relative-time.js';
 import { Icon } from '../../ui/Icon.js';
 import { usePage } from '../../ui/use-page.js';
@@ -86,6 +87,10 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
     comments.open({ threadId: linkedId, bringsIntoView: true });
     go(reviewPath(psdId, versionId));
   }, [content !== undefined, comments.content !== undefined, linkedId, versionId, isFile]);
+  const isOpen = content !== undefined && !isFile;
+  useEffect(() => {
+    if (isOpen) rememberOpened('psds', psdId);
+  }, [isOpen, psdId]);
 
   if (failure && !content)
     return (

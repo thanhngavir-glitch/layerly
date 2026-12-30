@@ -7,6 +7,7 @@ import { holdPage } from '../../app/page-hold.js';
 import { NO_LIBRARY_CHANGES, NO_NEW_COMMENTS, useMay } from '../../app/roles.js';
 import { navigate, useSearch } from '../../app/router.js';
 import { isWriting } from '../../editor/ThreadWindow.js';
+import { rememberOpened } from '../../files/recents.js';
 import { Dialog } from '../../ui/Dialog.js';
 import { Icon } from '../../ui/Icon.js';
 import { toggleMenu, type MenuItem } from '../../ui/Menu.js';
@@ -91,6 +92,8 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
   /** The content that is on the page. */
   const shown = useRef<string>(undefined);
   const show = (next: PsdFile) => {
+    // A new version of what is open already does not count as opening it.
+    if (shown.current === undefined) rememberOpened('psds', next.id);
     // What was written is still there for a comment on the new version.
     if (shown.current !== next.hash && isCommenting.current) comments.close();
     shown.current = next.hash;
