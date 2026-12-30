@@ -4,7 +4,10 @@
  * Depends on tokens.css + components.css.
  */
 
-body.editor { overflow: hidden; background: var(--bg-canvas); user-select: none; }
+body.editor { overflow: hidden; background: var(--bg-canvas); -webkit-user-select: none; user-select: none; }
+/* What people read and want to take along. Buttons in it are still only pressed. */
+body.editor .can-mark { -webkit-user-select: text; user-select: text; cursor: text; }
+body.editor .can-mark :is(button, [role="option"], [draggable="true"]) { -webkit-user-select: none; user-select: none; cursor: default; }
 
 .app {
   display: grid; height: 100vh;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { copyName } from '../ui/copy-text.js';
 import { Icon } from '../ui/Icon.js';
 import { openMenuAt } from '../ui/Menu.js';
 import { RenameInput } from '../ui/RenameInput.js';
@@ -90,6 +91,7 @@ export function PagesSection({ session }: { session: EditorSession }) {
                 event.preventDefault();
                 openMenuAt(event.clientX, event.clientY, [
                   { label: 'Rename', run: () => rename(page.id) },
+                  { label: 'Copy name', run: () => copyName(page.name) },
                   {
                     label: 'Delete',
                     disabled: pages.length < 2,

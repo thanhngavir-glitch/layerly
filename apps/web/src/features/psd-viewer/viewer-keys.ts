@@ -1,3 +1,4 @@
+import { hasMarkedText, unmarkText } from '../../ui/marked-text.js';
 import { showToast } from '../../ui/Toast.js';
 import { copyEffect } from '../psd-effects/effect-menu.js';
 import type { PageEffects } from '../psd-effects/page-effects.js';
@@ -65,6 +66,7 @@ function pressForEffects(effects: PageEffects, event: KeyboardEvent): boolean {
 /** The same keys as in the editor, for what one can do here. Returns whether it was one. */
 function press(
   viewer: PsdViewer,
+  copyWords: () => boolean,
   comments: CommentKeys,
   effects: PageEffects | undefined,
   event: KeyboardEvent,
@@ -77,6 +79,8 @@ function press(
     if (key === '=' || key === '+') return run(() => viewer.zoomStep(1));
     if (key === '-') return run(() => viewer.zoomStep(-1));
     if (key === '0') return run(() => viewer.zoomTo(1));
+    // The browser copies what is marked on the page.
+    if (key.toLowerCase() === 'c' && !shift && !alt) return !hasMarkedText() && copyWords();
     if (key === 'a') return run(() => viewer.selectAll());
     if (key.toLowerCase() === 'z') return run(() => (shift ? steps.redo() : steps.undo()));
     if (key === 'y' && event.ctrlKey) return run(() => steps.redo());
@@ -115,6 +119,8 @@ function press(
 
 export function listenToKeys(
   viewer: PsdViewer,
+  /** Returns false when no text is selected. */
+  copyWords: () => boolean,
   holdSpace: (isHeld: boolean) => void,
   comments: () => CommentKeys,
   effects: () => PageEffects | undefined,
@@ -130,7 +136,7 @@ export function listenToKeys(
       holdSpace(true);
       return;
     }
-    if (press(viewer, comments(), effects(), event)) event.preventDefault();
+    if (press(viewer, copyWords, comments(), effects(), event)) event.preventDefault();
   };
   const onKeyUp = (event: KeyboardEvent) => {
     if (event.key === ' ') holdSpace(false);
@@ -139,7 +145,10 @@ export function listenToKeys(
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', release);
+  // Now copying is about what was selected last.
+  const stopWatching = viewer.selection.subscribe(unmarkText);
   return () => {
+    stopWatching();
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('blur', release);

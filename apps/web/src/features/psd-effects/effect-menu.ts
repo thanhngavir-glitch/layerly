@@ -1,6 +1,7 @@
 import { formatKeys, isMac } from '@design-studio/editor-engine';
 import type { Effect } from '@design-studio/effects';
 import { errorMessage } from '../../app/api.js';
+import { copyName } from '../../ui/copy-text.js';
 import type { MenuItem } from '../../ui/Menu.js';
 import { showToast } from '../../ui/Toast.js';
 import { download } from '../psd-library/library.js';
@@ -19,6 +20,7 @@ export function effectMenu(
   const look: MenuItem[] = [
     { label: 'Zoom to effect', keys: formatKeys('⇧2', mac), run: () => page.zoomTo(effect) },
     { label: 'Export', run: () => download(exportUrl) },
+    { label: 'Copy name', run: () => copyName(effect.name) },
   ];
   if (!page.mayEdit()) return look;
   return [

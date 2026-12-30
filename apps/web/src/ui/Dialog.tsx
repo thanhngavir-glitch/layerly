@@ -74,14 +74,14 @@ export function Dialog({
         aria-labelledby={titleId}
       >
         <div className="dialog__head">
-          <h2 className="dialog__title" id={titleId}>
+          <h2 className="dialog__title can-mark" id={titleId}>
             {title}
           </h2>
           <button className="icon-btn" type="button" aria-label="Close" onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>
-        <div className="dialog__body">{children}</div>
+        <div className="dialog__body can-mark">{children}</div>
         {footer && <div className="dialog__foot">{footer}</div>}
       </div>
     </ModalLayer>

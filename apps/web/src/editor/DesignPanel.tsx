@@ -203,7 +203,7 @@ function SelectionName({ session, nodes, editing }: SessionProps & { editing?: s
   const isComponent = type === 'COMPONENT' || type === 'COMPONENT_SET' || type === 'INSTANCE';
   return (
     <div className={`selection-name${isComponent ? ' is-component' : ''}`}>
-      <span className="selection-name__text">
+      <span className="selection-name__text can-mark">
         {editing ?? (nodes.length === 1 ? name : `${nodes.length} layers`)}
       </span>
       {canCreate && !editing && nodes.length === 1 && (

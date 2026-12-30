@@ -94,7 +94,9 @@ export function NumberField(props: NumberFieldProps) {
         aria-invalid={isInvalid || undefined}
         value={draft ?? shown}
         placeholder={value === undefined ? 'Mixed' : undefined}
-        disabled={disabled}
+        // Not `disabled`, so that people can still mark and copy the number.
+        readOnly={disabled}
+        aria-disabled={disabled || undefined}
         inputMode="decimal"
         autoComplete="off"
         spellCheck={false}
@@ -124,6 +126,7 @@ export function NumberField(props: NumberFieldProps) {
             requestAnimationFrame(() => input.blur());
           } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
             event.preventDefault();
+            if (disabled) return;
             const from = (draft === undefined ? value : evaluate(draft)) ?? value ?? 0;
             const change = step * (event.shiftKey ? 10 : 1) * (event.key === 'ArrowUp' ? 1 : -1);
             commit(from + change);

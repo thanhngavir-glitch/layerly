@@ -5,6 +5,7 @@ import { navigate } from '../app/router.js';
 import { useAppStore } from '../app/store.js';
 import { AssetsPanel } from '../features/psd-design/index.js';
 import { Icon } from '../ui/Icon.js';
+import { copyName } from '../ui/copy-text.js';
 import { toggleMenu, type MenuItem } from '../ui/Menu.js';
 import { RenameInput } from '../ui/RenameInput.js';
 import { showToast } from '../ui/Toast.js';
@@ -78,6 +79,7 @@ function FileHead({ session, file, onRename }: LeftPanelProps) {
   const items: MenuItem[] = [
     ...(canRename ? [{ label: 'Rename', run: () => setRenaming(true) }] : []),
     copyLinkItem(session),
+    { label: 'Copy name', run: () => copyName(file.name) },
     'separator',
     { label: 'Back to files', run: () => navigate('/files') },
   ];

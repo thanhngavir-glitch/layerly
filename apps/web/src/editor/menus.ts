@@ -3,7 +3,7 @@ import { actionById, formatKeys, type EditorAction } from '@design-studio/editor
 import type { Point } from '@design-studio/geometry';
 import { accountItems, themeItems } from '../auth/account-menu.js';
 import { copyLink, filePath } from '../app/links.js';
-import { copyText, textsCopied } from '../ui/copy-text.js';
+import { copyName, copyText, textsCopied } from '../ui/copy-text.js';
 import type { MenuItem } from '../ui/Menu.js';
 import type { EditorSession } from './session.js';
 
@@ -93,6 +93,12 @@ function copyTextItems(session: EditorSession): MenuItem[] {
   return [{ label: 'Copy text', run: copy }];
 }
 
+function copyNameItems(session: EditorSession): MenuItem[] {
+  const [node, ...others] = session.controller.selectedNodes();
+  if (!node || others.length > 0) return [];
+  return [{ label: 'Copy name', run: () => copyName(node.name) }];
+}
+
 /** The menu of the selected layers. `at` is where on the canvas it was opened. */
 export function layerItems(session: EditorSession, at?: Point): MenuItem[] {
   return [
@@ -104,6 +110,7 @@ export function layerItems(session: EditorSession, at?: Point): MenuItem[] {
     'separator',
     item(session, 'group', { label: 'Group selection' }),
     ...menuItems(session, 'frame-selection', 'ungroup', 'edit-points', 'rename'),
+    ...copyNameItems(session),
     'separator',
     ...componentItems(session),
     ...visibilityItems(session),
