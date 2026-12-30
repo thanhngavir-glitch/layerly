@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { navigate } from '../app/router.js';
 import { roleLabel } from '../app/roles.js';
 import { useAppStore } from '../app/store.js';
@@ -11,6 +11,8 @@ import { FilesButton } from '../features/psd-sync/index.js';
 import { NotificationBell } from './NotificationBell.js';
 import { usePage } from '../ui/use-page.js';
 
+type Crumb = { label: string; path: string };
+
 /** The left column of the pages around the editor. */
 export function Workspace({
   crumb,
@@ -21,8 +23,8 @@ export function Workspace({
   children,
 }: {
   crumb: string;
-  /** The page above this one, shown in front of its name. */
-  parent?: { label: string; path: string };
+  /** The page above this one, or all of them from the top, shown in front of its name. */
+  parent?: Crumb | Crumb[];
   actions?: ReactNode;
   search?: { value: string; onChange: (value: string) => void };
   page: 'files' | 'psd' | 'reviews' | 'accounts' | 'plugins';
@@ -86,21 +88,21 @@ export function Workspace({
       <main className="fb-main">
         <header className="fb-top">
           <h1 className="crumb">
-            {parent && (
-              <>
+            {[parent ?? []].flat().map(({ label, path }) => (
+              <Fragment key={path}>
                 <a
-                  href={parent.path}
+                  href={path}
                   onClick={(event) => {
                     if (event.metaKey || event.ctrlKey || event.shiftKey) return;
                     event.preventDefault();
-                    navigate(parent.path);
+                    navigate(path);
                   }}
                 >
-                  {parent.label}
+                  {label}
                 </a>
                 <span aria-hidden="true">/</span>
-              </>
-            )}
+              </Fragment>
+            ))}
             <span className="cur">{crumb}</span>
           </h1>
           <div className="fb-actions">

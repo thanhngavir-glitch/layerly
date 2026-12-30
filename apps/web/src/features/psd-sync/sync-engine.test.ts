@@ -83,6 +83,21 @@ describe('watching files', () => {
     expect(library.saves).toHaveLength(1);
   });
 
+  it('follows a file into another folder, also one of the same name', async () => {
+    const file = new TestFile('a.psd', clock, first);
+    await connect(file);
+    await engine.check();
+    library.projectId = 'other';
+    // The news names both folders.
+    await engine.check('other', 'project');
+    expect(engine.linkOf('psd')).toMatchObject({ projectId: 'other' });
+    const next = newPsd();
+    await library.put(next);
+    await engine.check('other');
+    expect(await sha256(file.bytes!)).toBe(await sha256(next));
+    expect(library.saves).toEqual([]);
+  });
+
   it('catches up with both sides when the app is opened again', async () => {
     const file = new TestFile('a.psd', clock, first);
     await connect(file);

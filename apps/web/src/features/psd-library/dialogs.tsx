@@ -56,7 +56,7 @@ export function DeleteDialog({
         </>
       }
     >
-      “{item.name}” {isFolder && 'and every file in it '}will be removed from the library for
+      “{item.name}” {isFolder && 'and everything in it '}will be removed from the library for
       everyone. You can undo this right afterwards.
     </Dialog>
   );

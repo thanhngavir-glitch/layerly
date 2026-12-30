@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { showToast } from '../../ui/Toast.js';
-import { watchLibrary } from '../psd-library/live-updates.js';
+import { concerns, watchLibrary } from '../psd-library/live-updates.js';
 import type { PsdViewer } from '../psd-viewer/viewer.js';
 import { EffectStore } from './effect-store.js';
 import { effectsApi } from './effects-api.js';
@@ -22,9 +22,9 @@ export function useEffects(psdId: string, folderId?: string): FileEffects {
   folder.current = folderId;
   useEffect(() => {
     effects.store.load();
-    return watchLibrary(({ projectId, about }) => {
-      const isElsewhere = projectId && folder.current && projectId !== folder.current;
-      if (about !== 'comments' && !isElsewhere) effects.store.load();
+    return watchLibrary((news) => {
+      const isMeant = concerns(news, folder.current ? [folder.current] : []);
+      if (news.about !== 'comments' && isMeant) effects.store.load();
     });
   }, [effects]);
   return effects;

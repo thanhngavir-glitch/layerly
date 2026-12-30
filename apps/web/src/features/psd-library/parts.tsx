@@ -5,17 +5,19 @@ import { openMenuAt, type MenuItem } from '../../ui/Menu.js';
 
 type CardActions = {
   open: () => void;
-  select: () => void;
+  /** Without an event when a menu opens. */
+  select: (event?: MouseEvent) => void;
+  toggle?: () => void;
   menu: () => MenuItem[];
   rename?: () => void;
   remove?: () => void;
 };
 
 /** Mouse and keys work on a card the same way they do in the list of design files. */
-export function cardProps({ open, select, menu, rename, remove }: CardActions) {
+export function cardProps({ open, select, toggle, menu, rename, remove }: CardActions) {
   return {
     tabIndex: 0,
-    onClick: select,
+    onClick: (event: MouseEvent) => select(event),
     onDoubleClick: open,
     onContextMenu: (event: MouseEvent) => {
       event.preventDefault();
@@ -25,6 +27,7 @@ export function cardProps({ open, select, menu, rename, remove }: CardActions) {
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       if (event.target !== event.currentTarget) return;
       if (event.key === 'Enter') open();
+      else if (event.key === ' ' && toggle) toggle();
       else if (event.key === 'F2' && rename) rename();
       else if ((event.key === 'Delete' || event.key === 'Backspace') && remove) remove();
       else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {

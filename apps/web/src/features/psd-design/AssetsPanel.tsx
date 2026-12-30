@@ -24,8 +24,10 @@ import { placeLayers, startLibraryDrag, type LibraryItem } from './place-layers.
 import './psd-design.css';
 
 type Named = { id: string; name: string };
+/** A folder, with the one that somebody came from. */
+type OpenFolder = Named & { around?: OpenFolder };
 /** Where somebody was in the library. It stays when they look at something else for a while. */
-const place = new Signal<{ folder?: Named; file?: Named }>({});
+const place = new Signal<{ folder?: OpenFolder; file?: Named }>({});
 
 /** What can be put on the canvas: components of this file, and layers of Photoshop files. */
 export function AssetsPanel({ session }: { session: EditorSession }) {
@@ -45,7 +47,7 @@ export function AssetsPanel({ session }: { session: EditorSession }) {
             type="button"
             aria-label={file ? 'Back to files' : 'Back to folders'}
             data-tip="Back"
-            onClick={() => place.publish(file ? { folder } : {})}
+            onClick={() => place.publish({ folder: file ? folder : folder.around })}
           >
             <Icon name="arrow-left" />
           </button>
@@ -59,8 +61,12 @@ export function AssetsPanel({ session }: { session: EditorSession }) {
   );
 }
 
-/** Something from the server that is loaded again whenever the library changes. */
-function useLibrary<T>(load: () => Promise<T>, key: string, folderId?: string) {
+/** Something from the server that is loaded again whenever one of its folders changes. */
+function useLibrary<T>(
+  load: () => Promise<T>,
+  key: string,
+  foldersOf: (content?: T) => string | readonly string[] = () => [],
+) {
   const [state, setState] = useState<{ content?: T; failure?: string }>({});
   const [round, setRound] = useState(0);
   useLiveReload(
@@ -78,7 +84,7 @@ function useLibrary<T>(load: () => Promise<T>, key: string, folderId?: string) {
       );
     },
     `${key} ${round}`,
-    folderId,
+    foldersOf(state.content),
   );
   return { ...state, retry: () => setRound(round + 1) };
 }
@@ -100,7 +106,8 @@ function Folders() {
   const { content, failure, retry } = useLibrary<PsdFolderSummary[]>(listFolders, 'folders');
   if (!content)
     return <Notice onRetry={failure ? retry : undefined}>{failure ?? 'Loading…'}</Notice>;
-  if (content.length === 0)
+  const folders = content.filter(({ parentId }) => !parentId);
+  if (folders.length === 0)
     return (
       <div className="library__notice">
         <p className="ps__hint">There are no Photoshop files yet.</p>
@@ -115,37 +122,46 @@ function Folders() {
     );
   return (
     <ul className="library__list" aria-label="Folders">
-      {content.map(({ id, name, count }) => (
-        <li key={id}>
-          <button
-            className="library__item"
-            type="button"
-            aria-label={name}
-            onClick={() => place.publish({ folder: { id, name } })}
-          >
-            <span className="library__thumb">
-              <Icon name="folder" />
-            </span>
-            <span className="library__text">
-              <span>{name}</span>
-              <small>{counted(count, 'file')}</small>
-            </span>
-          </button>
-        </li>
-      ))}
+      <FolderItems folders={folders} />
     </ul>
   );
 }
 
+function FolderItems({ folders, around }: { folders: PsdFolderSummary[]; around?: OpenFolder }) {
+  return folders.map(({ id, name, count }) => (
+    <li key={id}>
+      <button
+        className="library__item"
+        type="button"
+        aria-label={name}
+        onClick={() => place.publish({ folder: { id, name, around } })}
+      >
+        <span className="library__thumb">
+          <Icon name="folder" />
+        </span>
+        <span className="library__text">
+          <span>{name}</span>
+          <small>{counted(count, 'file')}</small>
+        </span>
+      </button>
+    </li>
+  ));
+}
+
 const STATUS = { queued: 'Waiting to be processed', processing: 'Processing…', failed: 'Failed' };
 
-function Files({ folder }: { folder: Named }) {
-  const { content, failure, retry } = useLibrary(() => openFolder(folder.id), folder.id, folder.id);
+function Files({ folder }: { folder: OpenFolder }) {
+  const { content, failure, retry } = useLibrary(
+    () => openFolder(folder.id),
+    folder.id,
+    (now) => [folder.id, ...(now?.below ?? [])],
+  );
   if (!content)
     return <Notice onRetry={failure ? retry : undefined}>{failure ?? 'Loading…'}</Notice>;
-  if (content.psds.length === 0) return <Notice>This folder is empty.</Notice>;
+  if (content.psds.length + content.folders.length === 0) return <Notice>This folder is empty.</Notice>;
   return (
     <ul className="library__list" aria-label="Files">
+      <FolderItems folders={content.folders} around={folder} />
       {content.psds.map((file) => {
         const isReady = file.status === 'ready';
         return (
@@ -188,7 +204,12 @@ function OpenFile({ fileId, onPlace }: { fileId: string; onPlace: (item: Library
     content: file,
     failure,
     retry,
-  } = useLibrary<PsdFile>(() => openFile(fileId), fileId, folder?.id);
+  } = useLibrary<PsdFile>(
+    () => openFile(fileId),
+    fileId,
+    // Somebody may have moved it since it was opened from this folder.
+    (now) => now?.projectId ?? folder?.id ?? [],
+  );
   const [opened, setOpened] = useState<{ hash: string; manifest: PsdManifest }>();
   const [problem, setProblem] = useState<string>();
   const [attempt, setAttempt] = useState(0);

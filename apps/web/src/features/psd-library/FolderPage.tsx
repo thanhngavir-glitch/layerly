@@ -1,4 +1,12 @@
-import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import {
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { ApiError, errorMessage } from '../../app/api.js';
 import { NO_LIBRARY_CHANGES } from '../../app/roles.js';
 import { navigate } from '../../app/router.js';
@@ -7,9 +15,12 @@ import { Workspace } from '../../files/Workspace.js';
 import { Icon } from '../../ui/Icon.js';
 import { toggleMenu, type MenuItem } from '../../ui/Menu.js';
 import { showToast } from '../../ui/Toast.js';
-import { DeleteDialog } from './dialogs.js';
+import { DeleteDialog, NewFolderDialog } from './dialogs.js';
+import { hasFiles, startPsdDrag } from './drag.js';
+import { FolderCards } from './FolderCards.js';
 import {
   counted,
+  createFolder,
   download,
   fileUrl,
   folderPath,
@@ -21,9 +32,13 @@ import {
   viewerPath,
   type FolderContent,
   type PsdFile,
+  type PsdFolder,
 } from './library.js';
 import { useLiveReload } from './live-updates.js';
+import { useMoving } from './moving.js';
 import { cardProps, copyLink, EmptyState, LoadFailure, MoreButton } from './parts.js';
+import { NOTHING, select, toggle, type Selection } from './selection.js';
+import { byFolderName } from './tree.js';
 import {
   droppedFiles,
   editItems,
@@ -49,9 +64,7 @@ const ORDER: Record<Sort, (a: PsdFile, b: PsdFile) => number> = {
   Size: (a, b) => b.size - a.size,
 };
 
-const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
-
-/** The Photoshop files in one folder. */
+/** The folders and the Photoshop files in one folder. */
 export function FolderPage({ folderId }: { folderId: string }) {
   const [content, setContent] = useState<FolderContent>();
   const [failure, setFailure] = useState<{ text: string; isGone: boolean }>();
@@ -60,9 +73,12 @@ export function FolderPage({ folderId }: { folderId: string }) {
   const [layout, setLayout] = useState<Layout>(
     localStorage.getItem(LAYOUT_KEY) === 'list' ? 'list' : 'grid',
   );
-  const [selected, setSelected] = useState<string>();
+  const [selection, setSelection] = useState<Selection>(NOTHING);
   const [deleting, setDeleting] = useState<PsdFile>();
   const [isDropping, setDropping] = useState(false);
+  /** The folder on this page that would take what is being dragged. */
+  const [target, setTarget] = useState<PsdFolder>();
+  const [isCreating, setCreating] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
   const round = useRef(0);
@@ -87,14 +103,36 @@ export function FolderPage({ folderId }: { folderId: string }) {
       },
     );
   };
-  useLiveReload(load, folderId, folderId);
+  // The cards of the folders show what is in them, at every depth.
+  useLiveReload(load, folderId, [folderId, ...(content?.below ?? [])]);
+  const moving = useMoving(folderId, () => {
+    setSelection(NOTHING);
+    load();
+  });
 
   const shown = useMemo(() => {
     const text = query.trim().toLowerCase();
     const found = (content?.psds ?? []).filter(({ name }) => name.toLowerCase().includes(text));
     return found.sort(ORDER[sort]);
   }, [content, query, sort]);
+  const folders = useMemo(() => {
+    const text = query.trim().toLowerCase();
+    return (content?.folders ?? [])
+      .filter(({ name }) => name.toLowerCase().includes(text))
+      .sort(byFolderName);
+  }, [content, query]);
   const canEdit = content?.project.role === 'editor';
+  // Files that are not on the page any more do not count.
+  const selected = shown.filter(({ id }) => selection.ids.has(id));
+  const isSelected = ({ id }: PsdFile) => selection.ids.has(id);
+  const showName = (id: string, name: string) =>
+    setContent(
+      (now) =>
+        now && {
+          ...now,
+          folders: now.folders.map((folder) => (folder.id === id ? { ...folder, name } : folder)),
+        },
+    );
 
   const open = (file: PsdFile) => navigate(viewerPath(file.id));
   const openDesign = async (file: PsdFile, isCopy = false) => {
@@ -114,13 +152,24 @@ export function FolderPage({ folderId }: { folderId: string }) {
   const actionsOf = (file: PsdFile) => {
     const mayEdit = file.role === 'editor';
     const again: MenuItem = { label: 'Process again', run: () => retry(file) };
+    // What is done to one of the selected files is meant for all of them.
+    const meant = isSelected(file) ? selected : [file];
+    const several: MenuItem[] = [
+      { label: `Move ${counted(meant.length, 'file')} to…`, run: () => moving.ask(meant) },
+    ];
     const change: MenuItem[] = [
       'separator',
+      { label: 'Move to…', run: () => moving.ask([file]) },
       { label: 'Delete…', danger: true, run: () => setDeleting(file) },
     ];
     return {
       open: () => open(file),
-      select: () => setSelected(file.id),
+      select: (event?: MouseEvent) => {
+        if (!event && isSelected(file)) return;
+        const order = shown.map(({ id }) => id);
+        setSelection((now) => select(now, file.id, order, event));
+      },
+      toggle: () => setSelection((now) => toggle(now, file.id)),
       menu: (): MenuItem[] => [
         { label: 'Open', run: () => open(file) },
         ...(file.status === 'ready'
@@ -136,8 +185,32 @@ export function FolderPage({ folderId }: { folderId: string }) {
         ...(mayEdit && file.status === 'failed' ? [again] : []),
         ...(mayEdit ? change : []),
       ],
+      ...(mayEdit && meant.length > 1 && { menu: () => several }),
       ...(mayEdit && { remove: () => setDeleting(file) }),
     };
+  };
+
+  const dragProps = (file: PsdFile) =>
+    file.role === 'editor' && {
+      draggable: true,
+      onDragStart: (event: DragEvent) => {
+        if (!isSelected(file)) setSelection({ ids: new Set([file.id]), start: file.id });
+        startPsdDrag(event, isSelected(file) ? selected : [file]);
+      },
+    };
+  const dropPsds = (ids: string[], folder: PsdFolder) => {
+    const files = content?.psds.filter(({ id }) => ids.includes(id)) ?? [];
+    if (files.length > 0) moving.drop(files, folder);
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    const { target: element, key } = event;
+    if (!(element instanceof HTMLElement) || !element.closest('.fb-content')) return;
+    if (element.closest('input, [role=dialog], [role=menu]')) return;
+    if (key === 'Escape' && selected.length > 0) setSelection(NOTHING);
+    else if (key.toLowerCase() === 'a' && (event.metaKey || event.ctrlKey))
+      setSelection({ ids: new Set(shown.map(({ id }) => id)), start: shown[0]?.id });
+    else return;
+    event.preventDefault();
   };
 
   const add = (files: Parameters<typeof uploads.add>[0]) => uploads.add(files, folderId);
@@ -183,12 +256,13 @@ export function FolderPage({ folderId }: { folderId: string }) {
       <LoadFailure text={failure.text} onRetry={load} />
     );
   else if (!content) list = <div className="fb-empty">Loading files…</div>;
+  else if (shown.length === 0 && folders.length > 0) list = null;
   else if (shown.length === 0)
     list = (
       <EmptyState icon={query ? 'search' : 'upload'}>
         <div>
           {query
-            ? `No files match “${query}”.`
+            ? `Nothing here matches “${query}”.`
             : canEdit
               ? 'Drop PSD or PSB files here, or use Upload.'
               : 'No files yet.'}
@@ -203,10 +277,11 @@ export function FolderPage({ folderId }: { folderId: string }) {
           return (
             <article
               key={file.id}
-              className={`fcard${selected === file.id ? ' is-selected' : ''}`}
+              className={`fcard${isSelected(file) ? ' is-selected' : ''}`}
               aria-label={`${file.name}, Photoshop file`}
               data-status={file.status}
               {...cardProps(actions)}
+              {...dragProps(file)}
             >
               <div className="fcard__thumb">
                 <Picture file={file} />
@@ -252,10 +327,11 @@ export function FolderPage({ folderId }: { folderId: string }) {
             return (
               <tr
                 key={file.id}
-                className={`row${selected === file.id ? ' is-selected' : ''}`}
+                className={`row${isSelected(file) ? ' is-selected' : ''}`}
                 aria-label={`${file.name}, Photoshop file`}
                 data-status={file.status}
                 {...cardProps(actions)}
+                {...dragProps(file)}
               >
                 <td className="name">
                   <div className="namecell">
@@ -304,10 +380,17 @@ export function FolderPage({ folderId }: { folderId: string }) {
     </button>
   );
   return (
-    <div className={`drop-area${isDropping && canEdit ? ' is-dropping' : ''}`} {...dropProps}>
+    <div
+      className={`drop-area${isDropping && canEdit && !target ? ' is-dropping' : ''}`}
+      onKeyDown={onKeyDown}
+      {...dropProps}
+    >
       <Workspace
         crumb={content?.project.name ?? 'Folder'}
-        parent={{ label: 'PSD Library', path: LIBRARY_PATH }}
+        parent={[
+          { label: 'PSD Library', path: LIBRARY_PATH },
+          ...(content?.path ?? []).map(({ id, name }) => ({ label: name, path: folderPath(id) })),
+        ]}
         page="psd"
         search={{ value: query, onChange: setQuery }}
         actions={
@@ -329,6 +412,14 @@ export function FolderPage({ folderId }: { folderId: string }) {
               <button
                 className="btn btn--secondary btn--md"
                 type="button"
+                onClick={() => setCreating(true)}
+              >
+                <Icon name="folder-plus" />
+                New folder
+              </button>
+              <button
+                className="btn btn--secondary btn--md"
+                type="button"
                 data-tip="Files in a folder on this computer follow this folder"
                 onClick={() => void linkFolder(folderId, content.project.name)}
               >
@@ -346,8 +437,30 @@ export function FolderPage({ folderId }: { folderId: string }) {
         {content && (
           <div className="fb-tabbar">
             <div className="fb-count" role="status">
-              {query ? `Results for “${query}”` : counted(content.psds.length, 'file')}
+              {selected.length > 1
+                ? `${counted(selected.length, 'file')} selected`
+                : query
+                  ? `Results for “${query}”`
+                  : contentOf(content)}
             </div>
+            {canEdit && selected.length > 1 && (
+              <div className="fb-filters">
+                <button
+                  className="btn btn--secondary btn--md"
+                  type="button"
+                  onClick={() => moving.ask(selected)}
+                >
+                  Move to…
+                </button>
+                <button
+                  className="btn btn--secondary btn--md"
+                  type="button"
+                  onClick={() => setSelection(NOTHING)}
+                >
+                  Clear selection
+                </button>
+              </div>
+            )}
             <div className="fb-filters">
               <button
                 className="select select--outline"
@@ -379,12 +492,35 @@ export function FolderPage({ folderId }: { folderId: string }) {
             </div>
           </div>
         )}
+        {folders.length > 0 && (
+          <section className="psd-folders" aria-label="Folders">
+            <FolderCards
+              folders={folders}
+              onRename={showName}
+              onDeleted={load}
+              onDropPsds={dropPsds}
+              onTarget={setTarget}
+            />
+          </section>
+        )}
         {list}
       </Workspace>
       {isDropping && (
         <div className={`drop-hint${canEdit ? '' : ' is-refused'}`}>
-          {canEdit ? `Drop to upload to “${content?.project.name}”` : NO_LIBRARY_CHANGES}
+          {canEdit
+            ? `Drop to upload to “${(target ?? content?.project)?.name}”`
+            : NO_LIBRARY_CHANGES}
         </div>
+      )}
+      {moving.dialogs}
+      {isCreating && canEdit && (
+        <NewFolderDialog
+          onClose={() => setCreating(false)}
+          onCreate={async (name) => {
+            const folder = await createFolder(name, folderId);
+            navigate(folderPath(folder.id));
+          }}
+        />
       )}
       {deleting && (
         <DeleteDialog
@@ -396,6 +532,11 @@ export function FolderPage({ folderId }: { folderId: string }) {
       )}
     </div>
   );
+}
+
+function contentOf({ folders, psds }: FolderContent): string {
+  const files = counted(psds.length, 'file');
+  return folders.length > 0 ? `${counted(folders.length, 'folder')} · ${files}` : files;
 }
 
 function PsdBadge() {
