@@ -27,6 +27,7 @@ Layerly runs in the browser and on your own server. Several people can draw in t
 - **Shapes, frames, sections and groups** with resizing, rotation, alignment, fills and strokes
 - **Pen and pencil** with editing of single points
 - **Text** with mixed formatting and self-hosted fonts that cover Vietnamese
+- **Copy any text** out of a design, a PSD, a comment or a name, and paste it into other programs
 - **Pictures** by drag and drop or paste, with fill, fit, crop and tile
 - **Components** with instances, variants, properties and overrides
 - **Comments** pinned to layers, with replies and mentions
