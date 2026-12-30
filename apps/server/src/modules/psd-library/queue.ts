@@ -1,3 +1,4 @@
+import type { PsdLimits } from '@design-studio/psd-io/read';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
 import { projects } from '../projects/tables.js';
@@ -26,6 +27,10 @@ const FIRST_PAUSE_MS = 2000;
 const LONGEST_PAUSE_MS = 60_000;
 /** Files are refused by what they declare a bit before the process would be stopped. */
 const SHARE_FOR_PIXELS = 0.9;
+export const psdLimits = ({ memory }: WorkerLimits): PsdLimits => ({
+  memory: memory * SHARE_FOR_PIXELS,
+  layers: MAX_LAYERS,
+});
 
 /** Turns uploaded files into pictures, one after the other. The database keeps the order. */
 export class PsdQueue {
@@ -163,9 +168,8 @@ export class PsdQueue {
     if (!work) throw new ProcessingError('The original file is missing');
     const { path: source, draft: folder } = work;
     try {
-      const memory = limits.memory * SHARE_FOR_PIXELS;
       const result = await runWorker(
-        { type: 'convert', source, folder, limits: { memory, layers: MAX_LAYERS } },
+        { type: 'convert', source, folder, limits: psdLimits(limits) },
         limits,
         this.stopping.signal,
       );
