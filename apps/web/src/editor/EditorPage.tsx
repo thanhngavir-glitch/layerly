@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { api, errorMessage, type FileRecord } from '../app/api.js';
+import { api, ApiError, errorMessage, type FileRecord } from '../app/api.js';
+import { NO_SUCH_FILE } from '../app/file-access.js';
 import { navigate } from '../app/router.js';
 import { useAppStore } from '../app/store.js';
 import { PlaneLabels, SceneLink } from '../features/plane/index.js';
 import { ImportCard, SaveDialogs } from '../features/psd-design/index.js';
-import { filePath } from '../app/links.js';
 import { ShareDialog } from '../ui/ShareDialog.js';
 import { usePage } from '../ui/use-page.js';
 import { useSignal } from '../ui/use-signal.js';
@@ -37,7 +37,10 @@ export default function EditorPage({ fileId }: { fileId: string }) {
         setFile(record);
         setSession(opened);
       })
-      .catch((error) => isActive && setFailure(errorMessage(error)));
+      .catch((error) => {
+        const isGone = error instanceof ApiError && error.status === 404;
+        if (isActive) setFailure(isGone ? NO_SUCH_FILE : errorMessage(error));
+      });
     return () => {
       isActive = false;
       opened?.dispose();
@@ -49,11 +52,19 @@ export default function EditorPage({ fileId }: { fileId: string }) {
   return <Editor session={session} file={file} onRename={setFile} />;
 }
 
-function FileProblem({ text }: { text: string }) {
+/** What somebody is told whose last changes did not reach the server in time. */
+const UNSENT = {
+  none: undefined,
+  kept: 'Your last changes are not saved yet. This tab keeps them, and saves them when you open the file here after it is shared again.',
+  lost: 'Your last changes could not be saved.',
+};
+
+function FileProblem({ text, more }: { text: string; more?: string }) {
   return (
     <div className="notice" role="alert">
       <h1>This file cannot be opened</h1>
       <p>{text}</p>
+      {more && <p>{more}</p>}
       <button className="btn btn--primary btn--md" type="button" onClick={() => navigate('/files')}>
         Back to files
       </button>
@@ -85,7 +96,7 @@ function Editor({ session, file, onRename }: EditorProps) {
   }, [failure]);
 
   if (failure === 'not-found')
-    return <FileProblem text="It was deleted, or the link is not complete." />;
+    return <FileProblem text={NO_SUCH_FILE} more={UNSENT[session.unsent]} />;
   const close = () => {
     session.changeLayout({ dialog: undefined });
     session.focusCanvas();
@@ -109,7 +120,7 @@ function Editor({ session, file, onRename }: EditorProps) {
       {layout.dialog === 'preferences' && <PreferencesDialog session={session} onClose={close} />}
       {layout.dialog === 'memory' && <MemoryDialog session={session} onClose={close} />}
       {layout.dialog === 'export' && <ExportDialog session={session} onClose={close} />}
-      {layout.dialog === 'share' && <ShareDialog path={filePath(session.fileId)} onClose={close} />}
+      {layout.dialog === 'share' && <ShareDialog fileId={session.fileId} onClose={close} />}
     </div>
   );
 }

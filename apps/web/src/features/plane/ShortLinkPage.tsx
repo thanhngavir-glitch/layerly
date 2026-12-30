@@ -4,6 +4,9 @@ import { navigate } from '../../app/router.js';
 
 type Target = { psdId: string } | { fileId: string; nodeId: string };
 
+/** The server says the same for a code that is unknown and for one of a private file. */
+const MAYBE_PRIVATE =
+  'If it led to a design file, that file may be private or deleted. Ask its owner to share it.';
 const GONE: Record<number, string> = {
   404: 'This link does not exist any more.',
   410: 'This Photoshop file was deleted.',
@@ -11,7 +14,7 @@ const GONE: Record<number, string> = {
 
 /** `/s/<code>`: asks what the code stands for, and goes there. */
 export function ShortLinkPage({ code }: { code: string }) {
-  const [problem, setProblem] = useState<string>();
+  const [problem, setProblem] = useState<{ text: string; more?: string }>();
   useEffect(() => {
     let isActive = true;
     api<Target>(`/api/short-links/${encodeURIComponent(code)}`).then(
@@ -25,7 +28,11 @@ export function ShortLinkPage({ code }: { code: string }) {
       },
       (error) => {
         if (!isActive) return;
-        setProblem((error instanceof ApiError && GONE[error.status]) || errorMessage(error));
+        const status = error instanceof ApiError ? error.status : 0;
+        setProblem({
+          text: GONE[status] ?? errorMessage(error),
+          ...(status === 404 && { more: MAYBE_PRIVATE }),
+        });
       },
     );
     return () => void (isActive = false);
@@ -33,7 +40,8 @@ export function ShortLinkPage({ code }: { code: string }) {
   if (!problem) return <div className="notice">Opening…</div>;
   return (
     <div className="notice">
-      <p role="alert">{problem}</p>
+      <p role="alert">{problem.text}</p>
+      {problem.more && <p>{problem.more}</p>}
       <button className="btn btn--primary btn--md" type="button" onClick={() => navigate('/files')}>
         Back to files
       </button>

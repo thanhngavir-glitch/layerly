@@ -1,4 +1,4 @@
-import type { TeamRole, User } from '../../db/schema.js';
+import type { FileRecord, TeamRole, User } from '../../db/schema.js';
 
 /** Admins stand above the roles of the team, whatever role they had before. */
 export type AccountRole = 'admin' | TeamRole;
@@ -82,7 +82,15 @@ export function roleFor(user: User, folder: { id: string }): Role | null {
   if (user.disabled || !folder.id || !user.id) return null;
   return capabilitiesOf(user).writeLibrary ? 'editor' : 'viewer';
 }
-/** Everyone with an account can work in every design file. */
-export function fileRoleFor(user: User, file: { id: string }): Role | null {
-  return user.disabled || !file.id || !user.id ? null : 'editor';
+/**
+ * What somebody may do in a design file. This decides for every way to one. Everyone with an account
+ * can work in a public file. A private one is for its owner alone, and an admin is no exception. For
+ * whoever gets nothing here, the file must look as if it did not exist.
+ */
+export function fileRoleFor(
+  user: Pick<User, 'id' | 'disabled'>,
+  file: Pick<FileRecord, 'id' | 'ownerId' | 'isPrivate'>,
+): Role | null {
+  if (user.disabled || !file.id || !user.id) return null;
+  return file.isPrivate && file.ownerId !== user.id ? null : 'editor';
 }

@@ -5,9 +5,11 @@ import { navigate } from '../app/router.js';
 import { useAppStore } from '../app/store.js';
 import { Avatar, personColor } from '../ui/Avatar.js';
 import { Dialog } from '../ui/Dialog.js';
+import { PrivateMark } from '../ui/FileAccessChoice.js';
 import { Icon } from '../ui/Icon.js';
 import { openMenuAt, toggleMenu, type MenuItem } from '../ui/Menu.js';
 import { RenameInput } from '../ui/RenameInput.js';
+import { ShareDialog } from '../ui/ShareDialog.js';
 import { showToast } from '../ui/Toast.js';
 import { createFile } from './create-file.js';
 import { timeAgo } from './relative-time.js';
@@ -43,6 +45,7 @@ export function FilesPage() {
   const [selected, setSelected] = useState<string>();
   const [renaming, setRenaming] = useState<string>();
   const [deleting, setDeleting] = useState<FileRecord>();
+  const [sharing, setSharing] = useState<string>();
 
   const load = () => {
     setFailure(undefined);
@@ -95,6 +98,9 @@ export function FilesPage() {
       label: 'Copy link',
       run: () => copyLink(filePath(file.id)),
     },
+    ...(file.ownerId === user.id
+      ? [{ label: 'Share and access…', run: () => setSharing(file.id) }]
+      : []),
     'separator',
     { label: 'Rename', run: () => setRenaming(file.id) },
     { label: 'Delete…', danger: true, run: () => setDeleting(file) },
@@ -102,7 +108,7 @@ export function FilesPage() {
 
   const itemProps = (file: FileRecord) => ({
     tabIndex: 0,
-    'aria-label': `${file.name}, design file`,
+    'aria-label': `${file.name}, design file${file.isPrivate ? ', private' : ''}`,
     onClick: () => setSelected(file.id),
     onDoubleClick: () => renaming !== file.id && open(file),
     onContextMenu: (event: React.MouseEvent) => {
@@ -174,6 +180,7 @@ export function FilesPage() {
                 {nameOf(file)}
                 <span className="fcard__meta">Edited {timeAgo(file.updatedAt)}</span>
               </div>
+              {file.isPrivate && <PrivateMark />}
               {owner}
             </div>
           </article>
@@ -206,6 +213,7 @@ export function FilesPage() {
                     <Icon name="pen-tool" />
                   </span>
                   {nameOf(file)}
+                  {file.isPrivate && <PrivateMark />}
                 </div>
               </td>
               <td>{timeAgo(file.updatedAt)}</td>
@@ -279,6 +287,15 @@ export function FilesPage() {
         </div>
       </div>
       {content}
+      {sharing && (
+        <ShareDialog
+          fileId={sharing}
+          onClose={() => setSharing(undefined)}
+          onAccess={({ isPrivate }) =>
+            setFiles((all) => all?.map((file) => (file.id === sharing ? { ...file, isPrivate } : file)))
+          }
+        />
+      )}
       {deleting && (
         <Dialog
           title="Delete file"

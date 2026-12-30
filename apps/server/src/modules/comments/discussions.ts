@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type {
   CommentNoticeKind,
   CommentNoticesTable,
@@ -128,10 +128,13 @@ export abstract class Discussions<View extends { comments: CommentView[] }> {
     await this.db
       .update(notices)
       .set({ readAt: new Date() })
-      .where(and(eq(notices.userId, userId), isNull(notices.readAt), inThread));
+      .where(and(eq(notices.userId, userId), isNull(notices.readAt), inThread, this.isShownTo?.(userId)));
   }
 
   // ---- For each kind of thread
+
+  /** Which news somebody can see at the moment. What they cannot see must stay unread. */
+  protected isShownTo?(userId: string): SQL;
 
   /** Who hears of a reply without being named in it. */
   protected async participants(tx: Transaction, threadId: string): Promise<string[]> {
