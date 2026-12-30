@@ -115,6 +115,8 @@ body.side-open .fb-side-scrim { display: block; }
 .fb-filters { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; }
 .fb-tabbar { display: flex; align-items: center; gap: var(--sp-5); flex-wrap: wrap; margin-bottom: var(--sp-6); }
 .fb-tabbar .tabs { flex: 1; min-width: 0; overflow-x: auto; }
+/* On a phone what is next to the tabs goes below them, so that none of them is cut off. */
+.fb-tabbar .tabs--lg { flex-basis: 240px; }
 .fb-tabbar .tab { height: 30px; padding: 0 var(--sp-5); font-size: var(--fs-13); white-space: nowrap; }
 
 /* Grid of cards */
