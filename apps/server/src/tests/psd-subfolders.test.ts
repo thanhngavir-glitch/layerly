@@ -316,6 +316,25 @@ describe('deleting a folder', () => {
     expect(await db.$count(psdAssets, eq(psdAssets.name, 'late.psd'))).toBe(0);
   });
 
+  it('ends an upload that was to replace a file in it', async () => {
+    const top = await folderIn(undefined);
+    const inside = await folderIn(top);
+    await add(inside, 'a.psd');
+    const [user] = await sql`SELECT id FROM users WHERE name = 'ann'`;
+    const file = { name: 'a.psd', hash: await store(), size: 1, userId: user!.id as string };
+    // The request had found the folder before it went.
+    for (const gone of [top, inside]) {
+      await made(call('DELETE', `/projects/${gone}`));
+      await expect(library().add({ ...file, projectId: inside }, 'replace')).rejects.toThrow(
+        'The folder was deleted in the meantime.',
+      );
+      await made(call('POST', `/projects/${gone}/restore`));
+    }
+    const { psds } = await look(inside);
+    expect(names(psds)).toEqual(['a.psd']);
+    expect(await made(call('GET', `/psds/${psds[0]!.id}/versions`))).toHaveLength(1);
+  });
+
   it('is for good after a while, with everything in it and nothing else', async () => {
     const [top, other] = [await folderIn(undefined), await folderIn(undefined)];
     const deep = await folderIn(await folderIn(top));

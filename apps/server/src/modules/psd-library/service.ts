@@ -648,11 +648,12 @@ export class PsdLibrary {
     return asset;
   }
 
+  /** Nothing in a folder that is gone, because nothing can be saved there. Adding a file says so. */
   private async findByName(projectId: string, name: string): Promise<PsdAsset | undefined> {
     const rows = await this.db
       .select()
       .from(psdAssets)
-      .where(and(eq(psdAssets.projectId, projectId), eq(psdAssets.name, name), isActive));
+      .where(and(eq(psdAssets.projectId, projectId), eq(psdAssets.name, name), isThere));
     return rows[0];
   }
 
