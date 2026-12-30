@@ -4,9 +4,11 @@ import { navigate } from '../../app/router.js';
 import { useAppStore } from '../../app/store.js';
 import { timeAgo } from '../../files/relative-time.js';
 import { Workspace } from '../../files/Workspace.js';
+import { copyName } from '../../ui/copy-text.js';
+import { openMenuAt } from '../../ui/Menu.js';
 import { commentsPath, reviewPath } from '../psd-library/library.js';
 import { useLiveReload } from '../psd-library/live-updates.js';
-import { EmptyState, LoadFailure } from '../psd-library/parts.js';
+import { copyLink, EmptyState, LoadFailure } from '../psd-library/parts.js';
 import { CommentCount } from './CommentCount.js';
 import { PickNote } from '../psd-sync/VersionBadges.js';
 import { loadFeed, markFeedSeen, type Feed, type SavedVersion } from './reviews-api.js';
@@ -135,6 +137,16 @@ function SavedRow({ version, isNew }: { version: SavedVersion; isNew: boolean })
         if (event.metaKey || event.ctrlKey || event.shiftKey) return;
         event.preventDefault();
         navigate(path);
+      }}
+      // Pulling at a link drags it, so its name cannot be marked.
+      onContextMenu={(event) => {
+        event.preventDefault();
+        openMenuAt(event.clientX, event.clientY, [
+          { label: 'Open', run: () => navigate(path) },
+          { label: 'Open in new tab', run: () => window.open(path, '_blank', 'noopener') },
+          { label: 'Copy link', run: () => copyLink(path) },
+          { label: 'Copy name', run: () => copyName(psd.name) },
+        ]);
       }}
     >
       <VersionThumbnail psdId={psd.id} version={version} />

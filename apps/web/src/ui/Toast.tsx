@@ -25,7 +25,7 @@ export function ToastHost() {
   return createPortal(
     <div className="toast-host" role="status" aria-live="polite">
       {visible.map((toast) => (
-        <div key={toast.id} className="toast">
+        <div key={toast.id} className="toast can-mark">
           {toast.text}
           {toast.action && (
             <button

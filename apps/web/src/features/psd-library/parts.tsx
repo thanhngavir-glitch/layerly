@@ -1,5 +1,5 @@
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
-import { showToast } from '../../ui/Toast.js';
+import { copyText } from '../../ui/copy-text.js';
 import { Icon, type IconName } from '../../ui/Icon.js';
 import { openMenuAt, type MenuItem } from '../../ui/Menu.js';
 
@@ -87,8 +87,8 @@ export function LoadFailure({ text, onRetry }: { text: string; onRetry: () => vo
 }
 
 export function copyLink(path: string): void {
-  navigator.clipboard.writeText(window.location.origin + path).then(
-    () => showToast('Link copied'),
-    () => showToast('The link could not be copied'),
-  );
+  void copyText(window.location.origin + path, {
+    done: 'Link copied',
+    failed: 'The link could not be copied',
+  });
 }

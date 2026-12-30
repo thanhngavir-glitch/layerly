@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { errorMessage } from '../../app/api.js';
+import { copyText } from '../../ui/copy-text.js';
 import { Icon } from '../../ui/Icon.js';
 import { showToast } from '../../ui/Toast.js';
 import { useSignal } from '../../ui/use-signal.js';
@@ -51,6 +52,15 @@ export function PlaneSection({ links, nodeId, name, canLink }: Props) {
         <div key={link.code}>
           <div className="plane-task">
             <TaskName link={link} />
+            <button
+              className="icon-btn"
+              type="button"
+              aria-label={`Copy name of ${link.key}`}
+              data-tip="Copy key and name"
+              onClick={() => void copyText(`${link.key} ${link.name}`, { done: 'Task copied' })}
+            >
+              <Icon name="copy" />
+            </button>
             <button
               className="icon-btn"
               type="button"

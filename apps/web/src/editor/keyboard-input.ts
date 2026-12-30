@@ -1,4 +1,5 @@
 import { matchesKeys } from '@design-studio/editor-engine';
+import { hasMarkedText, unmarkText } from '../ui/marked-text.js';
 import { pasteInto } from './system-clipboard.js';
 import type { EditorSession } from './session.js';
 
@@ -27,6 +28,8 @@ export function listenToKeyboard(session: EditorSession): () => void {
     if (isSaving(event)) return saveToPsd(event);
     if (event.defaultPrevented || event.isComposing || !session.isLoaded.value) return;
     if (target.closest(TYPING)) return;
+    // The browser copies what is marked on the page, like a part of a comment.
+    if (isCopying(event) && hasMarkedText()) return;
     const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
     if (!hasModifier && CONTROL_KEYS.has(event.key) && target.closest(CONTROLS)) return;
     if (session.textField) {
@@ -77,6 +80,10 @@ export function listenToKeyboard(session: EditorSession): () => void {
     const isCovered = dialog !== undefined && dialog !== 'shortcuts';
     if (!event.repeat && !isCovered && session.isLoaded.value) controller.host['find-in-design']?.();
   };
+  const isCopying = (event: KeyboardEvent) => {
+    const { keyboardLayout: layout } = controller.settings.value;
+    return matchesKeys('⌘C', event, { mac: session.mac, layout });
+  };
   const isPasting = (event: KeyboardEvent) => {
     const { keyboardLayout: layout } = controller.settings.value;
     return !controller.gesture && matchesKeys('⌘V', event, { mac: session.mac, layout });
@@ -109,7 +116,10 @@ export function listenToKeyboard(session: EditorSession): () => void {
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', release);
   document.addEventListener('paste', onPaste);
+  // Now copying is about what was selected last.
+  const stopWatching = controller.selection.subscribe(unmarkText);
   return () => {
+    stopWatching();
     window.removeEventListener('keydown', onFindKey, true);
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);

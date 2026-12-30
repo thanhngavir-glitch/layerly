@@ -4,8 +4,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync 
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { MANIFEST_VERSION, walkNodes, type PsdManifest } from '@design-studio/psd-io';
-import { makeHeader, makePsd, type MadeLayer } from '@design-studio/psd-io/samples';
+import { MANIFEST_VERSION, TEXTS_VERSION, walkNodes, type PsdManifest } from '@design-studio/psd-io';
+import { makeHeader, makePsd, makeText, type MadeLayer } from '@design-studio/psd-io/samples';
 import { eq, ne } from 'drizzle-orm';
 import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -338,6 +338,64 @@ describe('pictures of layers', () => {
     expect((await call('GET', `/psds/${id}/preview`)).headers['cache-control']).toContain(
       'no-cache',
     );
+  });
+});
+
+describe('words of text layers', () => {
+  const written = (seed: number) =>
+    makePsd(40, 30, [
+      ...button(seed),
+      makeText(9, 'Mở hộp quà\nNhận thưởng', { x: 2, y: 20, font: 'Inter' }),
+      { name: 'Nhóm', children: [makeText(10, 'Đóng', { x: 2, y: 28, font: 'Inter' })] },
+    ]);
+  const textsFile = (hash: string) => new PsdStorage(app.storage, dataDir).texts(hash);
+  const wordsOf = (id: string, query = '', cookie = ann) =>
+    call('GET', `/psds/${id}/texts${query}`, undefined, cookie);
+
+  it('are read from a file that was processed before, for anybody, and kept', async () => {
+    const { id, hash } = await addAndWait('a.psd', written(71));
+    expect(await app.storage.head(textsFile(hash))).toBeUndefined();
+    roleOfBen = 'viewer';
+    const replies = await Promise.all([wordsOf(id), wordsOf(id, '', ben)]);
+    const nodes = [...walkNodes((await manifestOf(id)).children)].map(({ node }) => node);
+    const numbers = nodes.filter(({ kind }) => kind === 'text').map((node) => node.id);
+    expect(numbers).toHaveLength(2);
+    for (const reply of replies)
+      expect(reply.json()).toEqual({
+        [numbers[0]!]: 'Mở hộp quà\nNhận thưởng',
+        [numbers[1]!]: 'Đóng',
+      });
+    // The second time nothing is read from the original.
+    const original = new PsdStorage(app.storage, dataDir).original(hash);
+    const content = readFileSync(join(dataDir, original));
+    await app.storage.remove(original);
+    expect((await wordsOf(id)).json()[numbers[1]!]).toBe('Đóng');
+    await app.storage.write(original, content);
+    roleOfBen = null;
+    expect((await wordsOf(id, '', ben)).statusCode).toBe(403);
+    expect((await wordsOf(id, '', '')).statusCode).toBe(401);
+  });
+
+  it('can be kept by the browser, and belong to the version that a page shows', async () => {
+    const { id, hash } = await addAndWait('a.psd', written(72));
+    const query = `?v=${hash}-${TEXTS_VERSION}`;
+    expect((await wordsOf(id, query)).headers['cache-control']).toContain('immutable');
+    await add('a.psd', makeFile(73), 'replace');
+    await settled(id);
+    expect(Object.values((await wordsOf(id, query)).json())).toContain('Đóng');
+    expect((await wordsOf(id)).json()).toEqual({});
+  });
+
+  it('are missed with a reason, and asked for again the next time', async () => {
+    const { id, hash } = await addAndWait('a.psd', written(74));
+    const original = new PsdStorage(app.storage, dataDir).original(hash);
+    const content = readFileSync(join(dataDir, original));
+    await app.storage.remove(original);
+    const reply = await wordsOf(id);
+    expect(reply.statusCode).toBe(422);
+    expect(reply.json().message).toBe('The original file is missing.');
+    await app.storage.write(original, content);
+    expect((await wordsOf(id)).statusCode).toBe(200);
   });
 });
 

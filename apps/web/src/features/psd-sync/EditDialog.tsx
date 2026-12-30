@@ -3,7 +3,7 @@ import { errorMessage } from '../../app/api.js';
 import { useAppStore } from '../../app/store.js';
 import { Dialog } from '../../ui/Dialog.js';
 import { Icon } from '../../ui/Icon.js';
-import { showToast } from '../../ui/Toast.js';
+import { copyText } from '../../ui/copy-text.js';
 import { openFolder, type Person, type PsdFile } from '../psd-library/library.js';
 import { describeLink } from './describe-link.js';
 import { closeSyncDialog, openSyncDialog } from './dialogs-state.js';
@@ -158,10 +158,10 @@ export function EditDialog({ psd, sync: { engine, store } }: { psd: PsdFile; syn
             className="btn btn--secondary"
             type="button"
             onClick={() =>
-              void navigator.clipboard.writeText(name).then(
-                () => showToast('File name copied'),
-                () => showToast('The name could not be copied'),
-              )
+              void copyText(name, {
+                done: 'File name copied',
+                failed: 'The name could not be copied',
+              })
             }
           >
             Copy name

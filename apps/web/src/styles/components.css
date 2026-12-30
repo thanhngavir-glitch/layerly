@@ -110,7 +110,9 @@ a:hover { text-decoration: underline; }
 .field input::placeholder { color: var(--text-tertiary); }
 .field__unit { padding-right: var(--sp-3); color: var(--text-tertiary); }
 .field.is-mixed input { color: var(--text-tertiary); font-style: normal; }
-.field.is-disabled { opacity: 0.45; pointer-events: none; }
+.field.is-disabled { opacity: 0.45; }
+.field.is-disabled:not(:focus-within):hover { box-shadow: none; }
+.field.is-disabled .field__label { cursor: default; }
 .field.is-invalid { box-shadow: inset 0 0 0 1px var(--danger); }
 .field--text input { padding-left: var(--sp-3); }
 body.is-scrubbing, body.is-scrubbing * { cursor: ew-resize !important; user-select: none; }

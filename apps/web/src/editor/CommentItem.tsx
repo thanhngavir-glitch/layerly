@@ -1,6 +1,8 @@
 import type { Thread } from '../app/comments-api.js';
 import { timeAgo } from '../files/relative-time.js';
 import { Avatar, personColor } from '../ui/Avatar.js';
+import { copyText } from '../ui/copy-text.js';
+import { openMenuAt } from '../ui/Menu.js';
 import { CommentBody, ResolvedMark } from './CommentMessage.js';
 
 /** A thread in a list. One that is resolved is faded and says so. */
@@ -25,7 +27,19 @@ export function CommentItem({
   if (thread.resolved) classes.push('is-resolved');
   else if (isUnread) classes.push('is-unread');
   return (
-    <button className={classes.join(' ')} type="button" onClick={onClick}>
+    <button
+      className={classes.join(' ')}
+      type="button"
+      onClick={onClick}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        const copy = () => void copyText(first!.body, { done: 'Comment copied' });
+        openMenuAt(event.clientX, event.clientY, [
+          { label: 'Open', run: onClick },
+          { label: 'Copy text', run: copy },
+        ]);
+      }}
+    >
       <Avatar name={author.name} color={personColor(author.id)} />
       <div>
         <span className="who">

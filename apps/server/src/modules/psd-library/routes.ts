@@ -1,6 +1,6 @@
 import type { WebSocket } from '@fastify/websocket';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { MANIFEST_VERSION, safeFileName } from '@design-studio/psd-io';
+import { MANIFEST_VERSION, safeFileName, TEXTS_VERSION } from '@design-studio/psd-io';
 import type { User } from '../../db/schema.js';
 import { sendObject } from '../../storage/index.js';
 import { isBlobHash, type BlobKind, type BlobStore } from '../blobs/index.js';
@@ -410,6 +410,20 @@ export async function registerPsdRoutes(
     const key = library.storage.manifest(hash);
     const version = `${hash}-${MANIFEST_VERSION}`;
     return sendFile(request, reply, key, 'application/json', version);
+  });
+  /** What the text layers say, by the numbers that the manifest gives them. */
+  app.get('/api/psds/:psdId/texts', async (request, reply) => {
+    const hash = await requireShown(request, reply, 'v');
+    if (!hash) return reply;
+    try {
+      const key = await library.textsOf(hash);
+      const version = `${hash}-${TEXTS_VERSION}`;
+      return await sendFile(request, reply, key, 'application/json', version);
+    } catch (error) {
+      if (!(error instanceof ProcessingError)) throw error;
+      app.log.error({ event: 'psd_texts_failed', error: error.message, cause: error.cause });
+      return reply.code(422).send({ error: 'cannot_read', message: `${error.message}.` });
+    }
   });
   for (const size of ['preview', 'thumbnail'] as const)
     app.get(`/api/psds/:psdId/${size}`, async (request, reply) => {

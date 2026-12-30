@@ -1,4 +1,4 @@
-import { MANIFEST_VERSION } from '@design-studio/psd-io';
+import { MANIFEST_VERSION, TEXTS_VERSION } from '@design-studio/psd-io';
 import { api, send } from '../../app/api.js';
 
 export type Role = 'viewer' | 'editor';
@@ -109,10 +109,11 @@ export const addFile = (
 /** The hash in the address lets the browser keep the answer for good. */
 export function fileUrl(
   { id, hash }: Pick<PsdFile, 'id' | 'hash'>,
-  part: 'original' | 'manifest' | 'preview' | 'thumbnail',
+  part: 'original' | 'manifest' | 'texts' | 'preview' | 'thumbnail',
 ): string {
   // Browsers keep what is behind an address for good, and an upgrade may change the manifest.
-  const version = part === 'manifest' ? `${hash}-${MANIFEST_VERSION}` : hash;
+  const upgrades: Record<string, number> = { manifest: MANIFEST_VERSION, texts: TEXTS_VERSION };
+  const version = part in upgrades ? `${hash}-${upgrades[part]}` : hash;
   return `/api/psds/${id}/${part}?v=${version}`;
 }
 

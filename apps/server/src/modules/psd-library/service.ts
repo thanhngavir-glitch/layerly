@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { join } from 'node:path';
 import { and, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { PsdError } from '@design-studio/psd-io';
 import type { Database } from '../../db/index.js';
@@ -11,10 +12,10 @@ import { countEffects } from '../psd-effects/service.js';
 import { eachOf, StorageError, type ObjectStorage } from '../../storage/index.js';
 import { moveFiles, type Move, type MoveResult } from './moving.js';
 import { numbered, unlessTaken } from './names.js';
-import { PsdQueue, type QueueLog } from './queue.js';
+import { psdLimits, PsdQueue, type QueueLog } from './queue.js';
 import { ProcessingError, runWorker, type WorkerLimits } from './run-worker.js';
 import { PsdReviews } from './reviews.js';
-import { PsdStorage, type CanvasSize } from './storage.js';
+import { PsdStorage, TEXTS_FILE, type CanvasSize } from './storage.js';
 import {
   psdAssets,
   psdLayers,
@@ -104,6 +105,8 @@ export class PsdLibrary {
   private readonly groups = new Map<string, Promise<string | undefined>>();
   private readonly pictures = new Map<string, Promise<unknown>>();
   private lastGroup: Promise<unknown> = Promise.resolve();
+  private readonly texts = new Map<string, Promise<string>>();
+  private lastTexts: Promise<unknown> = Promise.resolve();
   private readonly timers: ReturnType<typeof setInterval>[] = [];
 
   constructor(private readonly options: PsdLibraryOptions) {
@@ -517,6 +520,36 @@ export class PsdLibrary {
       const { isEmpty } = await runWorker(task, this.options.limits);
       if (isEmpty) return undefined;
       await this.storage.objects.adopt(target, work.draft);
+      return target;
+    } finally {
+      await work.release();
+    }
+  }
+
+  /**
+   * Where the words of the text layers are stored. They are read from the original when somebody
+   * asks for the first time, and kept.
+   */
+  async textsOf(hash: string): Promise<string> {
+    const target = this.storage.texts(hash);
+    if (await this.storage.objects.head(target, true)) return target;
+    const running = this.texts.get(hash);
+    if (running) return running;
+    // One at a time as well, but nobody waits for pictures to get a few words.
+    const work = this.lastTexts.then(() => this.readTexts(hash, target));
+    this.lastTexts = work.catch(() => undefined);
+    this.texts.set(hash, work);
+    return work.finally(() => this.texts.delete(hash));
+  }
+
+  private async readTexts(hash: string, target: string): Promise<string> {
+    const work = await this.storage.openOriginal(hash);
+    if (!work) throw new ProcessingError('The original file is missing');
+    try {
+      const { limits } = this.options;
+      const { path: source, draft: folder } = work;
+      await runWorker({ type: 'texts', source, folder, limits: psdLimits(limits) }, limits);
+      await this.storage.objects.adopt(target, join(folder, TEXTS_FILE));
       return target;
     } finally {
       await work.release();

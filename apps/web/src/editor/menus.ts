@@ -3,6 +3,7 @@ import { actionById, formatKeys, type EditorAction } from '@design-studio/editor
 import type { Point } from '@design-studio/geometry';
 import { accountItems, themeItems } from '../auth/account-menu.js';
 import { copyLink, filePath } from '../app/links.js';
+import { copyName, copyText, textsCopied } from '../ui/copy-text.js';
 import type { MenuItem } from '../ui/Menu.js';
 import type { EditorSession } from './session.js';
 
@@ -84,16 +85,32 @@ function componentItems(session: EditorSession): MenuItem[] {
   return actions.length > 0 ? [...menuItems(session, ...actions), 'separator'] : [];
 }
 
+/** Only the words, for other programs. Reading is allowed to everybody. */
+function copyTextItems(session: EditorSession): MenuItem[] {
+  const words = session.wordsOf(session.controller.selection.value.nodeIds);
+  if (words.length === 0) return [];
+  const copy = () => void copyText(words.join('\n'), { done: textsCopied(words.length) });
+  return [{ label: 'Copy text', run: copy }];
+}
+
+function copyNameItems(session: EditorSession): MenuItem[] {
+  const [node, ...others] = session.controller.selectedNodes();
+  if (!node || others.length > 0) return [];
+  return [{ label: 'Copy name', run: () => copyName(node.name) }];
+}
+
 /** The menu of the selected layers. `at` is where on the canvas it was opened. */
 export function layerItems(session: EditorSession, at?: Point): MenuItem[] {
   return [
     item(session, 'copy'),
+    ...copyTextItems(session),
     pasteHere(session, at),
     ...menuItems(session, 'duplicate', 'copy-as-png', 'copy-as-svg', 'separator'),
     ...menuItems(session, 'bring-to-front', 'bring-forward', 'send-backward', 'send-to-back'),
     'separator',
     item(session, 'group', { label: 'Group selection' }),
     ...menuItems(session, 'frame-selection', 'ungroup', 'edit-points', 'rename'),
+    ...copyNameItems(session),
     'separator',
     ...componentItems(session),
     ...visibilityItems(session),

@@ -20,7 +20,7 @@ export function FileSection({ file }: { file: PsdFile }) {
       <div className="ps__head">
         <span className="ps__title">File</span>
       </div>
-      <dl className="facts viewer-facts">
+      <dl className="facts viewer-facts can-mark">
         {facts.map(([name, value]) => (
           <div key={name}>
             <dt>{name}</dt>

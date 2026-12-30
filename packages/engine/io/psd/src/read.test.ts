@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LIMITS, openPsd, PsdError } from './read.js';
-import { makeFlatPsd, makeHeader, makePsd } from './samples.js';
+import { plainText } from './manifest.js';
+import { DEFAULT_LIMITS, openPsd, PsdError, textsOf } from './read.js';
+import { makeFlatPsd, makeHeader, makePsd, makeText } from './samples.js';
 
 const RED = [255, 0, 0, 255] as const;
 const box = (left: number, top: number, right: number, bottom: number) => ({
@@ -122,6 +123,37 @@ describe('reading a document', () => {
     const source = openPsd(makeFlatPsd(4, 4, RED));
     expect(source).toMatchObject({ layerCount: 1, groupCount: 0 });
     expect([...source.layers[0]!.read()!.data.slice(0, 4)]).toEqual([...RED]);
+  });
+
+  it('gives the words of every text by the number of its layer, whatever its shape', () => {
+    const at = { x: 2, y: 9, font: 'Inter' };
+    const turned = makeText(4, 'Dọc', at);
+    const bent = makeText(5, 'Uốn cong', at);
+    const { layers } = openPsd(
+      makePsd(40, 20, [
+        { name: 'Nền', ...box(0, 0, 40, 20), paint: RED },
+        {
+          name: 'Nhóm',
+          children: [
+            makeText(3, 'Mở hộp quà\nNhận thưởng\u0003mỗi ngày', at),
+            { ...turned, text: { ...turned.text!, orientation: 'vertical' } },
+          ],
+        },
+        { ...bent, text: { ...bent.text!, warp: { style: 'arc', value: 50 } } },
+        makeText(6, '', at, { name: 'Trống' }),
+      ]),
+    );
+    expect(textsOf(layers)).toEqual({
+      2: 'Mở hộp quà\nNhận thưởng\nmỗi ngày',
+      3: 'Dọc',
+      4: 'Uốn cong',
+      5: '',
+    });
+  });
+
+  it('turns every kind of line break into the one that other programs know', () => {
+    expect(plainText('a\rb\r\nc\u0003d\ne\u2028f\r\rg')).toBe('a\nb\nc\nd\ne\nf\n\ng');
+    expect(plainText('Ưu đãi 😀')).toBe('Ưu đãi 😀');
   });
 
   it('reads the large format as well', () => {

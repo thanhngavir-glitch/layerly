@@ -25,6 +25,7 @@ Muốn thử trang đăng nhập, dùng một trong năm email trên với mật
 - **Phóng to, thu nhỏ:** `⌘` + lăn chuột hoặc chụm hai ngón trên trackpad, cùng độ nhạy ở editor và trang PSD. Trong editor, bật **Preferences > Zoom with scroll wheel** thì lăn chuột không cần `⌘`.
 - **Ảnh:** `⇧⌘K`, kéo thả hoặc dán PNG, JPG, WebP, GIF; chế độ Fill, Fit, Crop, Tile trong color picker.
 - **Chữ:** phím `T`, gõ tiếng Việt, định dạng từng đoạn; font Inter, Be Vietnam Pro, Noto Sans và Noto Color Emoji được phục vụ từ chính app.
+- **Copy chữ:** `⌘C` trên layer chữ (cả trong frame hoặc group, cả ở trang xem PSD) rồi dán ra chat, code hay Excel, mỗi chữ một dòng; dán trong Layerly vẫn ra layer. Menu chuột phải có **Copy text** và **Copy name**. Comment và tên, kích thước ở panel phải thì bôi đen để copy.
 - **Pen và Pencil:** phím `P` và `⇧P`; `Enter` hoặc double-click vào hình để sửa từng điểm.
 - **Comment:** phím `C` để ghim, trả lời, nhắc tên bằng `@`, resolve; `⇧C` để ẩn hoặc hiện. Góp ý đã xong thì mờ đi, nằm dưới góp ý chưa xong và ở cuối danh sách.
 - **Link công khai hoặc riêng tư:** chủ file bấm **Share** trong file, hoặc **Share and access…** ở menu của file, rồi chọn **Public – anyone with the link** hoặc **Private – only you**. File mới là Public: ai có tài khoản và có link đều mở và sửa được. Với Private, chỉ chủ file mở được, kể cả admin cũng không; người đang mở bị ngắt ngay, thay đổi chưa kịp lưu nằm lại trong tab của họ, và file có hình ổ khóa ở trang file. File thiết kế mở từ PSD là của cả team nên luôn Public.
