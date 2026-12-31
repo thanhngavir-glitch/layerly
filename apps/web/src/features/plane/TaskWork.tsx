@@ -9,9 +9,13 @@ type Props = { psdId: string; link: PlaneLink; tasks: PsdTasks };
 export function TaskWork({ psdId, link, tasks: { version, onTell } }: Props) {
   const { work, code } = link;
   if (!work) return null;
-  const { state, taken, replaced, sent } = work;
+  const { task, state, taken, replaced, sent } = work;
   const used = versionInUse(link);
-  const status = <p className="ps__hint">In Plane: {state}</p>;
+  const status = (
+    <p className="ps__hint">
+      {task.key === link.key ? 'In Plane' : `${task.key} in Plane`}: {state}
+    </p>
+  );
   if (!taken || used === undefined) return <div className="task-work">{status}</div>;
   const isOld = used < version;
   return (

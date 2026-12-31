@@ -24,6 +24,8 @@ export type PlaneTask = {
   name: string;
   state: string;
   isHidden?: 'archived' | 'deleted';
+  /** The keys of the tasks that wait for this one. */
+  blocks?: string[];
   stateGroup?: string;
   startedAt?: string | null;
   startedBy?: PlanePerson | null;
@@ -31,6 +33,7 @@ export type PlaneTask = {
 };
 export type PlaneComment = {
   id: string;
+  /** The task it is written on. */
   taskId: string;
   author: string;
   mentioned: PlanePerson[];
@@ -98,6 +101,8 @@ export async function fakePlane() {
     comments: [] as PlaneComment[],
     /** Whether it is from before it could tell about the work on a task. */
     isOld: false,
+    /** Whether it is from before it could find the task of whoever goes on from the linked one. */
+    isOnlyAboutLinked: false,
     /** What Plane does when somebody moves a task to a state that counts as started. */
     start(name: string, at = new Date(), key = 'EX-42'): void {
       const task = this.tasks.find((each) => each.key === key)!;
@@ -125,10 +130,28 @@ export async function fakePlane() {
     startedBy: task.startedBy ?? null,
     assignees: task.assignees ?? [],
   });
+  const blockedBy = ({ blocks = [] }: PlaneTask) =>
+    plane.tasks.filter((task) => blocks.includes(task.key) && !task.isHidden);
+  /** The task of whoever does the work: a started one, or a completed one, or one that waits. */
+  const workTaskOf = (linked: PlaneTask): PlaneTask => {
+    if (plane.isOnlyAboutLinked) return linked;
+    const rank = ({ stateGroup = 'unstarted' }: PlaneTask) =>
+      ['started', 'completed'].includes(stateGroup) ? (stateGroup === 'started' ? 0 : 1) : 2;
+    const [best] = blockedBy(linked)
+      .filter((task) => task.stateGroup !== 'cancelled')
+      .filter((task) => rank(linked) > 0 || rank(task) === 0)
+      .sort((one, other) => rank(one) - rank(other));
+    return best ?? linked;
+  };
   const isChange = ({ kind, layer, detail }: PlaneComment['changes'][number]) =>
     KINDS.includes(kind) && typeof layer === 'string' && typeof detail === 'string';
-  function comment(author: string, link: PlaneLink, task: PlaneTask, body: string): Answer {
-    const given = JSON.parse(body) as PlaneComment;
+  function comment(author: string, linked: PlaneTask, body: string): Answer {
+    const given = JSON.parse(body) as Omit<PlaneComment, 'taskId'> & { taskId?: string };
+    const wanted = plane.isOnlyAboutLinked ? undefined : given.taskId;
+    const task = wanted
+      ? [linked, ...blockedBy(linked)].find((each) => each.id === wanted)
+      : workTaskOf(linked);
+    if (!task) return error(404, 'not_found');
     const { id, url, name, fromVersion, toVersion, note, changes, more } = given;
     if (
       !UUID.test(id) ||
@@ -148,21 +171,31 @@ export async function fakePlane() {
     const assigned = (task.assignees ?? []).flatMap(isOther);
     const mentioned = assigned.length > 0 ? assigned : isOther(task.startedBy);
     const { key } = task;
-    const made = known ?? { ...given, author, taskId: link.taskId, mentioned };
+    const made = known ?? { ...given, author, taskId: task.id, mentioned };
     if (!known) plane.comments.push(made);
     const address = `https://plane.example.com/example/browse/${key}/#comment-${id}`;
     return { status: known ? 200 : 201, body: { id, url: address, mentioned: made.mentioned } };
   }
 
-  function answerTo(method: string, path: string, key: string | undefined, header: string | undefined, body: string): Answer {
+  function answerTo(
+    method: string,
+    path: string,
+    key: string | undefined,
+    header: string | undefined,
+    body: string,
+  ): Answer {
     if (key !== PLANE_KEY) return error(401, 'invalid_key');
     const { pathname, searchParams } = new URL(path, 'http://plane.invalid');
     if (!pathname.startsWith('/api/v1/layerly/')) return error(404, 'not_found');
     const parts = pathname.slice('/api/v1/layerly/'.length).split('/').filter(Boolean);
     if (parts.length === 0)
-      return { status: 200, body: { workspace: { id: plane.workspaceId, name: 'Example Team', slug: 'example' } } };
+      return {
+        status: 200,
+        body: { workspace: { id: plane.workspaceId, name: 'Example Team', slug: 'example' } },
+      };
     const ids = parts.filter((_part, at) => at % 2 === 1);
-    if (ids.some((id) => !UUID.test(id))) return { status: 404, body: { error: 'Page not found.' } };
+    if (ids.some((id) => !UUID.test(id)))
+      return { status: 404, body: { error: 'Page not found.' } };
 
     let name: string;
     try {
@@ -202,7 +235,13 @@ export async function fakePlane() {
       const existing = plane.links.find((link) => link.taskId === id && link.url === given.url);
       if (!existing && task.isHidden) return error(404, 'not_found');
       if (isGuest) return error(403, 'not_allowed');
-      const link = existing ?? { id: randomUUID(), url: given.url, name: '', kind: '', taskId: task.id };
+      const link = existing ?? {
+        id: randomUUID(),
+        url: given.url,
+        name: '',
+        kind: '',
+        taskId: task.id,
+      };
       link.name = given.name;
       link.kind = given.kind;
       if (!existing) plane.links.push(link);
@@ -216,9 +255,10 @@ export async function fakePlane() {
       const link = plane.links.find((each) => each.id === id);
       const task = plane.tasks.find((each) => each.id === link?.taskId);
       if (!link || !task || task.isHidden === 'deleted') return error(404, 'not_found');
-      if (!what && method === 'GET') return { status: 200, body: { task: statusOf(task) } };
+      if (!what && method === 'GET')
+        return { status: 200, body: { task: statusOf(workTaskOf(task)) } };
       if (what === 'changes' && method === 'POST')
-        return isGuest ? error(403, 'not_allowed') : comment(matches[0]!, link, task, body);
+        return isGuest ? error(403, 'not_allowed') : comment(matches[0]!, task, body);
       if (what || method !== 'DELETE') return error(405, 'invalid_request');
       if (isGuest) return error(403, 'not_allowed');
       plane.links.splice(plane.links.indexOf(link), 1);

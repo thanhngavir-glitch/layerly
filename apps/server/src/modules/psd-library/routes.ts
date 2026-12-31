@@ -4,12 +4,7 @@ import { MANIFEST_VERSION, safeFileName, TEXTS_VERSION } from '@design-studio/ps
 import type { User } from '../../db/schema.js';
 import { sendObject } from '../../storage/index.js';
 import { isBlobHash, type BlobKind, type BlobStore } from '../blobs/index.js';
-import {
-  assertMay,
-  NotAllowedError,
-  type Role,
-  type roleFor,
-} from '../permissions/index.js';
+import { assertMay, NotAllowedError, type Role, type roleFor } from '../permissions/index.js';
 import type { Project, ProjectService } from '../projects/index.js';
 import { ProcessingError } from './run-worker.js';
 import { registerReviewRoutes } from './review-routes.js';
@@ -108,12 +103,14 @@ export async function registerPsdRoutes(
   const params = (request: FastifyRequest) => request.params as Record<string, string>;
   const notFound = (reply: FastifyReply, message?: string) =>
     reply.code(404).send({ error: 'not_found', message });
-  const present = async (assets: readonly PsdAsset[], role: Role) => {
+  /** Whoever asks, and what they may do with the files. */
+  type Asking = { user: User; role: Role };
+  const present = async (assets: readonly PsdAsset[], { user, role }: Asking) => {
     const ids = assets.map(({ id }) => id);
     const editors = await library.team.editors(ids);
     const open = await library.reviews.openInFiles(ids);
     const effects = await library.effectsOn(ids);
-    const changed = await library.changedForTasks(ids);
+    const changed = await library.changedForTasks(ids, user.name);
     const names = await library.team.names(assets.map(({ uploadedBy }) => uploadedBy));
     return assets.map((asset) =>
       publicAsset(asset, role, {
@@ -125,7 +122,8 @@ export async function registerPsdRoutes(
       }),
     );
   };
-  const presentOne = async (asset: PsdAsset, role: Role) => (await present([asset], role))[0]!;
+  const presentOne = async (asset: PsdAsset, asking: Asking) =>
+    (await present([asset], asking))[0]!;
 
   /**
    * Finds what the address names and checks what this person may do with it. Without a result
@@ -328,7 +326,7 @@ export async function registerPsdRoutes(
       /** Every folder in it, at every depth. News about them can change what is shown here. */
       below,
       maxBytes: options.maxBytes,
-      psds: await present(assets, role),
+      psds: await present(assets, { user, role }),
     };
   });
   /** The content goes to the blob store first. This only gives it a name and a place. */
@@ -354,7 +352,7 @@ export async function registerPsdRoutes(
         error: 'name_taken',
         message: `There already is a file called “${result.taken.name}” in this folder.`,
       });
-    return reply.code(201).send(await presentOne(result.asset, access.role));
+    return reply.code(201).send(await presentOne(result.asset, access));
   });
 
   /** Puts files into another folder. Their address and all that belongs to them stays. */
@@ -390,7 +388,10 @@ export async function registerPsdRoutes(
       const role = options.roleFor(user, { id: asset.projectId });
       return role ? [{ asset, role }] : [];
     });
-    const files = await present(found.map(({ asset }) => asset), 'viewer');
+    const files = await present(
+      found.map(({ asset }) => asset),
+      { user, role: 'viewer' },
+    );
     return files.map((file, index) => ({ ...file, role: found[index]!.role }));
   });
 
@@ -398,7 +399,7 @@ export async function registerPsdRoutes(
 
   app.get('/api/psds/:psdId', async (request, reply) => {
     const access = await requireAsset(request, reply, 'viewer');
-    return access ? presentOne(access.found, access.role) : reply;
+    return access ? presentOne(access.found, access) : reply;
   });
   app.delete('/api/psds/:psdId', async (request, reply) => {
     const access = await requireAsset(request, reply, 'editor');
@@ -409,7 +410,7 @@ export async function registerPsdRoutes(
   app.post('/api/psds/:psdId/restore', async (request, reply) => {
     const access = await requireAsset(request, reply, 'editor', (id) => library.getDeleted(id));
     if (!access) return reply;
-    return presentOne(await library.restore(access.found), access.role);
+    return presentOne(await library.restore(access.found), access);
   });
   app.post('/api/psds/:psdId/retry', async (request, reply) => {
     const access = await requireAsset(request, reply, 'editor');
@@ -513,9 +514,7 @@ export async function registerPsdRoutes(
     }
     return { ...access, version };
   };
-  const publicVersions = async (
-    saved: readonly { asset: PsdAsset; version: PsdVersion }[],
-  ) => {
+  const publicVersions = async (saved: readonly { asset: PsdAsset; version: PsdVersion }[]) => {
     const names = await library.team.names(
       saved.flatMap(({ version }) => [version.createdBy, version.pickedBy]),
     );
@@ -572,7 +571,7 @@ export async function registerPsdRoutes(
     if (!saved) return reply;
     if (saved === 'gone') return notFound(reply);
     const [version] = await publicVersions([saved]);
-    return { version, psd: await presentOne(saved.asset, access.role) };
+    return { version, psd: await presentOne(saved.asset, access) };
   });
   app.post(`${VERSION}/restore`, async (request, reply) => {
     const access = await requireVersion(request, reply, 'editor');
@@ -581,7 +580,7 @@ export async function registerPsdRoutes(
     if (textOf(request, 'base') !== asset.hash) return changedMeanwhile(reply);
     try {
       const saved = await library.restoreVersion(asset, version, user.id);
-      return saved ? await presentOne(saved.asset, role) : await notFound(reply);
+      return saved ? await presentOne(saved.asset, { user, role }) : await notFound(reply);
     } catch (error) {
       if (error instanceof ChangedMeanwhileError) return changedMeanwhile(reply);
       // The version was old enough to be cleaned up just now.
@@ -625,10 +624,15 @@ export async function registerPsdRoutes(
     if (!access) return reply;
     const { found: asset, version, user, role } = access;
     try {
-      const picked = await library.pickVersion(asset, version, textOf(request, 'newestId'), user.id);
+      const picked = await library.pickVersion(
+        asset,
+        version,
+        textOf(request, 'newestId'),
+        user.id,
+      );
       if (!picked) return await notFound(reply);
       const [shown] = await publicVersions([picked]);
-      return { version: shown, psd: await presentOne(picked.asset, role) };
+      return { version: shown, psd: await presentOne(picked.asset, { user, role }) };
     } catch (error) {
       if (error instanceof ChangedMeanwhileError) return changedMeanwhile(reply);
       if (error instanceof MissingContentError) return notFound(reply);
@@ -682,14 +686,14 @@ export async function registerPsdRoutes(
     if (!access) return reply;
     await library.team.startEditing(access.found.id, access.user.id);
     library.changed(access.found.projectId);
-    return presentOne(access.found, access.role);
+    return presentOne(access.found, access);
   });
   app.delete('/api/psds/:psdId/editing', async (request, reply) => {
     const access = await requireAsset(request, reply, 'viewer');
     if (!access) return reply;
     await library.team.stopEditing(access.found.id, access.user.id);
     library.changed(access.found.projectId);
-    return presentOne(access.found, access.role);
+    return presentOne(access.found, access);
   });
 
   // ---- Files on computers that follow the library
@@ -729,7 +733,10 @@ export async function registerPsdRoutes(
       await Promise.all(
         [...new Set(assets.map(({ projectId }) => projectId))].map(async (projectId) => {
           const inside = assets.filter((asset) => asset.projectId === projectId);
-          return [projectId, await present(inside, roleIn(projectId) ?? 'viewer')] as const;
+          return [
+            projectId,
+            await present(inside, { user, role: roleIn(projectId) ?? 'viewer' }),
+          ] as const;
         }),
       ),
     );
@@ -830,7 +837,8 @@ export async function registerPsdRoutes(
           library.onChange(({ projectId, others = [], ...about }) => {
             const mayLook = (id: string) => options.roleFor(user, { id }) !== null;
             const [first, ...rest] = [projectId, ...others].filter(mayLook);
-            if (first) send({ projectId: first, ...(rest.length > 0 && { others: rest }), ...about });
+            if (first)
+              send({ projectId: first, ...(rest.length > 0 && { others: rest }), ...about });
           }),
           library.onAccountChange((userId) => {
             if (userId === user.id) lookAgain().catch(() => socket.close(1011, 'try again'));

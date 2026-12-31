@@ -4,14 +4,18 @@ import { Dialog } from '../../ui/Dialog.js';
 import { showToast } from '../../ui/Toast.js';
 import type { PsdFile } from '../psd-library/library.js';
 import { ChangeLine } from './ChangeLine.js';
-import type { Comparison, PlaneLink, PlaneLinks } from './plane-links.js';
+import { ChangePictures } from './ChangePictures.js';
+import { choose, groupsOf, type ChangeGroup } from './choosing.js';
+import { versionInUse, type Comparison, type PlaneLink, type PlaneLinks } from './plane-links.js';
 import { useComparison } from './use-comparison.js';
 
 const LONGEST_NOTE = 2000;
 /** Plane takes no more in one comment. */
 const MOST_SENT = 50;
 
-/** Everything is filled in already, so that one press tells whoever does the tasks. */
+type Choice = { comparison: Comparison; chosen: ReadonlySet<number> };
+
+/** Whoever changed the PSD picks what the people who do the tasks have to know. */
 export function ChangeDialog({
   links,
   waiting,
@@ -26,7 +30,7 @@ export function ChangeDialog({
   onClose: () => void;
 }) {
   const [note, setNote] = useState('');
-  const [found, setFound] = useState<Record<string, Comparison | undefined>>({});
+  const [choices, setChoices] = useState<Record<string, Choice | undefined>>({});
   const [isSending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
@@ -35,15 +39,18 @@ export function ChangeDialog({
   useEffect(() => input.current?.focus(), []);
 
   const text = note.trim();
-  const isLoaded = waiting.every(({ code }) => found[code]);
-  const sendable = waiting.filter(({ code }) => text || found[code]?.changes.length);
+  const isLoaded = waiting.every(({ code }) => choices[code]);
+  const sendable = waiting.filter(({ code }) => text || choices[code]?.chosen.size);
   const send = async () => {
     if (isSending || !isLoaded || sendable.length === 0) return;
     setSending(true);
     setError(undefined);
     try {
-      for (const { code } of sendable)
-        await links.tell(code, { toVersion: found[code]!.toVersion, note: text });
+      for (const { code } of sendable) {
+        const { comparison, chosen } = choices[code]!;
+        const { fromVersion, toVersion } = comparison;
+        await links.tell(code, { fromVersion, toVersion, note: text, chosen: [...chosen] });
+      }
       showToast('Sent to Plane');
       onClose();
     } catch (error) {
@@ -54,6 +61,7 @@ export function ChangeDialog({
   return (
     <Dialog
       title="Tell the developer what changed"
+      isWide
       onClose={onClose}
       footer={
         <>
@@ -71,6 +79,19 @@ export function ChangeDialog({
         </>
       }
     >
+      {/* Not in the form: Enter on a tick box would send. */}
+      <div className="task-changes-list">
+        {waiting.map((link) => (
+          <TaskChanges
+            // Another version in use has another list.
+            key={`${link.code} ${versionInUse(link)}`}
+            link={link}
+            file={file}
+            choice={choices[link.code]}
+            onChoice={(choice) => setChoices((all) => ({ ...all, [link.code]: choice }))}
+          />
+        ))}
+      </div>
       <form
         id={ids.form}
         onSubmit={(event) => {
@@ -78,14 +99,6 @@ export function ChangeDialog({
           void send();
         }}
       >
-        {waiting.map((link) => (
-          <TaskChanges
-            key={link.code}
-            link={link}
-            file={file}
-            onFound={(comparison) => setFound((all) => ({ ...all, [link.code]: comparison }))}
-          />
-        ))}
         <div className="form-row">
           <label htmlFor={ids.note}>What should the developer know?</label>
           <input
@@ -112,41 +125,61 @@ export function ChangeDialog({
 function TaskChanges({
   link: { code, key, name, work },
   file,
-  onFound,
+  choice,
+  onChoice,
 }: {
   link: PlaneLink;
   file: PsdFile;
-  onFound: (comparison: Comparison | undefined) => void;
+  choice?: Choice;
+  onChoice: (choice: Choice | undefined) => void;
 }) {
   const { comparison, error } = useComparison(file, code);
-  useEffect(() => onFound(comparison), [comparison]);
-  const tells = work?.tells ?? [];
+  // Positions only mean something in the list they are from.
+  useEffect(() => onChoice(comparison && { comparison, chosen: new Set() }), [comparison]);
+  const task = work?.task ?? { key, name };
   return (
-    <section className="task-changes" aria-label={key}>
-      <p>
-        <b>{key}</b> {name}
-      </p>
-      <p className="dlg-hint">
-        {tells.length > 0
-          ? `${tells.join(', ')} will be told.`
-          : 'Nobody else does this task, so nobody is told. The comment is written anyway.'}
-      </p>
-      {error && (
-        <p className="field-error" role="alert">
-          {error}
+    <section className="task-changes" aria-label={task.key}>
+      <header>
+        <p>
+          The comment goes to <b>{task.key}</b> {task.name}.{' '}
+          {work && `${work.tells.join(', ')} will be told.`}
         </p>
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+        {!choice && !error && <p className="dlg-hint">Comparing the versions…</p>}
+        {choice && <Summary choice={choice} onChoice={onChoice} />}
+      </header>
+      {choice &&
+        groupsOf(choice.comparison.changes).map((group) => (
+          <Group
+            key={group.folder ?? ''}
+            group={group}
+            file={file}
+            fromHash={choice.comparison.fromHash}
+            chosen={choice.chosen}
+            onChoose={(positions, isChosen) =>
+              onChoice({ ...choice, chosen: choose(choice.chosen, positions, isChosen) })
+            }
+          />
+        ))}
+      {choice && choice.comparison.more > 0 && (
+        <p className="dlg-hint">{`And ${choice.comparison.more} more that are not listed.`}</p>
       )}
-      {!comparison && !error && <p className="dlg-hint">Comparing the versions…</p>}
-      {comparison && <Found comparison={comparison} />}
     </section>
   );
 }
 
-function Found({
-  comparison: { fromVersion, toVersion, isKnown, changes, more },
+function Summary({
+  choice: { comparison, chosen },
+  onChoice,
 }: {
-  comparison: Comparison;
+  choice: Choice;
+  onChoice: (choice: Choice) => void;
 }) {
+  const { fromVersion, toVersion, isKnown, changes } = comparison;
   if (!isKnown)
     return (
       <p className="dlg-hint">
@@ -155,22 +188,80 @@ function Found({
     );
   if (changes.length === 0)
     return <p className="dlg-hint">No visible changes. You can still send a note.</p>;
-  const total = changes.length + more;
   return (
     <>
-      <p className="dlg-hint">
-        {`Version ${fromVersion} → ${toVersion}, ${total === 1 ? '1 change' : `${total} changes`}`}
-      </p>
-      <ul className="change-list">
-        {changes.map((change, index) => (
-          <li key={index}>
-            <ChangeLine change={change} />
-          </li>
-        ))}
-      </ul>
-      {total > MOST_SENT && (
+      <div className="task-changes__choice">
+        <p className="dlg-hint">
+          {`Version ${fromVersion} → ${toVersion} · `}
+          <span role="status">{`${chosen.size} of ${changes.length} chosen`}</span>
+        </p>
+        <button
+          className="btn btn--secondary"
+          type="button"
+          onClick={() => onChoice({ comparison, chosen: new Set(changes.keys()) })}
+        >
+          Select all
+        </button>
+        <button
+          className="btn btn--secondary"
+          type="button"
+          onClick={() => onChoice({ comparison, chosen: new Set() })}
+        >
+          Clear
+        </button>
+      </div>
+      {chosen.size > MOST_SENT && (
         <p className="dlg-hint">{`The comment names the first ${MOST_SENT} and links to all.`}</p>
       )}
     </>
+  );
+}
+
+function Group({
+  group: { folder = 'Not in a folder', items },
+  file,
+  fromHash,
+  chosen,
+  onChoose,
+}: {
+  group: ChangeGroup;
+  file: PsdFile;
+  fromHash: string | null;
+  chosen: ReadonlySet<number>;
+  onChoose: (positions: number[], isChosen: boolean) => void;
+}) {
+  const positions = items.map(({ at }) => at);
+  const count = positions.filter((at) => chosen.has(at)).length;
+  const isWhole = count === items.length;
+  return (
+    <div role="group" aria-label={folder}>
+      <label className="check change-folder">
+        <input
+          type="checkbox"
+          checked={isWhole}
+          ref={(input) => {
+            if (input) input.indeterminate = count > 0 && !isWhole;
+          }}
+          onChange={() => onChoose(positions, !isWhole)}
+        />
+        <b>{folder}</b>
+        <small>{items.length === 1 ? '1 change' : `${items.length} changes`}</small>
+      </label>
+      <ul className="change-list">
+        {items.map(({ at, change }) => (
+          <li key={at}>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={chosen.has(at)}
+                onChange={(event) => onChoose([at], event.target.checked)}
+              />
+              <ChangeLine change={change} />
+              <ChangePictures file={file} change={change} fromHash={fromHash} />
+            </label>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

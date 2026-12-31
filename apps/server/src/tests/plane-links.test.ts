@@ -702,7 +702,7 @@ describe('a short link', () => {
     const psd = (await call('POST', onPsd(), SHOP)).body.code as string;
     await call('DELETE', '/api/plugins/plane');
     expect(await short(scene, member)).toEqual({ status: 200, body: { fileId, nodeId: '1@2' } });
-    expect(await short(psd)).toEqual({ status: 200, body: { psdId } });
+    expect(await short(psd)).toEqual({ status: 200, body: { psdId, code: psd } });
   });
 
   it('does not exist for a code that nobody has', async () => {

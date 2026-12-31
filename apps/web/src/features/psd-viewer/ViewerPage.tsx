@@ -50,6 +50,7 @@ import {
   ChangeDialog,
   hasNews,
   PsdPlaneSection,
+  sentOnly,
   useComparison,
   usePsdLinks,
   type PsdTasks,
@@ -305,6 +306,11 @@ function OpenFile({
   const unresolved = shown.filter(({ thread }) => !thread.resolved).length;
   const { comparison, error: compareError } = useComparison(file, compared?.code, compared?.from);
   const [change, setChange] = useState<number>();
+  const [showsUnsent, setShowsUnsent] = useState(false);
+  const listed =
+    comparison && !showsUnsent
+      ? sentOnly(comparison, (id) => viewer?.parentsOf(id) ?? [])
+      : comparison;
   const [isDeleting, setDeleting] = useState(false);
   const [isPanning, setPanning] = useState(false);
   const isOpen = useRef(false);
@@ -494,8 +500,8 @@ function OpenFile({
           onEffect={() => onTab('effects')}
           onComment={onComment}
         />
-        {compared && comparison?.toHash === file.hash && (
-          <ChangesOverlay viewer={viewer} changes={comparison.changes} chosen={change} />
+        {compared && listed?.toHash === file.hash && (
+          <ChangesOverlay viewer={viewer} changes={listed.changes} chosen={change} />
         )}
         {page && <EffectOverlay page={page} mayEdit={canEdit} />}
         {page && <PickLayer page={page} />}
@@ -580,9 +586,14 @@ function OpenFile({
             links={tasks.links}
             code={compared.code}
             comparison={comparison}
+            listed={listed}
             error={compareError}
             chosen={change}
             onChoose={setChange}
+            onToggleAll={() => {
+              setShowsUnsent(!showsUnsent);
+              setChange(undefined);
+            }}
             onClose={() => onTab('export')}
           />
         )}

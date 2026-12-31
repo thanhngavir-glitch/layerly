@@ -1,4 +1,4 @@
-import type { PsdChange, PsdPicture, Rect } from '@design-studio/psd-io';
+import type { PsdChange, Rect } from '@design-studio/psd-io';
 import { useState } from 'react';
 import { errorMessage } from '../../app/api.js';
 import { Icon } from '../../ui/Icon.js';
@@ -6,7 +6,10 @@ import { showToast } from '../../ui/Toast.js';
 import { useSignal } from '../../ui/use-signal.js';
 import {
   ChangeLine,
+  ChangePictures,
+  HAS_PICTURES,
   ReplacedNote,
+  unsentCount,
   versionInUse,
   type Comparison,
   type PlaneLinks,
@@ -18,8 +21,6 @@ import type { PsdViewer } from './viewer.js';
 /** Enough around a layer to see where it is. */
 const MARGIN = 120;
 const LARGEST_ZOOM = 2;
-/** Kinds with another picture than before. */
-const HAS_PICTURES = ['text', 'picture', 'added', 'removed', 'look'];
 
 /** Everything that is new for a task, and what the person who does it needs from here. */
 export function ChangesPanel({
@@ -28,9 +29,11 @@ export function ChangesPanel({
   links,
   code,
   comparison,
+  listed,
   error,
   chosen,
   onChoose,
+  onToggleAll,
   onClose,
 }: {
   file: PsdFile;
@@ -39,9 +42,13 @@ export function ChangesPanel({
   links: PlaneLinks;
   code: string;
   comparison?: Comparison;
+  /** The same with only what was sent, unless everything is shown. */
+  listed?: Comparison;
   error?: string;
   chosen?: number;
   onChoose: (index: number) => void;
+  /** Shows what was not sent as well, or hides it again. */
+  onToggleAll: () => void;
   onClose: () => void;
 }) {
   const link = useSignal(links.state).links.find((each) => each.code === code);
@@ -49,6 +56,7 @@ export function ChangesPanel({
   const [isSaving, setSaving] = useState(false);
   const [isReplacing, setReplacing] = useState(false);
   const isShown = comparison?.toHash === file.hash;
+  const unsent = comparison ? unsentCount(comparison) : 0;
 
   const choose = (change: PsdChange, index: number) => {
     onChoose(index);
@@ -63,7 +71,7 @@ export function ChangesPanel({
   };
   const save = async () => {
     setSaving(true);
-    await savePictures(viewer!, file, comparison!.pictures);
+    await savePictures(viewer!, file, listed!.pictures);
     setSaving(false);
   };
   const replace = async () => {
@@ -76,7 +84,9 @@ export function ChangesPanel({
   return (
     <>
       <div className="rp__tabs">
-        <h2 className="changes__title">Changes{link && ` for ${link.key}`}</h2>
+        <h2 className="changes__title">
+          Changes{link && ` for ${link.work?.task.key ?? link.key}`}
+        </h2>
         <button
           className="icon-btn"
           type="button"
@@ -97,11 +107,11 @@ export function ChangesPanel({
         {comparison && !isShown && (
           <p className="ps__hint">There is a newer version. Show it to see what changed.</p>
         )}
-        {comparison && isShown && (
+        {comparison && listed && isShown && (
           <>
             <p className="ps__hint">{summaryOf(comparison)}</p>
             <div className="changes__actions">
-              {viewer && comparison.pictures.length > 0 && (
+              {viewer && listed.pictures.length > 0 && (
                 <button
                   className="btn btn--secondary btn--md"
                   type="button"
@@ -128,8 +138,20 @@ export function ChangesPanel({
                 <ReplacedNote {...link.work.replaced} />
               </p>
             )}
+            {unsent > 0 && (
+              <div className="changes__unsent">
+                <p className="ps__hint">
+                  {unsent === 1
+                    ? '1 other change was not sent'
+                    : `${unsent} other changes were not sent`}
+                </p>
+                <button className="btn btn--secondary" type="button" onClick={onToggleAll}>
+                  {listed === comparison ? 'Hide' : 'Show all'}
+                </button>
+              </div>
+            )}
             <ul className="changes__list" aria-label="Changes">
-              {comparison.changes.map((change, index) => (
+              {listed.changes.map((change, index) => (
                 <li key={index}>
                   <button
                     type="button"
@@ -139,13 +161,13 @@ export function ChangesPanel({
                     <ChangeLine change={change} />
                   </button>
                   {index === chosen && HAS_PICTURES.includes(change.kind) && (
-                    <BeforeAndAfter file={file} change={change} fromHash={comparison.fromHash} />
+                    <ChangePictures file={file} change={change} fromHash={comparison.fromHash} />
                   )}
                 </li>
               ))}
             </ul>
-            {comparison.more > 0 && (
-              <p className="ps__hint">{`And ${comparison.more} more that are not listed.`}</p>
+            {listed.more > 0 && (
+              <p className="ps__hint">{`And ${listed.more} more that are not listed.`}</p>
             )}
           </>
         )}
@@ -159,42 +181,6 @@ function summaryOf({ fromVersion, toVersion, isKnown, changes }: Comparison): st
   const versions = `Version ${fromVersion} → ${toVersion}`;
   if (!isKnown) return `${versions}. They cannot be compared any more.`;
   return changes.length === 0 ? `${versions}. No visible changes.` : versions;
-}
-
-function BeforeAndAfter({
-  file,
-  change: { kind, before, after },
-  fromHash,
-}: {
-  file: PsdFile;
-  change: PsdChange;
-  fromHash: string | null;
-}) {
-  if (!before && !after) return null;
-  const urlOf = ({ hash }: PsdPicture, of: string) =>
-    `/api/psds/${file.id}/pictures/${hash}?v=${hash}&of=${of}`;
-  return (
-    <div className="changes__pictures">
-      {kind !== 'added' && (
-        <Side name="Before" url={before && fromHash ? urlOf(before, fromHash) : undefined} />
-      )}
-      {after && <Side name="After" url={urlOf(after, file.hash)} />}
-    </div>
-  );
-}
-
-function Side({ name, url }: { name: string; url?: string }) {
-  const [isGone, setGone] = useState(false);
-  return (
-    <figure>
-      {url && !isGone ? (
-        <img src={url} alt={name} draggable={false} onError={() => setGone(true)} />
-      ) : (
-        <span>Not stored any more</span>
-      )}
-      <figcaption>{name}</figcaption>
-    </figure>
-  );
 }
 
 /** Boxes around everything that changed. What cannot be seen only has one while it is chosen. */

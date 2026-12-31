@@ -161,25 +161,109 @@
   width: 12px;
   height: 12px;
 }
+/* Only the list scrolls, so that the note and the buttons stay in view. */
+.dialog:has(.task-changes-list) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dialog:has(.task-changes-list) > :not(.dialog__body) {
+  flex: none;
+}
+.dialog__body:has(.task-changes-list) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.task-changes-list {
+  min-height: 0;
+  margin: calc(-1 * var(--sp-6)) calc(-1 * var(--sp-6)) var(--sp-6);
+  padding: 0 var(--sp-6);
+  overflow: auto;
+  border-bottom: 1px solid var(--border);
+}
+.task-changes-list + form .form-row {
+  margin-bottom: 0;
+}
 .task-changes {
-  margin-bottom: var(--sp-6);
+  padding-bottom: var(--sp-5);
+}
+.task-changes > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--sp-5) 0 var(--sp-4);
+  background: var(--bg-elevated);
+}
+.task-changes > header p {
+  margin: 0;
+}
+.task-changes__choice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+.task-changes__choice .dlg-hint {
+  flex: 1;
+}
+.change-folder {
+  width: 100%;
+  padding: var(--sp-4) var(--sp-4) var(--sp-2);
+}
+.change-folder small {
+  color: var(--text-secondary);
 }
 .change-list {
-  max-height: 220px;
-  margin: var(--sp-3) 0;
+  margin: 0 0 var(--sp-4);
   padding: 0;
-  overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   list-style: none;
 }
-.change-list li {
-  display: flex;
-  gap: var(--sp-4);
-  padding: var(--sp-3) var(--sp-4);
-}
 .change-list li + li {
   border-top: 1px solid var(--border);
+}
+/* The pictures come first: they say more than the names of layers. */
+.change-list .check {
+  display: grid;
+  grid-template-columns: 14px 168px 58px minmax(0, 1fr);
+  gap: var(--sp-5);
+  min-height: 56px;
+  padding: var(--sp-2) var(--sp-4);
+}
+.change-list .check:hover {
+  background: var(--bg-hover);
+}
+.change-list .check:has(:checked) {
+  background: var(--accent-soft);
+}
+.change-list .change-kind {
+  grid-column: 3;
+}
+/* Small, and before to after without words. */
+.change-list .changes__pictures {
+  grid-area: 1 / 2;
+  align-items: center;
+  padding: 0;
+}
+.change-list .changes__pictures figure {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.change-list .changes__pictures figure + figure::before {
+  color: var(--text-tertiary);
+  content: '→';
+}
+.change-list .changes__pictures :is(img, span) {
+  width: 72px;
+  height: 48px;
+  padding: 2px;
+}
+.change-list .changes__pictures figcaption {
+  display: none;
 }
 .change-kind {
   --kind: var(--warning);
@@ -208,4 +292,35 @@
 .change-text small {
   display: block;
   color: var(--text-secondary);
+}
+.changes__pictures {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-2) var(--sp-4);
+}
+.changes__pictures figure {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.changes__pictures :is(img, span) {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 80px;
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  text-align: center;
+}
+.changes__pictures img {
+  object-fit: contain;
+  background: repeating-conic-gradient(var(--checker-b) 0 25%, var(--checker-a) 0 50%) 0 0 / 12px
+    12px;
+}
+.changes__pictures figcaption {
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
 }

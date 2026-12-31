@@ -9,7 +9,8 @@ import type { PlaneConnection } from './connection.js';
 import { PRIVATE_NAME, type LinkNames } from './link-names.js';
 import type { LinkTarget, PlaneLink, PlaneLinks } from './links.js';
 import type { PlaneModuleOptions } from './index.js';
-import { inUse, isCancelled, type PlaneWork } from './work.js';
+import type { PlaneWork } from './work.js';
+import { inUse, isCancelled } from './work-tasks.js';
 
 type Options = Pick<PlaneModuleOptions, 'requireUser' | 'requireFile' | 'files'> & {
   connection: PlaneConnection;
@@ -29,7 +30,12 @@ const taskFields = {
 const sceneSchema = z.object({ ...taskFields, nodeId: z.string().min(1), name: z.string() });
 const psdSchema = z.object(taskFields);
 const VERSION = z.number().int().positive();
-const changeSchema = z.object({ toVersion: VERSION, note: z.string().trim().max(2000).default('') });
+const changeSchema = z.object({
+  ...{ fromVersion: VERSION, toVersion: VERSION },
+  note: z.string().trim().max(2000).default(''),
+  /** Positions in the list of changes between these versions. */
+  chosen: z.array(z.number().int().nonnegative()),
+});
 const replacedSchema = z.object({ version: VERSION });
 
 const UNCONFIRMED = 'Plane has not confirmed this link. Link it again or remove it.';
@@ -268,10 +274,20 @@ export function registerPlaneLinkRoutes(
     await refuse(reply, 409, 'not_taken', NOT_TAKEN);
     return undefined;
   };
-  const changesOf = async (reply: FastifyReply, asset: PsdAsset, found: PlaneLink, from?: number) => {
+  const changesOf = async (
+    reply: FastifyReply,
+    asset: PsdAsset,
+    found: PlaneLink,
+    from?: number,
+  ) => {
     if (asset.status === 'ready' || asset.status === 'failed')
       return work.compare(asset, found, from);
-    await refuse(reply, 409, 'not_ready', 'This version is still being read. Try again in a moment.');
+    await refuse(
+      reply,
+      409,
+      'not_ready',
+      'This version is still being read. Try again in a moment.',
+    );
     return undefined;
   };
 
@@ -292,8 +308,8 @@ export function registerPlaneLinkRoutes(
     if (isCancelled(found)) return refuse(reply, 409, 'not_taken', NOT_TAKEN);
     const body = changeSchema.safeParse(request.body);
     if (!body.success) return refuse(reply, 400, 'invalid_request');
-    const { toVersion, note } = body.data;
-    if (toVersion !== asset.version || inUse(found)! >= toVersion)
+    const { fromVersion, toVersion, note } = body.data;
+    if (toVersion !== asset.version || fromVersion !== inUse(found) || fromVersion >= toVersion)
       return refuse(reply, 409, 'changed', 'This changed in the meantime. Look at it again.');
     const current = await requirePlane(reply);
     if (!current) return reply;
@@ -301,11 +317,14 @@ export function registerPlaneLinkRoutes(
       return fail(reply, 'unconfirmed', user);
     const comparison = await changesOf(reply, asset, found);
     if (!comparison) return reply;
-    if (comparison.changes.length === 0 && !note)
+    const chosen = new Set(body.data.chosen);
+    const changes = comparison.changes.filter((_change, at) => chosen.has(at));
+    if (changes.length < chosen.size) return refuse(reply, 400, 'invalid_request');
+    if (changes.length === 0 && !note)
       return refuse(reply, 400, 'nothing_to_send', 'Write what the developer should know.');
     const plane = { ...current, userName: user.name };
     const address = links.addressOf(found.code, request);
-    const answer = await work.send(plane, asset, found, comparison, note, address);
+    const answer = await work.send(plane, asset, found, comparison, changes, note, address);
     return 'problem' in answer
       ? fail(reply, answer.problem, user)
       : { told: answer.mentioned.map(({ name }) => name) };
@@ -330,6 +349,9 @@ export function registerPlaneLinkRoutes(
     const found = await findFor(user, code);
     if (!found) return refuse(reply, 404, 'not_found');
     if (!found.psdId) return { fileId: found.fileId, nodeId: found.nodeId };
-    return (await library.get(found.psdId)) ? { psdId: found.psdId } : refuse(reply, 410, 'deleted');
+    if (!(await library.get(found.psdId))) return refuse(reply, 410, 'deleted');
+    // A comment may be older than the link that counts for its task by now.
+    const [counting] = await work.groupOf(found);
+    return { psdId: found.psdId, code: counting!.code };
   });
 }

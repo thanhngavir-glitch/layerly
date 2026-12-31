@@ -66,14 +66,13 @@ const taskSchema = z.object({
 });
 const tasksSchema = z.object({ tasks: z.array(taskSchema) });
 const personSchema = z.object({ id: z.string(), name: z.string() });
-const statusSchema = z.object({
-  state: z.string(),
+const statusSchema = taskSchema.extend({
   stateGroup: z.string(),
   startedAt: z.string().datetime({ offset: true }).nullable(),
   startedBy: personSchema.nullable(),
   assignees: z.array(personSchema),
 });
-/** Who does a task, and since when. */
+/** The task that is worked on, who does it, and since when. */
 export type TaskStatus = z.infer<typeof statusSchema>;
 const commentSchema = z.object({ url: z.string(), mentioned: z.array(personSchema) });
 export type SentComment = z.infer<typeof commentSchema>;
@@ -141,7 +140,11 @@ async function read<T>(user: PlaneUser, path: string, schema: z.ZodType<T>): Pro
 export const listProjects = (user: PlaneUser) => read(user, 'projects/', projectsSchema);
 
 export const listTasks = (user: PlaneUser, projectId: string, search: string) =>
-  read(user, `projects/${projectId}/tasks/?search=${encodeURIComponent(search.normalize('NFC'))}`, tasksSchema);
+  read(
+    user,
+    `projects/${projectId}/tasks/?search=${encodeURIComponent(search.normalize('NFC'))}`,
+    tasksSchema,
+  );
 
 /** The name as Plane takes it, without cutting a letter in two. */
 function linkName(name: string): string {
@@ -187,7 +190,10 @@ function newerProblemOf(answer: Parameters<typeof problemOf>[0]): CallProblem {
   return answer?.status === 404 && code !== 'not_found' ? 'unsupported' : problemOf(answer);
 }
 
-/** How far the task of a link is. */
+/**
+ * How far the work is that a link is about. An older Plane tells about the linked task, a newer one
+ * about the task of whoever goes on from there.
+ */
 export async function readStatus(user: PlaneUser, linkId: string): Promise<TaskStatus | Problem> {
   const answer = await ask(user, 'GET', `links/${encodeURIComponent(linkId)}/`);
   const parsed =
@@ -198,6 +204,8 @@ export async function readStatus(user: PlaneUser, linkId: string): Promise<TaskS
 export type SentChanges = {
   /** Plane writes one comment for it, however often it arrives. */
   id: string;
+  /** Where the comment goes. Without it, Plane decides. */
+  taskId: string | undefined;
   url: string;
   name: string;
   fromVersion: number;
@@ -207,19 +215,22 @@ export type SentChanges = {
   more: number;
 };
 
-/** Sends what changed as a comment, and once more when the answer gets lost, like `sendLink`. */
+/**
+ * Sends what changed as a comment, and once more when the answer gets lost, like `sendLink`.
+ * `isNew` is false when Plane had this comment already.
+ */
 export async function sendChanges(
   user: PlaneUser,
   linkId: string,
   changes: SentChanges,
-): Promise<SentComment | (Problem & { isAfterLoss: boolean })> {
+): Promise<(SentComment & { isNew: boolean }) | (Problem & { isAfterLoss: boolean })> {
   const send = async () => {
     const body = { ...changes, name: linkName(changes.name) };
     const answer = await ask(user, 'POST', `links/${encodeURIComponent(linkId)}/changes/`, body);
     if (answer && answer.status !== 200 && answer.status !== 201)
       return { problem: newerProblemOf(answer) };
     const parsed = commentSchema.safeParse(answer?.body);
-    return parsed.success ? parsed.data : undefined;
+    return parsed.success ? { ...parsed.data, isNew: answer!.status === 201 } : undefined;
   };
   const first = await send();
   const answer = first ?? (await send()) ?? { problem: 'no_answer' as const };
