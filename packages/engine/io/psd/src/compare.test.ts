@@ -153,6 +153,22 @@ describe('a change', () => {
     expect(lines([old], [{ ...old, picture }])).toEqual(['picture | A']);
   });
 
+  it('is not that the pixels are only known for one of the versions', () => {
+    const now = [group('Popup', [layer(2, 'A'), layer(3, 'B', at(20, 0))], { photoshopId: 1 })];
+    const unknown = { source: undefined };
+    const before = [
+      group('Popup', [layer(2, 'A', at(0, 0), unknown), layer(3, 'B', at(20, 0), unknown)], {
+        photoshopId: 1,
+      }),
+    ];
+    expect(lines(before, now)).toEqual([]);
+    expect(lines(now, before)).toEqual([]);
+    const moved = [layer(2, 'A', at(5, 0))];
+    expect(lines([layer(2, 'A', at(0, 0), unknown)], moved)).toEqual([
+      'moved | A | x 0, y 0 → x 5, y 0',
+    ]);
+  });
+
   it('of the mask of a group is a look of the group', () => {
     const popup = (hash: string) =>
       group('Popup', [layer(2, 'A')], {

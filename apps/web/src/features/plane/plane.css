@@ -130,9 +130,12 @@
   white-space: nowrap;
 }
 
-.task-work,
 .task-work .ps__hint {
   margin: 0;
+  padding-bottom: 0;
+}
+.task-work:last-child {
+  padding-bottom: var(--sp-2);
 }
 .task-work__actions {
   display: flex;

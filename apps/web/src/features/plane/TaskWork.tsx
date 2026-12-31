@@ -11,10 +11,12 @@ export function TaskWork({ psdId, link, tasks: { version, onTell } }: Props) {
   if (!work) return null;
   const { state, taken, replaced, sent } = work;
   const used = versionInUse(link);
-  if (!taken || used === undefined) return <p className="ps__hint task-work">In Plane: {state}</p>;
+  const status = <p className="ps__hint">In Plane: {state}</p>;
+  if (!taken || used === undefined) return <div className="task-work">{status}</div>;
   const isOld = used < version;
   return (
     <div className="task-work">
+      {status}
       <p className="ps__hint">
         {replaced ? (
           <ReplacedNote {...replaced} />
