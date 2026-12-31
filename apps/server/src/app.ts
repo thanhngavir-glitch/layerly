@@ -465,6 +465,7 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
   const planeLinks = registerPlane(fastify, {
     ...{ db: options.db, secret: options.config.PLUGIN_KEY_SECRET, requireUser, requireFile },
     ...{ library, shareOrigin: options.config.shareOrigin, files: fileService },
+    roleFor: options.roleFor ?? roleFor,
     frameName: (fileId, nodeId) =>
       rooms.read(fileId, (doc) => doc.getNode(nodeId, false)?.properties.name),
   });

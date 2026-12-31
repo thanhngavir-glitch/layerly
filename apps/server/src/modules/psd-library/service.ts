@@ -1,15 +1,22 @@
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { and, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
-import { PsdError } from '@design-studio/psd-io';
+import {
+  PsdError,
+  walkNodes,
+  type PsdLayers,
+  type PsdManifest,
+  type PsdTexts,
+} from '@design-studio/psd-io';
 import type { Database } from '../../db/index.js';
 import type { User } from '../../db/schema.js';
 import { capabilitiesOf } from '../permissions/index.js';
 import { foldersBelow, holdFolder, isInSight, NO_WAY_BACK, projects } from '../projects/index.js';
 import { BlobError, type BlobStore } from '../blobs/index.js';
+import { pendingChanges } from '../plane/pending.js';
 import { psdDesigns } from '../psd-designs/tables.js';
 import { countEffects } from '../psd-effects/service.js';
-import { eachOf, StorageError, type ObjectStorage } from '../../storage/index.js';
+import { eachOf, readAll, StorageError, type ObjectStorage } from '../../storage/index.js';
 import { moveFiles, type Move, type MoveResult } from './moving.js';
 import { numbered, unlessTaken } from './names.js';
 import { psdLimits, PsdQueue, type QueueLog } from './queue.js';
@@ -63,7 +70,9 @@ export type LibraryChange = {
   others?: string[];
   comments?: true;
   effects?: true;
+  tasks?: true;
 };
+export type SavedNews = { asset: PsdAsset; userId: string };
 export type DiscussedVersion = {
   id: string;
   number: number;
@@ -120,7 +129,14 @@ export class PsdLibrary {
       // Its version may have been deleted in the meantime. The next cleanup finds out.
       onReplaced: (hash) => this.versions.leave(this.db, [hash]),
     });
-    this.versions = new PsdVersions({ ...options, storage: this.storage });
+    this.versions = new PsdVersions({
+      ...options,
+      storage: this.storage,
+      layersOf: async (hash) => {
+        const layers = await this.layersOf(hash);
+        return layers && JSON.stringify(layers);
+      },
+    });
     this.team = new PsdTeam(this.db, options.editMinutes * MINUTE_MS);
     this.reviews = new PsdReviews(this.db);
   }
@@ -172,6 +188,11 @@ export class PsdLibrary {
     this.changes.emit('change', { projectId, effects: true } satisfies LibraryChange);
   }
 
+  /** And for the work on the tasks that a file is linked to. */
+  tasksChanged(projectId: string): void {
+    this.changes.emit('change', { projectId, tasks: true } satisfies LibraryChange);
+  }
+
   /** Somebody may do more or less than before, or was locked out. */
   async accountChanged(user: User): Promise<void> {
     if (!capabilitiesOf(user).writeLibrary)
@@ -185,6 +206,11 @@ export class PsdLibrary {
 
   onAccountChange(listener: (userId: string) => void): () => void {
     return this.listen('account', listener);
+  }
+
+  /** Hears of every new version that everybody sees now. */
+  onSaved(listener: (news: SavedNews) => void): () => void {
+    return this.listen('saved', listener);
   }
 
   private listen<T>(event: string, listener: (news: T) => void): () => void {
@@ -311,6 +337,11 @@ export class PsdLibrary {
     return countEffects(this.db, assetIds);
   }
 
+  /** Which of these files changed since somebody took them for a task, and nobody told them yet. */
+  async changedForTasks(assetIds: readonly string[]): Promise<Set<string>> {
+    return pendingChanges(this.db, assetIds);
+  }
+
   // ---- Changing
 
   /**
@@ -387,7 +418,10 @@ export class PsdLibrary {
     await this.team.stillEditing(asset.id, userId);
     await this.team.notify(asset, version);
     if (version.isConflict) this.changed(asset.projectId);
-    else this.announce(asset);
+    else {
+      this.announce(asset);
+      this.changes.emit('saved', { asset, userId } satisfies SavedNews);
+    }
     void this.versions
       .prune(asset.id)
       .catch((error: unknown) =>
@@ -563,6 +597,45 @@ export class PsdLibrary {
     } finally {
       await work.release();
     }
+  }
+
+  /** The layers of an original and their words. Nothing when it cannot be read. */
+  async layersOf(hash: string): Promise<PsdLayers | undefined> {
+    const read = async (key: string) => {
+      const stored = await readAll(this.storage.objects, key);
+      if (!stored) throw new ProcessingError('Some files of this version are missing');
+      return JSON.parse(stored.toString()) as unknown;
+    };
+    const unlessBroken = (error: unknown) => {
+      if (error instanceof ProcessingError) return undefined;
+      throw error;
+    };
+    const manifest = await this.makePictures(hash)
+      .then(() => read(this.storage.manifest(hash)) as Promise<PsdManifest>)
+      .catch(unlessBroken);
+    if (!manifest) return undefined;
+    const hasWords = [...walkNodes(manifest.children)].some(({ node }) => node.kind === 'text');
+    if (!hasWords) return { manifest };
+    const texts = await this.textsOf(hash)
+      .then((key) => read(key) as Promise<PsdTexts>)
+      .catch(unlessBroken);
+    return { manifest, texts };
+  }
+
+  /**
+   * How the layers were in the version of this number. It has a `hash` as long as its pictures can
+   * be asked for. Nothing when nobody knows them any more.
+   */
+  async layersAt(
+    { id }: PsdAsset,
+    number: number,
+  ): Promise<{ layers: PsdLayers; hash?: string } | undefined> {
+    const found = await this.versions.find(id, number);
+    if (!found) return undefined;
+    if ('layers' in found)
+      return found.layers ? { layers: JSON.parse(found.layers) as PsdLayers } : undefined;
+    const layers = await this.layersOf(found.hash);
+    return layers && { layers, hash: found.hash };
   }
 
   /**

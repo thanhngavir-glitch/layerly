@@ -77,6 +77,8 @@ async function convert(task: WorkerTask & { type: 'convert' }): Promise<Converte
       saved.add(hash);
       return { hash, bytes: png.length };
     },
+    digest: ({ width, height, data }) =>
+      createHash('sha1').update(`${width}x${height}`).update(data).digest('base64'),
   });
   await savePreviews(ck, psd, manifest, folder);
   await writeFile(join(folder, MANIFEST_FILE), JSON.stringify(manifest));

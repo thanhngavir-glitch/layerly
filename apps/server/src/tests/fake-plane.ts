@@ -17,7 +17,31 @@ export const BUSY: Answer = {
   headers: { 'retry-after': '60' },
 };
 
-export type PlaneTask = { id: string; key: string; name: string; state: string; isHidden?: 'archived' | 'deleted' };
+export type PlanePerson = { id: string; name: string };
+export type PlaneTask = {
+  id: string;
+  key: string;
+  name: string;
+  state: string;
+  isHidden?: 'archived' | 'deleted';
+  stateGroup?: string;
+  startedAt?: string | null;
+  startedBy?: PlanePerson | null;
+  assignees?: PlanePerson[];
+};
+export type PlaneComment = {
+  id: string;
+  taskId: string;
+  author: string;
+  mentioned: PlanePerson[];
+  url: string;
+  name: string;
+  fromVersion: number;
+  toVersion: number;
+  note: string;
+  changes: { kind: string; layer: string; detail: string }[];
+  more: number;
+};
 export type PlaneLink = { id: string; url: string; name: string; kind: string; taskId: string };
 export type PlaneCall = {
   method: string;
@@ -27,6 +51,13 @@ export type PlaneCall = {
   headers: IncomingMessage['headers'];
   body: string;
 };
+
+const KINDS = ['added', 'removed', 'picture', 'text', 'moved', 'look', 'shown', 'hidden', 'other'];
+/** Somebody in Plane. Only the name counts here. */
+export const planePerson = (name: string): PlanePerson => ({
+  id: `d4444444-4444-4444-8444-${Buffer.from(name.padEnd(6)).toString('hex').slice(0, 12)}`,
+  name,
+});
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** How both apps compare names. */
@@ -64,6 +95,15 @@ export async function fakePlane() {
       { id: OTHER_TASK_ID, key: 'EX-43', name: 'Draw the gift box', state: 'Todo' },
     ] as PlaneTask[],
     links: [] as PlaneLink[],
+    comments: [] as PlaneComment[],
+    /** Whether it is from before it could tell about the work on a task. */
+    isOld: false,
+    /** What Plane does when somebody moves a task to a state that counts as started. */
+    start(name: string, at = new Date(), key = 'EX-42'): void {
+      const task = this.tasks.find((each) => each.key === key)!;
+      Object.assign(task, { state: 'In Progress', stateGroup: 'started' });
+      Object.assign(task, { startedAt: at.toISOString(), startedBy: planePerson(name) });
+    },
     close: () =>
       new Promise<unknown>((done) => {
         server.close(done);
@@ -77,6 +117,42 @@ export async function fakePlane() {
     state: task.state,
     url: `https://plane.example.com/example/browse/${task.key}/`,
   });
+
+  const statusOf = (task: PlaneTask) => ({
+    ...taskOf(task),
+    stateGroup: task.stateGroup ?? 'unstarted',
+    startedAt: task.startedAt ?? null,
+    startedBy: task.startedBy ?? null,
+    assignees: task.assignees ?? [],
+  });
+  const isChange = ({ kind, layer, detail }: PlaneComment['changes'][number]) =>
+    KINDS.includes(kind) && typeof layer === 'string' && typeof detail === 'string';
+  function comment(author: string, link: PlaneLink, task: PlaneTask, body: string): Answer {
+    const given = JSON.parse(body) as PlaneComment;
+    const { id, url, name, fromVersion, toVersion, note, changes, more } = given;
+    if (
+      !UUID.test(id) ||
+      !/^https?:\/\/[\x21-\x7e]+$/.test(url) ||
+      !name ||
+      [...name].length > 255 ||
+      ![fromVersion, toVersion, more].every(Number.isInteger) ||
+      typeof note !== 'string' ||
+      note.length > 2000 ||
+      changes.length > 50 ||
+      !changes.every(isChange)
+    )
+      return error(400, 'invalid_request');
+    const known = plane.comments.find((each) => each.id === id);
+    const isOther = (person: PlanePerson | null | undefined) =>
+      person && compared(person.name) !== compared(author) ? [person] : [];
+    const assigned = (task.assignees ?? []).flatMap(isOther);
+    const mentioned = assigned.length > 0 ? assigned : isOther(task.startedBy);
+    const { key } = task;
+    const made = known ?? { ...given, author, taskId: link.taskId, mentioned };
+    if (!known) plane.comments.push(made);
+    const address = `https://plane.example.com/example/browse/${key}/#comment-${id}`;
+    return { status: known ? 200 : 201, body: { id, url: address, mentioned: made.mentioned } };
+  }
 
   function answerTo(method: string, path: string, key: string | undefined, header: string | undefined, body: string): Answer {
     if (key !== PLANE_KEY) return error(401, 'invalid_key');
@@ -133,10 +209,17 @@ export async function fakePlane() {
       const shown = { id: link.id, url: link.url, name: link.name, kind: link.kind };
       return { status: existing ? 200 : 201, body: { ...shown, task: taskOf(task) } };
     }
-    if (area === 'links' && id && method === 'DELETE') {
+    if (area === 'links' && id) {
+      // What a Plane says that only knows how to remove a link.
+      if (plane.isOld && what) return error(404, 'Page not found.');
+      if (plane.isOld && method !== 'DELETE') return error(405, 'invalid_request');
       const link = plane.links.find((each) => each.id === id);
       const task = plane.tasks.find((each) => each.id === link?.taskId);
       if (!link || !task || task.isHidden === 'deleted') return error(404, 'not_found');
+      if (!what && method === 'GET') return { status: 200, body: { task: statusOf(task) } };
+      if (what === 'changes' && method === 'POST')
+        return isGuest ? error(403, 'not_allowed') : comment(matches[0]!, link, task, body);
+      if (what || method !== 'DELETE') return error(405, 'invalid_request');
       if (isGuest) return error(403, 'not_allowed');
       plane.links.splice(plane.links.indexOf(link), 1);
       return { status: 204 };

@@ -319,7 +319,7 @@ describe('linking', () => {
     expect(response.body).toMatchObject({ nodeId: null, isConfirmed: true, key: 'EX-42' });
     expect(plane.links).toMatchObject([{ name: 'Banner.psd', kind: 'psd' }]);
     expect((await rows())[0]).toMatchObject({ psd_id: psdId, file_id: null, node_id: null });
-    expect(await listed(onPsd())).toEqual([response.body]);
+    expect(await listed(onPsd())).toEqual([{ ...response.body, work: null }]);
   });
 
   it.each([
