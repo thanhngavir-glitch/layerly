@@ -105,4 +105,34 @@ Muốn chia sẻ nhanh từ một máy Mac trong văn phòng, không cần Docke
 
 Chạy backup trước mỗi nâng cấp, build image mới rồi `docker compose up -d`. Migration chạy khi app khởi động. Rollback là chạy lại tag image cũ. Nếu migration không tương thích ngược, restore dump gần nhất vào database mới trước khi trỏ app vào đó.
 
-Chưa build image thật vì máy phát triển không có Docker. Bản build của server đã chạy thật bằng `node` qua `pnpm share`; Dockerfile và Compose mới chỉ được đọc kiểm tra, service được giới hạn ở `app` và `postgres`, volume gồm `postgres-data` và `app-data`.
+### Tự cập nhật
+
+Mỗi commit trên `main` qua được test thì CI build image rồi đẩy lên GitHub Packages, với tag là mã commit và tag `main`. Trên máy chủ, `auto-update.sh` xem tag `main` 5 phút một lần, nên GitHub không cần gọi được vào máy chủ. Khi có bản mới, script:
+
+1. sao lưu database vào `/var/lib/layerly/backups` (giữ 14 bản), và lên bucket nếu dùng S3. Sao lưu lỗi thì dừng, không đổi gì;
+2. chạy image mới cho service `app`, không đụng tới PostgreSQL;
+3. chờ app báo khỏe, tối đa 5 phút. Không khỏe thì chạy lại bản cũ, và không thử lại bản lỗi đó nữa.
+
+Cài một lần, trên máy chủ Linux có systemd, khi app đang chạy bằng Compose của repo này:
+
+```sh
+git pull
+echo 'UPDATE_IMAGE=ghcr.io/thanhngavir-glitch/layerly:main' >> infra/.env
+sudo ./infra/auto-update.sh           # lần đầu chạy tay để xem kết quả
+sudo ./infra/auto-update.sh install   # sau đó tự chạy
+```
+
+| Việc | Lệnh |
+|---|---|
+| Xem đã làm gì | `journalctl -u layerly-update` |
+| Tạm dừng, ví dụ trước khi tự chạy lại một bản cũ | `sudo systemctl disable --now layerly-update.timer` |
+| Thử lại bản đã lỗi | `sudo rm /var/lib/layerly/failed` |
+
+- Ai merge được vào `main` thì đưa được code lên máy chủ. Hãy bảo vệ nhánh `main`.
+- App khởi động lại khi cập nhật, nên mọi người mất kết nối trong lúc đó.
+- Script ghi image đang chạy vào dòng `APP_IMAGE` trong `infra/.env`. Từ đó dùng `docker compose -f infra/docker-compose.yml up -d`, không thêm `--build`.
+- Chỉ image được cập nhật. Khi `infra/` có thay đổi, hoặc bản mới cần biến mới, phải `git pull` và sửa `infra/.env` trên máy chủ.
+- Khi chạy lại bản cũ, script không restore database, để không mất những gì mọi người vừa làm. Nếu bản cũ không chạy được với database đã đổi, log ghi `THE APP IS DOWN` và phải restore bằng tay.
+- Với `STORAGE_DRIVER=local`, bản sao lưu này chỉ có database, không có file. Vẫn cần chạy `backup.sh` định kỳ.
+
+CI thử quy trình này bằng Docker thật ở mỗi pull request: bản tốt, bản hỏng, sao lưu lỗi, S3 bằng MinIO và timer (`scripts/ci-auto-update.sh`).

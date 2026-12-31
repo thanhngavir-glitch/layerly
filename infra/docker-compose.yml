@@ -14,6 +14,8 @@ services:
       timeout: 5s
       retries: 5
   app:
+    # A published image, or the one that is built here. auto-update.sh keeps the choice.
+    image: ${APP_IMAGE:-layerly:local}
     build:
       context: ..
       dockerfile: infra/Dockerfile

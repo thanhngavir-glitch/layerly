@@ -54,6 +54,22 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/layerly:${GITHUB_SHA::7}"
           docker build --platform linux/amd64 --file infra/Dockerfile --tag "$image" .
           docker push "$image"
+          # Servers that update themselves follow this name. An old run that is started again
+          # must not take them back.
+          if [ "$(git ls-remote origin refs/heads/main | cut -f 1)" = "$GITHUB_SHA" ]; then
+            docker tag "$image" "${image%:*}:main"
+            docker push "${image%:*}:main"
+          fi
+
+  # The real thing: an app in Docker that updates itself, with good and bad versions.
+  auto-update:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck infra/*.sh scripts/*.sh
+      - run: bash scripts/ci-auto-update.sh
 
   # These tests have only passed on macOS so far, so for now they inform and do not block. Remove
   # `continue-on-error` once they pass here.
