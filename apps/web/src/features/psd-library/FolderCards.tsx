@@ -16,7 +16,7 @@ import {
   type PsdFolder,
   type PsdFolderSummary,
 } from './library.js';
-import { cardProps, copyLink, MoreButton } from './parts.js';
+import { cardProps, copyLink, MoreButton, PlaceNote } from './parts.js';
 import { uploads } from './UploadHost.js';
 
 const COVERS = 3;
@@ -115,6 +115,7 @@ export function FolderCards({
       <div className="card-grid">
         {folders.map((folder) => {
           const actions = actionsOf(folder);
+          const place = placeOf?.(folder);
           const state = `${selected === folder.id ? ' is-selected' : ''}${target === folder.id ? ' is-target' : ''}`;
           return (
             <article
@@ -153,10 +154,8 @@ export function FolderCards({
                   ) : (
                     <span className="fcard__name">{folder.name}</span>
                   )}
-                  <span className="fcard__meta">
-                    {insideOf(folder)}
-                    {placeOf?.(folder) && ` · in ${placeOf(folder)}`}
-                  </span>
+                  {place && <PlaceNote place={place} />}
+                  <span className="fcard__meta">{insideOf(folder)}</span>
                 </div>
                 <MoreButton name={folder.name} items={actions.menu} />
               </div>

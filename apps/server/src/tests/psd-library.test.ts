@@ -531,10 +531,15 @@ describe('permissions', () => {
     expect(await statuses(reading, ben)).toEqual([200]);
     expect(await statuses(changing, ben)).toEqual([403]);
     expect((await call('GET', `/psds/${id}`, undefined, ben)).json().role).toBe('viewer');
+    const everyFile = async (cookie: string) => (await call('GET', '/psds', undefined, cookie)).json();
+    expect(await everyFile(ben)).toContainEqual(expect.objectContaining({ id, role: 'viewer' }));
+    expect(await everyFile(ann)).toContainEqual(expect.objectContaining({ id, role: 'editor' }));
+    expect((await call('GET', '/psds', undefined, '')).statusCode).toBe(401);
     roleOfBen = null;
     expect(await statuses([...reading, ...changing], ben)).toEqual([403]);
     const seen = (await call('GET', '/projects', undefined, ben)).json() as { id: string }[];
     expect(seen).toEqual([]);
+    expect(await everyFile(ben)).toEqual([]);
 
     await call('DELETE', `/psds/${id}`);
     roleOfBen = 'viewer';

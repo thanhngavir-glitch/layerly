@@ -75,6 +75,8 @@ export const reviewPath = (id: string, versionId?: string, threadId?: string) =>
 const encoded = encodeURIComponent;
 /** Folders at every depth. */
 export const listFolders = () => api<PsdFolderSummary[]>('/api/projects');
+/** Files in every folder. */
+export const listFiles = () => api<PsdFile[]>('/api/psds');
 export const createFolder = (name: string, parentId?: string) =>
   send<PsdFolder>('POST', parentId ? `/api/projects/${parentId}/folders` : '/api/projects', {
     name,

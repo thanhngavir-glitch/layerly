@@ -7,11 +7,12 @@ import { Icon } from '../../ui/Icon.js';
 import { NewFolderDialog } from './dialogs.js';
 import { FolderCards } from './FolderCards.js';
 import { createFolder, folderPath, listFolders, type PsdFolderSummary } from './library.js';
+import { SearchField, SearchResults } from './LibrarySearch.js';
 import { useLiveReload } from './live-updates.js';
 import { EmptyState, LoadFailure } from './parts.js';
-import { byFolderName, pathOf } from './tree.js';
+import { byFolderName } from './tree.js';
 
-/** The folders at the top of the shared library. Searching finds those in them as well. */
+/** The folders at the top of the shared library, and a search through all of it. */
 export function FoldersPage() {
   const [folders, setFolders] = useState<PsdFolderSummary[]>();
   const [failure, setFailure] = useState<string>();
@@ -34,45 +35,33 @@ export function FoldersPage() {
   };
   useLiveReload(load, 'folders');
 
-  const shown = useMemo(() => {
-    const text = query.trim().toLowerCase();
-    return (folders ?? [])
-      .filter(({ name, parentId }) => (text ? name.toLowerCase().includes(text) : !parentId))
-      .sort(byFolderName);
-  }, [folders, query]);
+  const shown = useMemo(
+    () => (folders ?? []).filter(({ parentId }) => !parentId).sort(byFolderName),
+    [folders],
+  );
   const showName = (id: string, name: string) =>
     setFolders((all) => all?.map((folder) => (folder.id === id ? { ...folder, name } : folder)));
 
   let content: ReactNode;
-  if (failure && !folders) content = <LoadFailure text={failure} onRetry={load} />;
+  if (query.trim()) content = <SearchResults query={query} />;
+  else if (failure && !folders) content = <LoadFailure text={failure} onRetry={load} />;
   else if (!folders) content = <div className="fb-empty">Loading folders…</div>;
   else if (shown.length === 0)
     content = (
       <EmptyState icon="folder">
         <div>
-          {query
-            ? `No folders match “${query}”.`
-            : mayWrite
-              ? 'No folders yet. Create one to share Photoshop files with the team.'
-              : 'No folders yet.'}
+          {mayWrite
+            ? 'No folders yet. Create one to share Photoshop files with the team.'
+            : 'No folders yet.'}
         </div>
       </EmptyState>
     );
-  else
-    content = (
-      <FolderCards
-        folders={shown}
-        placeOf={query ? (folder) => pathOf(folder, folders) : undefined}
-        onRename={showName}
-        onDeleted={load}
-      />
-    );
+  else content = <FolderCards folders={shown} onRename={showName} onDeleted={load} />;
 
   return (
     <Workspace
       crumb="PSD Library"
       page="psd"
-      search={{ value: query, onChange: setQuery }}
       actions={
         mayWrite && (
           <button
@@ -86,6 +75,7 @@ export function FoldersPage() {
         )
       }
     >
+      <SearchField value={query} onChange={setQuery} />
       {content}
       {isCreating && mayWrite && (
         <NewFolderDialog
