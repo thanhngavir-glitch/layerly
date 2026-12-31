@@ -197,6 +197,8 @@ const OPEN_TO_ALL = [
   'POST /api/psds/:psdId/design',
   // Plane decides who may link a task.
   'POST /api/psds/:psdId/plane-links',
+  // Only asks Plane how far the tasks are.
+  'POST /api/psds/:psdId/plane-links/refresh',
   'POST /api/psds/comments/notices/read',
   'PATCH /api/psds/:psdId/comments/:threadId',
   'DELETE /api/psds/:psdId/comments/:threadId',
