@@ -197,7 +197,7 @@ function Side({ name, url }: { name: string; url?: string }) {
   );
 }
 
-/** Boxes around everything that changed. A layer that is gone only has one while it is chosen. */
+/** Boxes around everything that changed. What cannot be seen only has one while it is chosen. */
 export function ChangesOverlay({
   viewer,
   changes,
@@ -208,6 +208,11 @@ export function ChangesOverlay({
   chosen?: number;
 }) {
   const { x, y, zoom } = useSignal(viewer.camera);
+  useSignal(viewer.arrangement.changes);
+  const isSeen = (id: number) => {
+    const node = viewer.node(id);
+    return node !== undefined && [node, ...viewer.parentsOf(id)].every(viewer.isVisible);
+  };
   const onScreen = (rect: Rect) => ({
     x: (rect.x - x) * zoom,
     y: (rect.y - y) * zoom,
@@ -216,9 +221,9 @@ export function ChangesOverlay({
   });
   return (
     <svg className="overlay viewer-overlay" role="group" aria-label="Marked changes">
-      {changes.map(({ kind, frame }, index) => {
-        const isGone = kind === 'removed' || kind === 'hidden';
-        if (!frame || frame.width === 0 || (isGone && index !== chosen)) return null;
+      {changes.map(({ kind, frame, nodeId }, index) => {
+        const isShown = index === chosen || (nodeId !== undefined && isSeen(nodeId));
+        if (!frame || frame.width === 0 || !isShown) return null;
         const className = `change-box is-${kind}${index === chosen ? ' is-chosen' : ''}`;
         return <rect key={index} className={className} rx={2} {...onScreen(frame)} />;
       })}

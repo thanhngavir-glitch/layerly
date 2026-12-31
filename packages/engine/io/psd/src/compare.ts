@@ -45,10 +45,14 @@ export type PsdComparison = {
   pictures: number[];
 };
 
-type Entry = { node: PsdNode; path: string; text?: string };
+type Entry = { node: PsdNode; parent?: Entry; path: string; text?: string };
+/** The layers of the newer version, each with what it was before. */
+type Pairs = Map<Entry, Entry>;
 type Offset = { x: number; y: number };
 
 const LONGEST_TEXT = 80;
+/** With fewer layers the list itself says it. */
+const LARGE_FILE = 20;
 const NOWHERE: Offset = { x: 0, y: 0 };
 
 /**
@@ -83,12 +87,23 @@ export function comparePsd(before: PsdLayers, after: PsdLayers): PsdComparison {
       detail: `${sizeOf(before.manifest)} → ${sizeOf(after.manifest)}`,
     });
 
+  const redrawn = new Set<PsdNode>();
   // From the front to the back, like the list of layers.
   for (const now of [...newer].reverse()) {
     const old = pairs.get(now);
     if (!old || !(isSeen(now.node) || isSeen(old.node))) continue;
-    for (const [kind, detail] of differences(old, now)) add(kind, now.node, detail, old.node);
+    for (const [kind, detail] of differences(old, now)) {
+      add(kind, now.node, detail, old.node);
+      if (kind === 'text' || kind === 'picture') redrawn.add(now.node);
+    }
   }
+  const all = after.manifest.children.flatMap(leavesOf).filter(isSeen);
+  const fresh = all.filter((node) => !olderOf.has(node) || redrawn.has(node));
+  if (all.length >= LARGE_FILE && fresh.length >= all.length * 0.75)
+    changes.unshift({
+      ...{ kind: 'other', layer: 'Most of the file is new' },
+      detail: `${fresh.length} of ${all.length} layers`,
+    });
   for (const node of wholly(after.manifest.children, (each) => !olderOf.has(each)))
     add('added', node, placeOf(node));
   for (const node of wholly(before.manifest.children, (each) => !kept.has(each)))
@@ -112,37 +127,41 @@ export function comparePsd(before: PsdLayers, after: PsdLayers): PsdComparison {
   };
 }
 
-const entriesOf = ({ manifest, texts }: PsdLayers): Entry[] =>
-  [...walkNodes(manifest.children)].map(({ node, parents }) => ({
-    node,
-    path: [...parents, node].map(({ name }) => name.trim() || 'Unnamed').join(' / '),
-    text: node.kind === 'text' ? texts?.[node.id] : undefined,
-  }));
+const entriesOf = ({ manifest, texts }: PsdLayers): Entry[] => {
+  const entries = new Map<PsdNode, Entry>();
+  for (const { node, parents } of walkNodes(manifest.children))
+    entries.set(node, {
+      ...{ node, parent: entries.get(parents.at(-1)!) },
+      path: [...parents, node].map(({ name }) => name.trim() || 'Unnamed').join(' / '),
+      text: node.kind === 'text' ? texts?.[node.id] : undefined,
+    });
+  return [...entries.values()];
+};
 
 // ---- Which layer was which
 
-/** Goes from the certain signs to the weaker ones. Each layer is only taken once. */
-function pairUp(older: readonly Entry[], newer: readonly Entry[]): Map<Entry, Entry> {
-  const pairs = new Map<Entry, Entry>();
-  const left = { older: new Set(older), newer: new Set(newer) };
-  const take = (now: Entry, old: Entry) => {
-    pairs.set(now, old);
-    left.newer.delete(now);
-    left.older.delete(old);
+/**
+ * Goes from the certain signs to the weaker ones. Each layer is only taken once. Two layers that
+ * have nothing to do with each other are worse than one that is gone and one that is new.
+ */
+function pairUp(older: readonly Entry[], newer: readonly Entry[]): Pairs {
+  const pairs = pairsById(older, newer);
+  const taken = new Set(pairs.values());
+  const left = {
+    older: new Set(older.filter((old) => !taken.has(old))),
+    newer: new Set(newer.filter((now) => !pairs.has(now))),
   };
-  const byId = pairsById(older, newer);
-  // In a file that a program wrote anew, the numbers are there but belong to other layers.
-  const paths = new Set(newer.map(({ path }) => path));
-  const doubtful = byId.filter(([now, old]) => now.path !== old.path && paths.has(old.path));
-  if (doubtful.length * 2 <= byId.length)
-    for (const [now, old] of byId)
-      if (now.node.name === old.node.name || now.node.kind === old.node.kind) take(now, old);
-
+  const placeIn = (entry: Entry) => pointOf(boxOf(entry.node));
   const signs: ((entry: Entry) => string | undefined)[] = [
-    ({ path, node }) => `${path} ${node.picture?.hash} ${pointOf(boxOf(node))}`,
-    ({ path, node }) => `${path} ${node.picture?.hash}`,
-    ({ path }) => path,
-    ({ node }) => node.picture && `${node.name} ${node.picture.hash}`,
+    (entry) => `${pathKey(entry)} ${pixelsOf(entry)} ${placeIn(entry)}`,
+    (entry) => `${pathKey(entry)} ${pixelsOf(entry)}`,
+    (entry) => `${pathKey(entry)} ${placeIn(entry)}`,
+    pathKey,
+    groupOfText,
+    (entry) => pixelsOf(entry) && `${pixelsOf(entry)} ${placeIn(entry)}`,
+    (entry) => entry.text && `${entry.text} ${placeIn(entry)}`,
+    (entry) => pixelsOf(entry) && `${entry.node.name} ${pixelsOf(entry)}`,
+    pixelsOf,
   ];
   for (const sign of signs) {
     const waiting = new Map<string, Entry[]>();
@@ -157,16 +176,54 @@ function pairUp(older: readonly Entry[], newer: readonly Entry[]): Map<Entry, En
       waiting.get(key)!.push(old);
     }
     for (const now of left.newer) {
-      const old = waiting.get(keyOf(now) ?? '')?.shift();
-      if (old) take(now, old);
+      const found = waiting.get(keyOf(now) ?? '') ?? [];
+      const pick = sign === pathKey ? likeliest : sign === groupOfText ? sameLine : undefined;
+      const index = pick ? pick(found, now) : 0;
+      const [old] = index < 0 ? [] : found.splice(index, 1);
+      if (!old) continue;
+      pairs.set(now, old);
+      left.newer.delete(now);
+      left.older.delete(old);
     }
   }
+  separate(newer, pairs);
   return pairs;
 }
 
-const isGroup = ({ node }: Entry) => node.children !== undefined;
+/** The names that Photoshop gives by itself are the same for layers that have nothing in common. */
+const AUTOMATIC =
+  /^(layer|group|shape|rectangle|rounded rectangle|ellipse|polygon|line)( \d+)?( copy( \d+)?)*$/i;
 
-function pairsById(older: readonly Entry[], newer: readonly Entry[]): [Entry, Entry][] {
+/** Which of these layers with the same path became this one, when nothing else is the same. */
+function likeliest(found: readonly Entry[], now: Entry): number {
+  if (isGroup(now)) return 0;
+  const isText = now.node.kind === 'text';
+  const there = found.findIndex(({ node }) => isAboutThere(boxOf(node), boxOf(now.node), isText));
+  if (there >= 0) return there;
+  const isOnly = found.length === 1 && found[0]!.node.kind === now.node.kind;
+  return isOnly && !AUTOMATIC.test(now.node.name.trim()) ? 0 : -1;
+}
+
+/** Which of these texts in the same group got other words. It must not have moved as well. */
+const sameLine = (found: readonly Entry[], now: Entry): number =>
+  found.findIndex(({ node }) => {
+    const [old, is] = [boxOf(node), boxOf(now.node)];
+    return isAboutThere(old, is, true) && isAnchored(old, is);
+  });
+
+const isGroup = ({ node }: Entry) => node.children !== undefined;
+/** Programs write accents and capitals in their own way. */
+const pathKey = ({ path }: Entry) => path.normalize('NFC').toLowerCase();
+/** Photoshop names a text after its words, so new words leave nothing but its place. */
+const groupOfText = ({ node, parent }: Entry) =>
+  node.kind === 'text' ? `text in ${parent ? pathKey(parent) : ''}` : undefined;
+const pixelsOf = ({ node }: Entry) => node.picture?.hash;
+
+/**
+ * Tools that write a file from the start give the numbers to other layers, so a number only counts
+ * when something else agrees. When most of them do not, none of them says anything.
+ */
+function pairsById(older: readonly Entry[], newer: readonly Entry[]): Pairs {
   /** A number that is there twice says nothing. */
   const unique = (entries: readonly Entry[]) => {
     const found = new Map<number, Entry | undefined>();
@@ -177,11 +234,79 @@ function pairsById(older: readonly Entry[], newer: readonly Entry[]): [Entry, En
     return found;
   };
   const before = unique(older);
-  return [...unique(newer)].flatMap(([id, now]): [Entry, Entry][] => {
+  const pairs: Pairs = new Map();
+  let count = 0;
+  for (const [id, now] of unique(newer)) {
     const old = before.get(id);
-    return now && old && isGroup(now) === isGroup(old) ? [[now, old]] : [];
-  });
+    if (!now || !old || isGroup(now) !== isGroup(old)) continue;
+    count += 1;
+    if (isSameLayer(old, now, pairs)) pairs.set(now, old);
+  }
+  return pairs.size * 2 >= count ? pairs : new Map();
 }
+
+function isSameLayer(old: Entry, now: Entry, pairs: Pairs): boolean {
+  const [was, is] = [old.node, now.node];
+  if (was.name === is.name) return true;
+  if (was.children && is.children) return isMadeOfTheSame(was, is);
+  if (was.kind !== is.kind) return false;
+  if (was.source !== undefined && was.source === is.source) return true;
+  if (pixelsOf(old) !== undefined && pixelsOf(old) === pixelsOf(now)) return true;
+  if (old.text !== undefined && old.text === now.text) return true;
+  const isInside = now.parent ? pairs.get(now.parent) === old.parent : !old.parent;
+  return isInside && isAboutThere(boxOf(was), boxOf(is), was.kind === 'text');
+}
+/** Whether a group that has another name now still has at least half of its layers. */
+function isMadeOfTheSame(old: PsdNode, now: PsdNode): boolean {
+  const signsOf = ({ photoshopId, name, source, picture }: PsdNode) =>
+    [`${photoshopId} ${name}`, source, picture?.hash].filter((sign) => sign !== undefined);
+  const [was, is] = [leavesOf(old), leavesOf(now)];
+  const known = new Set(was.flatMap(signsOf));
+  const shared = is.filter((leaf) => signsOf(leaf).some((sign) => known.has(sign)));
+  return shared.length > 0 && shared.length * 2 >= Math.min(was.length, is.length);
+}
+
+/** Words may grow to one side. Anything else keeps about the same size. */
+function isAboutThere(old: Rect, now: Rect, isText = false): boolean {
+  const within = (from: number, length: number, to: number, newLength: number) =>
+    Math.min(from + length, to + newLength) - Math.max(from, to);
+  const [width, height] = [
+    within(old.x, old.width, now.x, now.width),
+    within(old.y, old.height, now.y, now.height),
+  ];
+  const [one, other] = [old.width * old.height, now.width * now.height];
+  const area = isText ? Math.min(one, other) : Math.max(one, other);
+  return width > 0 && height > 0 && width * height * 2 >= area;
+}
+
+/**
+ * A few layers that look alike do not make one popup of two. Without this, everything else in a
+ * new group would be listed on its own.
+ */
+function separate(newer: readonly Entry[], pairs: Pairs): void {
+  const entryOf = new Map(newer.map((entry) => [entry.node, entry]));
+  const oldOf = (node: PsdNode) => pairs.get(entryOf.get(node)!)?.node;
+  for (const now of newer) {
+    if (!isGroup(now)) continue;
+    const old = pairs.get(now);
+    const leaves = leavesOf(now.node).filter(isSeen);
+    if (old) {
+      const before = new Set(leavesOf(old.node).filter(isSeen));
+      const kept = leaves.filter((leaf) => before.has(oldOf(leaf)!)).length;
+      if (kept * 4 >= Math.min(leaves.length, before.size)) continue;
+      pairs.delete(now);
+    }
+    const known = leaves.filter(oldOf);
+    if (known.length * 2 >= leaves.length) continue;
+    for (const { node } of walkNodes(now.node.children!))
+      if (!isUntouched(oldOf(node), node)) pairs.delete(entryOf.get(node)!);
+  }
+}
+
+const isUntouched = (old: PsdNode | undefined, now: PsdNode) =>
+  old?.picture !== undefined &&
+  old.picture.hash === now.picture?.hash &&
+  pointOf(old.picture) === pointOf(now.picture);
 
 // ---- What is different
 

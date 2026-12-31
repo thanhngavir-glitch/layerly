@@ -308,11 +308,111 @@ describe('numbers of layers that cannot be trusted', () => {
     expect(lines(before, after)).toEqual(['added | Title | 10 × 10 at x 0, y 0', 'removed | Logo']);
   });
 
+  it('do not count when a program gave them to other layers, only the words and names do', () => {
+    const word = (id: number, words: string, y: number) =>
+      layer(id, words, at(0, y, 40), { kind: 'text' });
+    const settings = (first: number, ...rows: string[]) => [
+      group(
+        'Settings',
+        rows.map((words, index) => word(first + index, words, index * 20)),
+        { photoshopId: first + 50 },
+      ),
+    ];
+    const read = (nodes: PsdNode[]) =>
+      file(
+        nodes,
+        Object.fromEntries(nodes[0]!.children!.map(({ id, name }) => [id, name] as const)),
+      );
+    const rows = ['Music', 'Sound', 'Server', 'Language', 'Log out'];
+    const before = read(settings(1, ...rows));
+    expect(linesOf(before, read(settings(2, ...rows)))).toEqual([]);
+    expect(linesOf(before, read(settings(0, ...rows)))).toEqual([]);
+    // New words in the same place are one line, also when neither number nor name is left.
+    expect(linesOf(before, read(settings(2, 'Music', 'Effects', ...rows.slice(2))))).toEqual([
+      'text | Settings / Effects | “Sound” → “Effects”',
+    ]);
+  });
+
+  it('do not count for single layers either', () => {
+    const others = ['A', 'B', 'C'].map((name, index) => layer(index + 1, name, at(index * 20, 0)));
+    const before = [...others, painted(9, 'btn_close', 'a', at(0, 50, 40, 12))];
+    const after = [...others, painted(9, 'bg_star', 'b', at(60, 70, 25, 25))];
+    expect(lines(before, after)).toEqual([
+      'added | bg_star | 25 × 25 at x 60, y 70',
+      'removed | btn_close',
+    ]);
+    // The same layer with another name and another picture is where it was.
+    expect(lines(before, [...others, painted(9, 'btn_exit', 'b', at(0, 50, 42, 12))])).toEqual([
+      'picture | btn_exit | 40 × 12 → 42 × 12',
+    ]);
+  });
+
+  it('are not replaced by names that Photoshop gives by itself', () => {
+    const before = [painted(undefined, 'Layer 2', 'a', at(0, 0, 40, 12)), layer(undefined, 'A')];
+    const after = [painted(undefined, 'Layer 2', 'b', at(60, 60, 20, 30)), layer(undefined, 'A')];
+    expect(lines(before, after)).toEqual([
+      'added | Layer 2 | 20 × 30 at x 60, y 60',
+      'removed | Layer 2',
+    ]);
+    // In its place, or with a name that somebody chose, it is the same one.
+    const there = painted(undefined, 'Layer 2', 'b', at(0, 0, 40, 14));
+    expect(lines(before, [there, before[1]!])).toEqual(['picture | Layer 2 | 40 × 12 → 40 × 14']);
+    const button = (hash: string, frame: Rect) => [painted(undefined, 'btn_buy', hash, frame)];
+    expect(lines(button('a', at(0, 0)), button('b', at(60, 60, 30)))).toEqual([
+      'picture | btn_buy | 10 × 10 → 30 × 10',
+      'moved | btn_buy | x 0, y 0 → x 60, y 60',
+    ]);
+  });
+
   it('are not needed for layers with the same name', () => {
     const icons = (...places: number[]) => places.map((x) => layer(undefined, 'icon', at(x, 0)));
     expect(lines(icons(0, 20, 40), icons(40, 0, 25))).toEqual([
       'moved | icon | x 20, y 0 → x 25, y 0',
     ]);
+  });
+});
+
+describe('a file that was made again', () => {
+  /** A popup whose layers all have a name and a picture of their own. */
+  const popup = (name: string, style: string, count: number, first: number) =>
+    group(
+      name,
+      Array.from({ length: count }, (_, index) =>
+        layer(first + index, `${style} ${name} ${index}`, at(index * 3, 0)),
+      ),
+      { photoshopId: first + count },
+    );
+
+  it('says so first, with one line for each popup that came or went', () => {
+    const before = [popup('Settings', 'old', 12, 1), popup('Rules', 'old', 9, 20)];
+    const after = [
+      popup('settings', 'new', 11, 1),
+      popup('Shop', 'new', 12, 20),
+      popup('Gifts', 'new', 9, 40),
+    ];
+    // One layer that was used again does not take a popup apart.
+    after[1]!.children![3] = layer(99, 'old Rules 4', at(70, 70));
+    expect(lines(before, after)).toEqual([
+      'other | Most of the file is new | 32 of 32 layers',
+      'added | Gifts | 10 × 10 at x 0, y 0',
+      'added | Shop | 10 × 10 at x 0, y 0',
+      'added | settings | 10 × 10 at x 0, y 0',
+      'removed | Rules',
+      'removed | Settings',
+    ]);
+  });
+
+  it('does not say so for popups that came into a file that stays', () => {
+    const old = popup('Settings', 'old', 20, 1);
+    expect(lines([old], [old, popup('Shop', 'new', 30, 50)])).toEqual([
+      'added | Shop | 10 × 10 at x 0, y 0',
+    ]);
+  });
+
+  it('names what is new next to layers that only got a group around them', () => {
+    const old = [1, 2, 3].map((id) => layer(id, `old ${id}`, at(id * 20, 0)));
+    const fresh = [4, 5, 6, 7].map((id) => layer(id, `new ${id}`, at(0, id * 10)));
+    expect(lines(old, [group('Popup', [...old, ...fresh])])).toHaveLength(4);
   });
 });
 

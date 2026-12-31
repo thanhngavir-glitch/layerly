@@ -562,8 +562,11 @@ describe('telling the developer', () => {
     await save(...many(99));
     expect((await send(code)).status).toBe(200);
     const [{ changes: sent, more }] = plane.comments as [(typeof plane.comments)[number]];
-    expect([sent.length, more]).toEqual([50, 10]);
-    expect(sent[0]!.layer).toBe('L 59');
+    expect([sent.length, more]).toEqual([50, 11]);
+    expect(sent[0]).toEqual({
+      ...{ kind: 'other', layer: 'Most of the file is new', detail: '60 of 60 layers' },
+    });
+    expect(sent[1]!.layer).toBe('L 59');
   });
 });
 
