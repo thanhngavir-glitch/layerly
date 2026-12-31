@@ -16,8 +16,8 @@ export const fitsInArchive = (files: readonly PackedFile[]): boolean =>
 export async function* archiveOf(
   storage: Pick<ObjectStorage, 'read'>,
   keyOf: (hash: string) => string,
-  description: { path: string; content: object },
   files: readonly PackedFile[],
+  placement: { path: string; text: string },
 ): AsyncGenerator<Uint8Array> {
   let ready: Uint8Array[] = [];
   let failure: Error | null = null;
@@ -36,9 +36,6 @@ export async function* archiveOf(
     zip.add(entry);
     return entry;
   };
-  const text = `${JSON.stringify(description.content, null, 2)}\n`;
-  begin(description.path).push(new TextEncoder().encode(text), true);
-  yield* take();
   for (const { path, hash } of files) {
     const object = await storage.read(keyOf(hash));
     if (!object) throw new Error('A file of an effect is missing');
@@ -51,6 +48,7 @@ export async function* archiveOf(
     entry.push(new Uint8Array(), true);
     yield* take();
   }
+  begin(placement.path).push(new TextEncoder().encode(placement.text), true);
   zip.end();
   yield* take();
 }

@@ -6,6 +6,8 @@ import {
   FILE_ROLES,
   LOOK_LIMITS,
   packEffects,
+  PLACEMENT_FILE,
+  placementText,
 } from '@design-studio/effects';
 import { safeFileName, type PsdManifest } from '@design-studio/psd-io';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -164,7 +166,7 @@ export async function registerEffectRoutes(
       return announce(reply, asset, await effects.restore(asset.id, effectId));
     });
 
-    /** The original files with a description. `only` names some of the effects. */
+    /** The original files, and a text that says where they belong. `only` names some of the effects. */
     scope.get(`${PATH}/export`, async (request, reply) => {
       const access = await enter(request, reply, 'viewer');
       if (!access) return reply;
@@ -185,13 +187,13 @@ export async function registerEffectRoutes(
         });
       const document = safeFileName(name.replace(/\.[^.]*$/, ''), 'Effects');
       const title = chosen.length === 1 ? safeFileName(chosen[0]!.name, 'Effect') : document;
-      const description = { path: 'effects.json', content: packed.description };
+      const placement = { path: PLACEMENT_FILE, text: placementText(packed.description) };
       const { objects } = library.storage;
       return reply
         .header('content-type', 'application/zip')
         .header('content-disposition', attachment(`${title} effects.zip`))
         .header('cache-control', 'no-store')
-        .send(Readable.from(archiveOf(objects, files.keyOf, description, packed.files)));
+        .send(Readable.from(archiveOf(objects, files.keyOf, packed.files, placement)));
     });
   });
 }

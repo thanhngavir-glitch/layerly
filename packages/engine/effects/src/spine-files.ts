@@ -117,6 +117,11 @@ export function readAtlasInfo(text: string): AtlasInfo {
   };
 }
 
+/** Endings that Spine and game engines give to the same files. */
+export const SKELETON_FILE = /\.skel(\.bytes|\.txt)?$/i;
+export const ATLAS_FILE = /\.atlas(\.bytes|\.txt)?$/i;
+export const JSON_FILE = /\.json$/i;
+
 /** Only the last part, because the files of an effect are kept side by side. */
 export const fileNameOf = (path: string): string => path.split(/[/\\]/).at(-1)!;
 

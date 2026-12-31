@@ -1,7 +1,7 @@
 import { safeFileName, UniqueNames, type PsdNode } from '@design-studio/psd-io';
 import { layerBelow, placeEffects } from './anchor.js';
 import type { Effect, EffectFile, FileRole } from './effect.js';
-import { fileNameOf } from './spine-files.js';
+import { ATLAS_FILE, fileNameOf, JSON_FILE, SKELETON_FILE } from './spine-files.js';
 
 export type PackedDocument = {
   name: string;
@@ -11,6 +11,9 @@ export type PackedDocument = {
   layers?: readonly PsdNode[];
 };
 export type PackedFile = EffectFile & { path: string };
+
+/** Says where the effects belong. It is left out when an archive is dropped into the app again. */
+export const PLACEMENT_FILE = 'placement.txt';
 
 /** Written into every archive, so that nobody has to guess what a number means. */
 const UNITS = {
@@ -35,8 +38,19 @@ const ROLE_NAMES: Record<FileRole, string> = {
 };
 
 const round = (value: number) => Math.round(value * 1000) / 1000 || 0;
-/** An atlas names its pictures, so names only change where a system could not store them. */
-const safeName = ({ name }: EffectFile) => safeFileName(fileNameOf(name), 'File');
+// shortcut: goes by the name, so JSON that is called .skel is not noticed. Read its first byte if that happens.
+export const isJsonSkeleton = ({ role, name }: Pick<EffectFile, 'role' | 'name'>): boolean =>
+  role === 'skeleton' && JSON_FILE.test(name);
+
+/** An atlas names its pictures, so their names only change where a system could not store them. */
+function nameInArchive(file: EffectFile): string {
+  const name = fileNameOf(file.name);
+  // The ending comes last, so that a long name cannot lose it.
+  if (file.role === 'atlas') return `${safeFileName(name.replace(ATLAS_FILE, ''), 'File')}.atlas`;
+  if (file.role === 'skeleton' && !isJsonSkeleton(file))
+    return `${safeFileName(name.replace(SKELETON_FILE, ''), 'File')}.skel`;
+  return safeFileName(name, 'File');
+}
 
 /**
  * Gives the files of some of the effects a safe place in an archive, and describes how they are
@@ -46,8 +60,9 @@ export function packEffects(
   { layers, ...document }: PackedDocument,
   all: readonly Effect[],
   wanted: ReadonlySet<string> = new Set(all.map(({ id }) => id)),
-): { files: PackedFile[]; description: object } {
+) {
   const folders = new UniqueNames();
+  folders.take(PLACEMENT_FILE);
   const files: PackedFile[] = [];
   const placed = placeEffects(layers ?? [], all).filter(({ effect }) => wanted.has(effect.id));
   const effects = placed.map(({ effect, slot, isLost }, index) => {
@@ -55,7 +70,10 @@ export function packEffects(
     const { box } = facts;
     const folder = folders.take(safeFileName(name, 'Effect'));
     const names = new UniqueNames();
-    const own = effect.files.map((file) => ({ ...file, path: names.take(safeName(file), folder) }));
+    const own = effect.files.map((file) => ({
+      ...file,
+      path: names.take(nameInArchive(file), folder),
+    }));
     files.push(...own);
     return {
       ...{ name, kind },
@@ -82,8 +100,45 @@ export function packEffects(
         ...{ spineVersion: facts.spine, animation: look.animation, skin: look.skin },
         premultipliedAlpha: look.isPremultiplied,
       }),
+      ...(effect.files.some(isJsonSkeleton) && {
+        note: 'Spine only gave JSON for this skeleton, so there is no .skel file. Export it from Spine as binary to get one.',
+      }),
     };
   });
-  const description = { format: 'layerly-effects', version: 1, document, units: UNITS, effects };
-  return { files, description };
+  return { files, description: { document, effects } };
+}
+
+const labelOf = (key: string) =>
+  key
+    .replace(/^./, (first) => first.toUpperCase())
+    .replace(/\B[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
+
+function valueOf(value: unknown): string {
+  if (value === null) return 'none';
+  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  // Names of layers can have any character in them, also line breaks.
+  if (Array.isArray(value)) return value.map((name) => JSON.stringify(name)).join(' > ');
+  if (typeof value === 'object')
+    return Object.entries(value)
+      .map(([key, inner]) => `${key} ${valueOf(inner)}`)
+      .join(', ');
+  return String(value).replace(/\s+/g, ' ');
+}
+const linesOf = (facts: object) =>
+  Object.entries(facts).map(([key, value]) => `  ${labelOf(key)}: ${valueOf(value)}`);
+
+/** The description for people to read. */
+export function placementText({
+  document,
+  effects,
+}: ReturnType<typeof packEffects>['description']): string {
+  return [
+    'Where the effects belong on the document',
+    ...['', 'Document', ...linesOf(document)],
+    ...effects.flatMap(({ name, files, ...facts }) => [
+      ...['', `Effect: ${valueOf(name)}`, ...linesOf(facts), '  Files:'],
+      ...files.map(({ role, path }) => `    ${path} (${role})`),
+    ]),
+    ...['', 'What the values mean', ...linesOf(UNITS), ''],
+  ].join('\n');
 }

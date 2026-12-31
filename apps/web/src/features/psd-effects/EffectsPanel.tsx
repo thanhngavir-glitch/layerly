@@ -1,4 +1,4 @@
-import type { Effect, PlacedEffect } from '@design-studio/effects';
+import { isJsonSkeleton, type Effect, type PlacedEffect } from '@design-studio/effects';
 import { useState } from 'react';
 import { NO_LIBRARY_CHANGES } from '../../app/roles.js';
 import { Icon } from '../../ui/Icon.js';
@@ -33,6 +33,9 @@ export function EffectsPanel({
   const selected = effects?.find(({ id }) => id === selectedId);
   const isLost = placed.some((one) => one.effect.id === selectedId && one.isLost);
   const count = effects?.length ?? 0;
+  const asJson = (selected ? [selected] : (effects ?? [])).filter(({ files }) =>
+    files.some(isJsonSkeleton),
+  );
   return (
     <div className="rp__body">
       <section className="ps" aria-label="Effects">
@@ -84,11 +87,18 @@ export function EffectsPanel({
           <button
             className="btn btn--secondary panel-btn"
             type="button"
-            data-tip="The original files, with a description of where they belong"
+            data-tip="The original files, with a text that says where they belong"
             onClick={() => download(exportUrl(selected?.id))}
           >
             Export {selected ? selected.name : 'all effects'}
           </button>
+        )}
+        {asJson.length > 0 && (
+          <p className="ps__hint">
+            Spine only gave JSON for {asJson.map(({ name }) => `“${name}”`).join(', ')}, so the
+            export has .json there and not .skel. For .skel, export it from Spine as binary and add
+            it again.
+          </p>
         )}
       </section>
       {selected && (

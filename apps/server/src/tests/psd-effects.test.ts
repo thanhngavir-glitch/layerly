@@ -114,11 +114,11 @@ describe.each(['local', 's3'] as const)('effects on PSDs with storage: %s', (dri
       const reply = await call('GET', `/psds/${id}/effects/export${query}`, undefined, cookie);
       expect(reply.statusCode).toBe(200);
       const files = unzipSync(new Uint8Array(reply.rawPayload));
-      const text = new TextDecoder().decode(files['effects.json']);
-      return { files, description: JSON.parse(text), name: reply.headers['content-disposition'] };
+      const text = new TextDecoder().decode(files['placement.txt']);
+      return { files, lines: text.split('\n'), name: reply.headers['content-disposition'] };
     };
-    const spine = (version: string): Made[] => {
-      const { skeleton, atlas, pages } = makeSpine({ version, pages: 2 });
+    const spine = (version: string, isBinary = false): Made[] => {
+      const { skeleton, atlas, pages } = makeSpine({ version, pages: 2, isBinary });
       return [
         ['skeleton', skeleton.name, skeleton.content],
         ['atlas', atlas.name, atlas.content],
@@ -315,35 +315,50 @@ describe.each(['local', 's3'] as const)('effects on PSDs with storage: %s', (dri
         const package_ = Buffer.from(`anything ${randomUUID()}`);
         const anchor: Anchor = { side: 'above', photoshopId: 3, path: ['Back'], nth: 0 };
         await addPicture(psd, { name: 'Glow', x: 30, y: 12, scale: 2 }, picture);
-        const files = spine('3.8.99');
+        const files = spine('3.8.99', true).map(([role, title, content]): Made => {
+          const forUnity = title.replace('.skel', '.skel.bytes').replace('.atlas', '.atlas.txt');
+          return [role, forUnity, content];
+        });
         await add(psd, 'spine', files, { name: 'Hero', anchor, animation: 'spin', rotation: 15 });
         await add(psd, 'file', [
           ['attachment', '../fire.unitypackage', package_],
           ['picture', 'fire.webp', picture],
         ]);
-        const { files: packed, description, name } = await unpack(psd, '', ben);
+        const { files: packed, lines, name } = await unpack(psd, '', ben);
         expect(name).toContain('effects.zip');
         const same = (path: string, content: Uint8Array) =>
           expect(sha256(packed[path]!)).toBe(sha256(content));
         same('Glow/glow.webp', picture);
-        for (const [, title, content] of files) same(`Hero/${title}`, content);
+        const titles = ['sample.skel', 'sample.atlas', 'sample.png', 'sample2.png'];
+        files.forEach(([, , content], index) => same(`Hero/${titles[index]}`, content));
         same('Glow 2/fire.unitypackage', package_);
         expect(Object.keys(packed)).toHaveLength(1 + 1 + files.length + 2);
-        expect(description).toMatchObject({
-          document: { width: 40, height: 20 },
-          units: { origin: expect.any(String), axes: expect.any(String) },
-          effects: [
-            {
-              ...{ name: 'Hero', drawingOrder: 1, layerBelow: ['Back'], spineVersion: '3.8.99' },
-              ...{ animation: 'spin', skin: null, rotation: 15 },
-            },
-            {
-              ...{ name: 'Glow', drawingOrder: 2, layerBelow: ['Front'] },
-              ...{ position: { x: 30, y: 12 }, size: { width: 40, height: 20 }, loop: true },
-            },
-            { name: 'Glow', kind: 'file', drawingOrder: 3 },
+        expect(Object.keys(packed).at(-1)).toBe('placement.txt');
+        expect(Object.keys(packed).join()).not.toContain('.json');
+        const at = (line: string) => lines.indexOf(line);
+        for (const line of [
+          ...['  Width: 40', '  Height: 20', '  Layer below: "Back"', '  Spine version: 3.8.99'],
+          ...[
+            '  Animation: spin',
+            '  Skin: none',
+            '  Rotation: 15',
+            '    Hero/sample.skel (skeleton)',
           ],
-        });
+          ...['  Layer below: "Front"', '  Position: x 30, y 12', '  Size: width 40, height 20'],
+        ])
+          expect(lines).toContain(line);
+        // From back to front.
+        expect(at('Effect: Hero')).toBeGreaterThan(0);
+        expect(at('Effect: Glow')).toBeGreaterThan(at('Effect: Hero'));
+      });
+
+      it('has the JSON of Spine as it came, and says that there is nothing else', async () => {
+        const psd = await newPsd();
+        const files = spine('4.2.40');
+        await add(psd, 'spine', files, { name: 'Hero' });
+        const { files: packed, lines } = await unpack(psd);
+        expect(sha256(packed['Hero/sample.json']!)).toBe(sha256(files[0]![2]));
+        expect(lines.join('\n')).toContain('Spine only gave JSON for this skeleton');
       });
 
       it('can have only one of them', async () => {
@@ -351,7 +366,7 @@ describe.each(['local', 's3'] as const)('effects on PSDs with storage: %s', (dri
         await addPicture(psd, { name: 'One' });
         const { id } = await addPicture(psd, { name: 'Two' });
         const { files, name } = await unpack(psd, `?only=${id}`);
-        expect(Object.keys(files).sort()).toEqual(['Two/glow.webp', 'effects.json']);
+        expect(Object.keys(files)).toEqual(['Two/glow.webp', 'placement.txt']);
         expect(name).toContain('Two effects.zip');
         const nothing = await call('GET', `/psds/${psd.id}/effects/export?only=${randomUUID()}`);
         expect(nothing.statusCode).toBe(404);
@@ -369,10 +384,9 @@ describe.each(['local', 's3'] as const)('effects on PSDs with storage: %s', (dri
         expect((await call('POST', `/psds/${psd.id}/versions`, saved)).statusCode).toBe(200);
         expect((await ready(psd.id)).hash).toBe(hash);
         expect(await list(psd)).toEqual([effect]);
-        expect((await unpack(psd)).description.effects[0]).toMatchObject({
-          layerBelow: ['Ground'],
-          tiedTo: { isMissing: false },
-        });
+        const { lines } = await unpack(psd);
+        expect(lines).toContain('  Layer below: "Ground"');
+        expect(lines.join('\n')).toContain('isMissing no');
       });
 
       it('loses files only when no effect has them any more', async () => {
