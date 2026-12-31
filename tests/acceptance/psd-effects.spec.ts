@@ -390,16 +390,16 @@ test('a developer sees and exports effects, but cannot change them', async ({
   expect(all.name).toBe('a effects.zip');
   const files = unzip(all.bytes);
   expect([...files.keys()].sort()).toEqual([
-    ...['effects.json', 'fire/fire.unitypackage', 'fire/shown.gif', 'glow/glow.webp'],
+    ...['fire/fire.unitypackage', 'fire/shown.gif', 'glow/glow.webp', 'placement.txt'],
   ]);
   expect(sha256(files.get('glow/glow.webp')!)).toBe(sha256(picture));
   expect(sha256(files.get('fire/fire.unitypackage')!)).toBe(sha256(kept));
-  const { document, effects: described } = JSON.parse(files.get('effects.json')!.toString());
-  expect(document).toEqual({ name: 'a.psd', width: 400, height: 300 });
-  expect(described).toMatchObject([
-    { name: 'glow', position: { x: 200, y: 150 }, layerBelow: ['Card'], drawingOrder: 1 },
-    { name: 'fire', kind: 'file', drawingOrder: 2 },
-  ]);
+  const placement = files.get('placement.txt')!.toString().split('\n');
+  for (const line of [
+    ...['  Name: a.psd', '  Width: 400', '  Height: 300', 'Effect: glow', 'Effect: fire'],
+    ...['  Position: x 200, y 150', '  Layer below: "Card"', '  Kind: file'],
+  ])
+    expect(placement).toContain(line);
 
   await effect(dev, 'glow').click();
   await expect(dev.field('X position')).toBeDisabled();
@@ -548,19 +548,19 @@ for (const [title, { made, rename }] of Object.entries(SKELETONS))
     await expect(button(first, 'Skin: small')).toBeVisible();
     const { bytes } = await downloaded(first, () => button(first, 'Export sample').click());
     const packed = unzip(bytes);
-    for (const { name, buffer } of files)
-      expect(sha256(packed.get(`sample/${name}`)!), name).toBe(sha256(buffer));
-    const { effects: described } = JSON.parse(packed.get('effects.json')!.toString());
-    expect(described).toMatchObject([
-      {
-        ...{ kind: 'spine', spineVersion: made.version, animation: 'slide', skin: 'small' },
-        ...{
-          layerBelow: ['Back'],
-          pivot: { x: 32, y: 32 },
-          originalSize: { width: 64, height: 64 },
-        },
-      },
-    ]);
+    const isJson = made.version === '4.2.40';
+    const names = [isJson ? 'sample.json' : 'sample.skel', 'sample.atlas', 'sample.png'];
+    files.forEach(({ buffer }, index) =>
+      expect(sha256(packed.get(`sample/${names[index]}`)!), names[index]).toBe(sha256(buffer)),
+    );
+    const placement = packed.get('placement.txt')!.toString().split('\n');
+    for (const line of [
+      ...['  Kind: spine', `  Spine version: ${made.version}`, '  Animation: slide'],
+      ...['  Skin: small', '  Layer below: "Back"', '  Pivot: x 32, y 32'],
+      '  Original size: width 64, height 64',
+    ])
+      expect(placement).toContain(line);
+    await expect(page.getByText('Spine only gave JSON for “sample”')).toHaveCount(isJson ? 1 : 0);
   });
 
 test('a skeleton that cannot be played is explained', async ({ first, folder }) => {

@@ -193,6 +193,7 @@ describe('deleting a folder', () => {
 
     const lists = {
       folders: async () => (await all()).length,
+      files: async () => (await made<Named[]>(call('GET', '/psds'))).length,
       links: async () => (await made(call('POST', '/psds/links', links))).length,
       followed: async () => (await made(call('GET', '/psds/links'))).length,
       matches: async () =>
@@ -250,6 +251,19 @@ describe('deleting a folder', () => {
     expect(names((await look(deep)).psds)).toEqual(['a.psd']);
     expect((await designState()).body.design.psd.isGone).toBe(false);
     expect((await call('GET', '/short-links/abc123')).status).toBe(200);
+  });
+
+  it('leaves deleted files out of the list of all files, which has every depth', async () => {
+    const top = await folderIn(undefined);
+    const deep = await folderIn(await folderIn(top));
+    const gone = await add(top, 'gone.psd');
+    await add(top, 'top.psd');
+    await add(deep, 'Bang hội.psd'.normalize('NFD'));
+    await made(call('DELETE', `/psds/${gone.id}`));
+    expect(await made(call('GET', '/psds'))).toMatchObject([
+      { name: 'Bang hội.psd', projectId: deep },
+      { name: 'top.psd', projectId: top },
+    ]);
   });
 
   it('leaves what was deleted before deleted when it comes back', async () => {

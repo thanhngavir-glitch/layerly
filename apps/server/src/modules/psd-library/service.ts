@@ -202,6 +202,11 @@ export class PsdLibrary {
       .orderBy(desc(psdAssets.createdAt), psdAssets.name);
   }
 
+  /** Files in every folder that can be opened. */
+  async listAll(): Promise<PsdAsset[]> {
+    return this.db.select().from(psdAssets).where(isThere).orderBy(psdAssets.name);
+  }
+
   /**
    * How much each folder holds with the folders in it, and the newest files that have a picture.
    * Only for the folders in this one, if there is one given.

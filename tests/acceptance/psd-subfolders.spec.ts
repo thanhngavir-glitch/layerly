@@ -33,6 +33,8 @@ async function makeFolder({ page }: Person, name: string, parent: Folder): Promi
 }
 const folderCard = ({ page }: Person, name: string) =>
   page.getByRole('article', { name: `${name}, folder`, exact: true });
+const search = ({ page }: Person) =>
+  page.getByRole('searchbox', { name: 'Search all folders and PSD files' });
 const crumbs = ({ page }: Person) => page.locator('.crumb');
 const toasts = ({ page }: Person) => page.locator('.toast-host');
 const dialog = ({ page }: Person) => page.getByRole('dialog');
@@ -75,8 +77,54 @@ test('a folder is made in a folder, and the way to it leads back', async ({ firs
   await page.getByRole('link', { name: 'PSD Library' }).click();
   await expect(folderCard(first, folder.name)).toContainText('2 folders · 1 file');
   await expect(folderCard(first, 'Màn chờ')).toHaveCount(0);
-  await page.getByLabel('Search files').fill('màn chờ');
+  await search(first).fill('man cho');
   await expect(folderCard(first, 'Màn chờ').first()).toContainText(`in ${folder.name}`);
+});
+
+test('a search finds folders and files in the whole library, from every page', async ({
+  first,
+  folder,
+  filled,
+}) => {
+  const { page } = first;
+  const word = `Bang hội ${Date.now()}`;
+  const plain = word.replace('ộ', 'o').toLowerCase();
+  const inside = await filled(folder, `${word} a.psd`);
+  const deep = await makeFolder(first, word, inside);
+  await openFolder(first, deep);
+  await upload(first, [smallPsd(`${word} b.psd`)]);
+  await expectReady(first, `${word} b.psd`);
+
+  await page.getByRole('link', { name: 'PSD Library' }).click();
+  await search(first).fill(plain);
+  await expect(page.getByText('1 folder · 2 files', { exact: true })).toBeVisible();
+  await expect(folderCard(first, word)).toContainText(`in ${folder.name} / Inside`);
+  await expect(card(first, `${word} b.psd`)).toContainText(`in ${folder.name} / Inside / ${word}`);
+  await expect(card(first, `${word} b.psd`).locator('img')).toBeVisible();
+  await more(first, `${word} b.psd`);
+  await choose(first, 'Open its folder');
+  await expect(crumbs(first)).toContainText(`Inside/${word}`);
+
+  // What is in the open folder comes first, with all that can be done with it there.
+  await openFolder(first, folder);
+  await search(first).fill(plain);
+  await expect(page.getByText('In this folder: 1 file', { exact: true })).toBeVisible();
+  await expect(page.getByText('In other folders: 1 folder · 1 file')).toBeVisible();
+  const names = page.getByRole('article').locator('.fcard__name');
+  await expect(names).toHaveText([`${word} a.psd`, word, `${word} b.psd`]);
+  await search(first).fill('nothing has this name');
+  await expect(page.getByText('No folders or files match “nothing has this name”.')).toBeVisible();
+
+  await search(first).fill(plain);
+  await page.route('**/api/psds', (route) => route.abort());
+  first.expectedProblems.push(/ERR_FAILED|NetworkError|access control|due to/);
+  await page.getByRole('link', { name: 'PSD Library' }).click();
+  await search(first).fill(plain);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.unroute('**/api/psds');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await card(first, `${word} b.psd`).dblclick();
+  await expect(page).toHaveURL(/\/psd\/[\w-]{36}$/);
 });
 
 test('the end of a long path stays in sight, and its middle is in a menu', async ({

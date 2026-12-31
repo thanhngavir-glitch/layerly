@@ -373,6 +373,18 @@ export async function registerPsdRoutes(
     return { moved: named(result.moved), skipped: named(result.skipped) };
   });
 
+  // shortcut: sends every file, for the search in the pages. Search here once there are many thousands.
+  app.get('/api/psds', async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return reply;
+    const found = (await library.listAll()).flatMap((asset) => {
+      const role = options.roleFor(user, { id: asset.projectId });
+      return role ? [{ asset, role }] : [];
+    });
+    const files = await present(found.map(({ asset }) => asset), 'viewer');
+    return files.map((file, index) => ({ ...file, role: found[index]!.role }));
+  });
+
   // ---- One file
 
   app.get('/api/psds/:psdId', async (request, reply) => {

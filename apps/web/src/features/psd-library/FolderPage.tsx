@@ -17,6 +17,7 @@ import { toggleMenu, type MenuItem } from '../../ui/Menu.js';
 import { showToast } from '../../ui/Toast.js';
 import { DeleteDialog, NewFolderDialog } from './dialogs.js';
 import { hasFiles, startPsdDrag } from './drag.js';
+import { FileCard, Picture, PsdBadge, Status } from './FileCard.js';
 import { FolderCards } from './FolderCards.js';
 import {
   counted,
@@ -34,11 +35,12 @@ import {
   type PsdFile,
   type PsdFolder,
 } from './library.js';
+import { SearchField, SearchResults } from './LibrarySearch.js';
 import { useLiveReload } from './live-updates.js';
 import { useMoving } from './moving.js';
 import { cardProps, copyLink, EmptyState, LoadFailure, MoreButton } from './parts.js';
 import { NOTHING, select, toggle, type Selection } from './selection.js';
-import { byFolderName } from './tree.js';
+import { byFolderName, named } from './tree.js';
 import {
   droppedFiles,
   editItems,
@@ -111,16 +113,12 @@ export function FolderPage({ folderId }: { folderId: string }) {
   });
 
   const shown = useMemo(() => {
-    const text = query.trim().toLowerCase();
-    const found = (content?.psds ?? []).filter(({ name }) => name.toLowerCase().includes(text));
-    return found.sort(ORDER[sort]);
+    return named(content?.psds ?? [], query).sort(ORDER[sort]);
   }, [content, query, sort]);
   const folders = useMemo(() => {
-    const text = query.trim().toLowerCase();
-    return (content?.folders ?? [])
-      .filter(({ name }) => name.toLowerCase().includes(text))
-      .sort(byFolderName);
+    return named(content?.folders ?? [], query).sort(byFolderName);
   }, [content, query]);
+  const isSearching = query.trim() !== '';
   const canEdit = content?.project.role === 'editor';
   // Files that are not on the page any more do not count.
   const selected = shown.filter(({ id }) => selection.ids.has(id));
@@ -257,17 +255,11 @@ export function FolderPage({ folderId }: { folderId: string }) {
       <LoadFailure text={failure.text} onRetry={load} />
     );
   else if (!content) list = <div className="fb-empty">Loading files…</div>;
-  else if (shown.length === 0 && folders.length > 0) list = null;
+  else if (shown.length === 0 && (isSearching || folders.length > 0)) list = null;
   else if (shown.length === 0)
     list = (
-      <EmptyState icon={query ? 'search' : 'upload'}>
-        <div>
-          {query
-            ? `Nothing here matches “${query}”.`
-            : canEdit
-              ? 'Drop PSD or PSB files here, or use Upload.'
-              : 'No files yet.'}
-        </div>
+      <EmptyState icon="upload">
+        <div>{canEdit ? 'Drop PSD or PSB files here, or use Upload.' : 'No files yet.'}</div>
       </EmptyState>
     );
   else if (layout === 'grid')
@@ -276,32 +268,14 @@ export function FolderPage({ folderId }: { folderId: string }) {
         {shown.map((file) => {
           const actions = actionsOf(file);
           return (
-            <article
+            <FileCard
               key={file.id}
-              className={`fcard${isSelected(file) ? ' is-selected' : ''}`}
-              aria-label={`${file.name}, Photoshop file`}
-              data-status={file.status}
+              file={file}
+              isSelected={isSelected(file)}
+              menu={actions.menu}
               {...cardProps(actions)}
               {...dragProps(file)}
-            >
-              <div className="fcard__thumb">
-                <Picture file={file} />
-              </div>
-              <div className="fcard__info">
-                <PsdBadge />
-                <div className="fcard__text">
-                  <span className="fcard__name">{file.name}</span>
-                  <span className="fcard__meta">{factsOf(file)}</span>
-                  <span className="fcard__work">
-                    <EditingNote psd={file} />
-                    <LinkChip psdId={file.id} />
-                    <CommentsChip psd={file} />
-                    <EffectsChip psd={file} />
-                  </span>
-                </div>
-                <MoreButton name={file.name} items={actions.menu} />
-              </div>
-            </article>
+            />
           );
         })}
       </div>
@@ -393,7 +367,6 @@ export function FolderPage({ folderId }: { folderId: string }) {
           ...(content?.path ?? []).map(({ id, name }) => ({ label: name, path: folderPath(id) })),
         ]}
         page="psd"
-        search={{ value: query, onChange: setQuery }}
         actions={
           canEdit && (
             <>
@@ -435,13 +408,14 @@ export function FolderPage({ folderId }: { folderId: string }) {
           )
         }
       >
+        <SearchField value={query} onChange={setQuery} />
         {content && (
           <div className="fb-tabbar">
             <div className="fb-count" role="status">
               {selected.length > 1
                 ? `${counted(selected.length, 'file')} selected`
-                : query
-                  ? `Results for “${query}”`
+                : isSearching
+                  ? `In this folder: ${contentOf({ folders, psds: shown })}`
                   : contentOf(content)}
             </div>
             {canEdit && selected.length > 1 && (
@@ -505,6 +479,13 @@ export function FolderPage({ folderId }: { folderId: string }) {
           </section>
         )}
         {list}
+        {content && isSearching && (
+          <SearchResults
+            query={query}
+            from={folderId}
+            hasOwn={shown.length + folders.length > 0}
+          />
+        )}
       </Workspace>
       {isDropping && (
         <div className={`drop-hint${canEdit ? '' : ' is-refused'}`}>
@@ -535,53 +516,7 @@ export function FolderPage({ folderId }: { folderId: string }) {
   );
 }
 
-function contentOf({ folders, psds }: FolderContent): string {
+function contentOf({ folders, psds }: Pick<FolderContent, 'folders' | 'psds'>): string {
   const files = counted(psds.length, 'file');
   return folders.length > 0 ? `${counted(folders.length, 'folder')} · ${files}` : files;
-}
-
-function PsdBadge() {
-  return (
-    <span className="ftype ftype--psd" aria-hidden="true">
-      <Icon name="layers" />
-    </span>
-  );
-}
-
-function factsOf(file: PsdFile): string {
-  if (file.status === 'failed') return file.error ?? 'This file cannot be shown.';
-  const size = formatBytes(file.size);
-  if (file.status !== 'ready') return size;
-  return `${file.width} × ${file.height} · ${counted(file.layerCount ?? 0, 'layer')} · ${size}`;
-}
-
-const STATUS = {
-  queued: 'Waiting to be processed',
-  processing: 'Processing…',
-  ready: 'Ready',
-  failed: 'Failed',
-};
-
-function Status({ file }: { file: PsdFile }) {
-  return (
-    <span className={`psd-status is-${file.status}`} data-tip={file.error ?? undefined}>
-      {file.status === 'processing' && <span className="spinner" aria-hidden="true" />}
-      {file.status === 'failed' && <Icon name="triangle-alert" />}
-      {STATUS[file.status]}
-    </span>
-  );
-}
-
-/** The picture, or why there is none yet. */
-function Picture({ file }: { file: PsdFile }) {
-  if (file.status !== 'ready') return <Status file={file} />;
-  return (
-    <img
-      className="thumb"
-      src={fileUrl(file, 'thumbnail')}
-      alt=""
-      draggable={false}
-      loading="lazy"
-    />
-  );
 }

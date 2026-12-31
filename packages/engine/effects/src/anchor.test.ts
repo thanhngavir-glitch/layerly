@@ -6,6 +6,7 @@ import {
   findAnchor,
   layerBelow,
   packEffects,
+  placementText,
   placeEffects,
   type Anchor,
   type Effect,
@@ -128,6 +129,67 @@ describe('an archive', () => {
         },
       ],
     });
+  });
+
+  const pathsOf = (...effects: Effect[]) =>
+    packEffects({ name: 'A', width: null, height: null }, effects).files.map(({ path }) => path);
+  const spine = (name: string, ...names: string[]) => {
+    const roles = ['skeleton', 'atlas', 'page'] as const;
+    const files = names.map((title, index) => ({ ...file(title), role: roles[index]! }));
+    return effect(name, {}, { name, kind: 'spine', files });
+  };
+
+  it('has a skeleton with the endings of Spine', () => {
+    for (const ending of ['', '.bytes', '.txt'])
+      expect(pathsOf(spine('Hero', `h.skel${ending}`, `h.atlas${ending}`, 'h.png'))).toEqual([
+        ...['Hero/h.skel', 'Hero/h.atlas', 'Hero/h.png'],
+      ]);
+    const long = 'n'.repeat(300);
+    const [skeleton, atlas] = pathsOf(spine('Hero', `${long}.skel.bytes`, `${long}.atlas.txt`));
+    expect([skeleton, atlas]).toEqual([
+      expect.stringMatching(/n\.skel$/),
+      expect.stringMatching(/n\.atlas$/),
+    ]);
+    const kept = { ...file('h.skel.bytes'), role: 'attachment' as const };
+    expect(pathsOf(effect('x', {}, { name: 'X', kind: 'file', files: [kept] }))).toEqual([
+      'X/h.skel.bytes',
+    ]);
+  });
+
+  it('keeps effects with the same name apart, also from the text', () => {
+    const files = ['h.skel', 'h.atlas'];
+    expect(
+      pathsOf(spine('Hero', ...files), spine('hero', ...files), spine('placement.txt', ...files)),
+    ).toEqual([
+      ...['Hero/h.skel', 'Hero/h.atlas', 'hero 2/h.skel', 'hero 2/h.atlas'],
+      ...['placement.txt 2/h.skel', 'placement.txt 2/h.atlas'],
+    ]);
+  });
+
+  it('leaves JSON of Spine as it is, and says so', () => {
+    const textOf = (one: Effect) => {
+      const document = { name: 'A.psd', width: 100, height: 50, layers: nodes };
+      return placementText(packEffects(document, [one]).description);
+    };
+    const json = spine('Hero', 'h.json', 'h.atlas.txt', 'h.png');
+    expect(pathsOf(json)).toEqual(['Hero/h.json', 'Hero/h.atlas', 'Hero/h.png']);
+    expect(textOf(json)).toContain('Note: Spine only gave JSON');
+    const binary = textOf(spine('Hero', 'h.skel.bytes', 'h.atlas.txt', 'h.png'));
+    expect(binary).not.toContain('JSON');
+    expect(binary).toContain('    Hero/h.skel (skeleton)');
+  });
+
+  it('describes everything in lines for people', () => {
+    const anchor = to(icon.id, 'above');
+    const glow = effect('glow', { x: 30, y: 12, scale: 2, anchor }, { name: 'Two\nlines' });
+    const document = { name: 'A.psd', width: 100, height: 50, layers: nodes };
+    const lines = placementText(packEffects(document, [glow]).description).split('\n');
+    for (const line of [
+      ...['  Name: A.psd', '  Width: 100', 'Effect: Two lines', '  Drawing order: 1'],
+      ...['  Layer below: "Button" > "Icon"', '  Position: x 30, y 12', '  Hidden: no'],
+      '  Tied to: side above, layer "Button" > "Icon", isMissing no',
+    ])
+      expect(lines).toContain(line);
   });
 
   it('has only safe and different paths', () => {

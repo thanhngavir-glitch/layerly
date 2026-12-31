@@ -58,6 +58,11 @@ export function MoreButton({ name, items }: { name: string; items: () => MenuIte
   );
 }
 
+/** The folders around something. */
+export function PlaceNote({ place }: { place: string }) {
+  return <span className="fcard__meta psd-place">in {place}</span>;
+}
+
 export function EmptyState({
   icon,
   isProblem = false,

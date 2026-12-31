@@ -6,6 +6,7 @@ import {
   makeWebp,
   type MadeSpine,
 } from '@design-studio/effects/samples';
+import { packEffects, PLACEMENT_FILE, type Effect } from '@design-studio/effects';
 import { describe, expect, it } from 'vitest';
 import { checkDraft, planDrop, type DroppedFile, type EffectDraft } from './plan-drop.js';
 
@@ -85,6 +86,39 @@ describe('what is dropped', () => {
     ]);
     expect(await problems(drop('one.png', png))).toEqual([
       expect.stringContaining('“one.png” is not animated'),
+    ]);
+  });
+
+  it('takes an exported archive back as it was', async () => {
+    const forUnity = (name: string) =>
+      name.replace('.skel', '.skel.bytes').replace('.atlas', '.atlas.txt');
+    const added = [
+      ...(await planDrop(spine('/a', forUnity, { isBinary: true, pages: 2 }))),
+      ...(await planDrop(spine('/b', (name) => name))),
+      ...(await planDrop([drop('glow.webp', makeWebp(moving))])),
+    ];
+    const exported = (drafts: EffectDraft[]) => {
+      const contents = drafts.flatMap(({ files }) => files.map(({ file }) => file));
+      const effects = drafts.map(({ kind, name, files, facts }, index) => ({
+        ...{ id: String(index), kind, name, facts, look: { scale: 1, anchor: null } },
+        files: files.map(({ role, name: title }) => ({ role, name: title })),
+      }));
+      const document = { name: 'a.psd', width: 1, height: 1 };
+      const { files } = packEffects(document, effects as unknown as Effect[]);
+      const unpacked = files.map(({ path }, index) => {
+        const [folder, name] = path.split('/');
+        return { file: new File([contents[index]!], name!), folder: `/a effects/${folder}` };
+      });
+      return [...unpacked, drop(PLACEMENT_FILE, 'Where the effects belong', '/a effects')];
+    };
+    expect((await planDrop(exported(added))).map(say)).toEqual([
+      ['spine sample: sample.skel sample.atlas sample.png sample2.png'],
+      ['spine sample: sample.json sample.atlas sample.png'],
+      ['picture glow: glow.webp'],
+    ]);
+    // The text is not taken for a file that the only picture shows.
+    expect((await planDrop(exported(added.slice(2)))).map(say)).toEqual([
+      ['picture glow: glow.webp'],
     ]);
   });
 

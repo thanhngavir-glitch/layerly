@@ -1,11 +1,15 @@
 import {
+  ATLAS_FILE,
   EffectError,
   fileNameOf,
   inspectEffect,
   isAnimated,
   isSameFile,
+  JSON_FILE,
   pictureType,
+  PLACEMENT_FILE,
   readAtlasInfo,
+  SKELETON_FILE,
   type EffectFacts,
   type EffectKind,
   type FileRole,
@@ -25,9 +29,6 @@ export type EffectDraft = {
 
 /** Files that systems and game engines leave next to others. */
 const LEFTOVERS = /^(\.|thumbs\.db$|desktop\.ini$)|\.meta$/i;
-const SKELETON = /\.skel(\.bytes|\.txt)?$/i;
-const ATLAS = /\.atlas(\.bytes|\.txt)?$/i;
-const JSON_FILE = /\.json$/i;
 /** Whether a PNG is animated is written in front of its pixels. */
 const HEAD_BYTES = 64 * 1024;
 /** `glow_012`, `glow (12)` and `12` are parts of a sequence. */
@@ -37,8 +38,8 @@ const bytesOf = async (file: Blob) => new Uint8Array(await file.arrayBuffer());
 /** The name without its endings, as it is shown. */
 const stemOf = (name: string) =>
   fileNameOf(name)
-    .replace(SKELETON, '')
-    .replace(ATLAS, '')
+    .replace(SKELETON_FILE, '')
+    .replace(ATLAS_FILE, '')
     .replace(/\.[^.]+$/, '') || name;
 const plain = (name: string) => stemOf(name).normalize('NFC').toLowerCase();
 
@@ -59,7 +60,9 @@ export async function checkDraft({ kind, name, files }: EffectDraft): Promise<Ef
 
 /** Finds out which effects are in a heap of files. */
 export async function planDrop(dropped: readonly DroppedFile[]): Promise<EffectDraft[]> {
-  const files = dropped.filter(({ file }) => !LEFTOVERS.test(file.name));
+  const files = dropped.filter(
+    ({ file }) => !LEFTOVERS.test(file.name) && file.name !== PLACEMENT_FILE,
+  );
   const left = new Set(files);
   const take = (role: FileRole, one: DroppedFile): DraftFile => {
     left.delete(one);
@@ -109,10 +112,10 @@ async function planSpine(
   files: readonly DroppedFile[],
   take: (role: FileRole, one: DroppedFile) => DraftFile,
 ): Promise<EffectDraft[]> {
-  const atlases = files.filter(({ file }) => ATLAS.test(file.name));
+  const atlases = files.filter(({ file }) => ATLAS_FILE.test(file.name));
   const skeletons = files.filter(
     ({ file, folder }) =>
-      SKELETON.test(file.name) ||
+      SKELETON_FILE.test(file.name) ||
       // Other JSON files are common, so one needs an atlas next to it.
       (JSON_FILE.test(file.name) && atlases.some((atlas) => atlas.folder === folder)),
   );
