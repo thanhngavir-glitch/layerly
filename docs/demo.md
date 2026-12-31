@@ -113,7 +113,9 @@ Kéo ra Desktop chỉ có trên Chrome, Edge và các trình duyệt cùng nhân
 
 ### Folder con và chuyển file
 
-Trong một folder, bấm **New folder** để tạo folder con, tối đa 8 cấp. Trang folder hiện folder con trước, file sau; đường dẫn ở đầu trang (PSD Library / A / B) bấm được từng phần. Trang đầu của kho chỉ hiện folder ngoài cùng, số file và ảnh bìa tính cả những gì nằm trong folder con. Ô tìm kiếm ở trang đầu tìm được folder ở mọi cấp.
+Trong một folder, bấm **New folder** để tạo folder con, tối đa 8 cấp. Trang folder hiện folder con trước, file sau; đường dẫn ở đầu trang (PSD Library / A / B) bấm được từng phần. Trang đầu của kho chỉ hiện folder ngoài cùng, số file và ảnh bìa tính cả những gì nằm trong folder con.
+
+**Tìm trong kho:** ô **Search all folders and PSD files** nằm ở đầu trang kho và đầu mỗi folder. Gõ một phần tên là ra cả folder lẫn file PSD ở mọi cấp, không cần gõ dấu hay chữ hoa: `bang hoi` tìm ra `Bang hội`. Mỗi kết quả có ảnh, tên và đường dẫn folder. Bấm đúp để mở; menu của file có **Open its folder**. Khi đang ở trong một folder, kết quả của folder đó hiện trước, phần còn lại nằm dưới **In other folders**. File và folder đã xóa không hiện.
 
 | Muốn                               | Cách làm                                                                                           |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -244,7 +246,8 @@ App nhận bốn loại:
 | Tắt, bật hiệu ứng             | Nút **Effects** ở thanh công cụ, hoặc `P`. Chạy lại từ đầu khi đang bật: `⇧P`.                                |
 | Lấy file cho game             | **Export** trong tab **Effects**.                                                                           |
 
-- **File export** là một zip có đúng các file gốc, từng byte, và `effects.json` ghi vị trí, tỉ lệ, góc xoay, cách hòa màu, tốc độ, animation, skin, layer nằm ngay bên dưới và thứ tự vẽ. Đơn vị và gốc tọa độ được ghi ngay trong file đó.
+- **File export** là một zip có đúng nội dung các file gốc, từng byte. Spine luôn ra `.skel`, `.atlas` và ảnh, dù lúc thả vào là `.skel.bytes` hay `.atlas.txt`; tên ảnh giữ nguyên vì atlas gọi theo tên. Cuối zip có `placement.txt`, đọc được bằng mắt, ghi vị trí, tỉ lệ, góc xoay, cách hòa màu, tốc độ, animation, skin, layer nằm ngay bên dưới và thứ tự vẽ. Đơn vị và gốc tọa độ được ghi ngay trong file đó. Giải nén rồi thả lại vào Layerly thì vẫn nhận.
+- **Hiệu ứng được thả vào bằng JSON của Spine** thì export vẫn ra `.json`, vì app không đổi JSON thành `.skel`. Tab **Effects** và `placement.txt` nói rõ điều này. Muốn có `.skel`, export lại từ Spine ở dạng binary rồi thả vào.
 - **PSD có phiên bản mới** thì hiệu ứng vẫn còn. Nếu layer mà hiệu ứng bám vào không còn, hiệu ứng nằm trên cùng và có dấu cảnh báo.
 - Hiệu ứng trong một group chịu mask và độ mờ của group, và ẩn cùng group.
 - Viền Spine quá tối hoặc quá sáng: đổi ô **Premultiplied colors**.
