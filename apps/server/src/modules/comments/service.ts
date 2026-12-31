@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { CommentNoticeKind } from '../../db/comment-tables.js';
 import type { Database } from '../../db/index.js';
 import { comments, commentThreads, files, notifications, users, type User } from '../../db/schema.js';
+import { openableBy } from '../files/access.js';
 import {
   MissingCommentError,
   Discussions,
@@ -95,6 +96,7 @@ export class CommentService extends Discussions<ThreadView> {
     });
   }
 
+  /** News about a private file of somebody else waits until the file is public again. */
   async notificationsFor(userId: string): Promise<NotificationView[]> {
     const rows = await this.db
       .select({
@@ -115,7 +117,7 @@ export class CommentService extends Discussions<ThreadView> {
       .innerJoin(commentThreads, eq(commentThreads.id, comments.threadId))
       .innerJoin(files, eq(files.id, commentThreads.fileId))
       .innerJoin(users, eq(users.id, comments.authorId))
-      .where(eq(notifications.userId, userId))
+      .where(and(eq(notifications.userId, userId), openableBy(userId)))
       .orderBy(desc(notifications.createdAt))
       .limit(MAX_NOTIFICATIONS);
     return rows.map(({ actorId, actorName, body, readAt, resolvedAt, ...row }) => ({
@@ -125,6 +127,16 @@ export class CommentService extends Discussions<ThreadView> {
       read: readAt !== null,
       resolved: resolvedAt !== null,
     }));
+  }
+
+  protected override isShownTo(userId: string): SQL {
+    const openable = this.db
+      .select({ id: comments.id })
+      .from(comments)
+      .innerJoin(commentThreads, eq(commentThreads.id, comments.threadId))
+      .innerJoin(files, eq(files.id, commentThreads.fileId))
+      .where(openableBy(userId));
+    return inArray(notifications.commentId, openable);
   }
 
   /** Changes made at the same time also get different revisions this way. */

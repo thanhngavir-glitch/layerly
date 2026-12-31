@@ -133,12 +133,12 @@ export class SyncEngine {
     await this.runAll(changed.map(({ id }) => id));
   }
 
-  /** Looks for changes on both sides, for all files or those of one folder of the library. */
-  async check(projectId?: string): Promise<void> {
+  /** Looks for changes on both sides, for all files or those of some folders of the library. */
+  async check(...projectIds: string[]): Promise<void> {
     const { store, server } = this.options;
     const all = await store.links();
     const links =
-      projectId === undefined ? all : all.filter((link) => link.projectId === projectId);
+      projectIds.length === 0 ? all : all.filter((link) => projectIds.includes(link.projectId));
     if (links.length === 0) return;
     if (!this.options.isAllowed())
       return links.forEach(({ id }) => this.settle(id, { kind: 'paused' }));
@@ -428,7 +428,8 @@ const pathOf = ({ place }: Link) => place.slice(1).join('/');
 async function isInStep(link: Link, { psd, folder }: LibraryState): Promise<boolean> {
   const { handle, seen, synced, conflict, writing } = link;
   if (conflict || writing || !seen || seen.hash !== synced || synced !== psd.hash) return false;
-  if (link.name !== psd.name || link.folder !== folder) return false;
+  const isSamePlace = link.projectId === psd.projectId && link.folder === folder;
+  if (link.name !== psd.name || !isSamePlace) return false;
   if ((await handle.queryPermission({ mode: 'read' })) !== 'granted') return false;
   return handle.getFile().then(
     (file) => isUnchanged(file, seen),

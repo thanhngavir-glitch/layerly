@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import type { User } from '../../db/schema.js';
-import { assertMay } from '../permissions/index.js';
+import type { FileRecord, User } from '../../db/schema.js';
+import { assertMay, fileRoleFor } from '../permissions/index.js';
 import {
   MissingCommentError,
   type CommentView,
@@ -13,7 +13,7 @@ export type CommentRouteOptions = {
   service: CommentService;
   /** Both answer the request themselves and return nothing when it is refused. */
   requireUser(request: FastifyRequest, reply: FastifyReply): Promise<User | undefined>;
-  requireFile(request: FastifyRequest, reply: FastifyReply): Promise<{ id: string } | undefined>;
+  requireFile(request: FastifyRequest, reply: FastifyReply): Promise<FileRecord | undefined>;
   /** Tells everyone who has the file open. */
   announce(fileId: string, event: string, payload: object): void;
   /** Tells one person, whatever file they have open. */
@@ -134,13 +134,16 @@ export async function registerCommentRoutes(
       const owner = actor && (await requireFile(request, reply));
       return owner && { actor, owner };
     };
+    /** Naming somebody who cannot open the file would reach nobody. */
+    const canOpen = (file: FileRecord, id: string) =>
+      fileRoleFor({ id, disabled: false }, file) !== null;
     const publish = (
-      file: { id: string },
+      file: FileRecord,
       threadId: string,
       thread?: object,
       notified: readonly string[] = [],
     ) => {
-      for (const userId of notified) tell(userId, 'notification');
+      for (const userId of notified) if (canOpen(file, userId)) tell(userId, 'notification');
       if (thread) announce(file.id, 'comment_thread', { thread });
       else announce(file.id, 'comment_thread_deleted', { threadId });
     };
@@ -148,8 +151,9 @@ export async function registerCommentRoutes(
     scope.get(path, async (request, reply) => {
       const context = await enter(request, reply);
       if (!context) return reply;
-      const [threads, people] = await Promise.all([service.list(context.owner.id), service.people()]);
-      return reply.send({ threads, people });
+      const { owner } = context;
+      const [threads, everybody] = await Promise.all([service.list(owner.id), service.people()]);
+      return reply.send({ threads, people: everybody.filter(({ id }) => canOpen(owner, id)) });
     });
     scope.post(path, async (request, reply) => {
       const context = await enter(request, reply);

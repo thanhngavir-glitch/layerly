@@ -27,11 +27,15 @@ Layerly runs in the browser and on your own server. Several people can draw in t
 - **Shapes, frames, sections and groups** with resizing, rotation, alignment, fills and strokes
 - **Pen and pencil** with editing of single points
 - **Text** with mixed formatting and self-hosted fonts that cover Vietnamese
+- **Copy any text** out of a design, a PSD, a comment or a name, and paste it into other programs
 - **Pictures** by drag and drop or paste, with fill, fit, crop and tile
 - **Components** with instances, variants, properties and overrides
+- **Recents** with every design and PSD you opened, also those that somebody shared with you by a link
 - **Comments** pinned to layers, with replies and mentions
 - **Export** to PNG, JPG, SVG and PDF
+- **Public or private files.** The owner decides whether everyone with the link can open a design, or nobody else
 - **Team roles** that decide who may comment, and who may save to the Photoshop library
+- **Search** for text and layers on all pages of a design, also without typing the accents
 - Command palette, keyboard shortcuts, light and dark theme
 
 ### Photoshop library
@@ -39,6 +43,7 @@ Layerly runs in the browser and on your own server. Several people can draw in t
 ![A PSD opened in the browser with its layers](docs/images/psd-library.png)
 
 - **Open PSD and PSB files in the browser**, browse their layers and export any layer, group or area
+- **Folders in folders**, and files that move between them with their versions, comments and links
 - **Edit in Photoshop, update everyone.** Link a file on your computer once. Each save becomes a new version in the library and reaches the linked computers of your team
 - **Never overwrites unsaved work.** If two people change the same version, both are kept and you choose
 - **Version history** with previews, downloads and restore

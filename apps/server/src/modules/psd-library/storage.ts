@@ -5,6 +5,7 @@ import {
   HEADER_BYTES,
   MANIFEST_VERSION,
   readHeader,
+  TEXTS_VERSION,
   toDesignNodes,
   type DesignNode,
   type PsdManifest,
@@ -15,6 +16,7 @@ import { blobKey } from '../blobs/index.js';
 
 /** With its version, so that one from before an upgrade counts as missing. */
 export const MANIFEST_FILE = `manifest-${MANIFEST_VERSION}.json`;
+export const TEXTS_FILE = `texts-${TEXTS_VERSION}.json`;
 const DERIVED = 'derived/psd';
 const AT_ONCE = 16;
 
@@ -60,6 +62,11 @@ export class PsdStorage {
 
   manifest(hash: string): string {
     return `${this.folder(hash)}/${MANIFEST_FILE}`;
+  }
+
+  /** What the text layers say. Made when somebody asks for it. */
+  texts(hash: string): string {
+    return `${this.folder(hash)}/${TEXTS_FILE}`;
   }
 
   preview(hash: string, size: 'preview' | 'thumbnail'): string {

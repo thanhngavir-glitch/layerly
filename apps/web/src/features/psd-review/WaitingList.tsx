@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import { errorMessage } from '../../app/api.js';
+import { copyName } from '../../ui/copy-text.js';
+import { openMenuAt } from '../../ui/Menu.js';
 import { counted, fileUrl, formatBytes } from '../psd-library/library.js';
 import { useLiveReload } from '../psd-library/live-updates.js';
 import { EmptyState, LoadFailure } from '../psd-library/parts.js';
@@ -47,6 +49,12 @@ export function WaitingList() {
               className="review-row"
               type="button"
               onClick={() => openSyncDialog({ kind: 'versions', psdId: psd.id })}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                openMenuAt(event.clientX, event.clientY, [
+                  { label: 'Copy name', run: () => copyName(psd.name) },
+                ]);
+              }}
             >
               <Thumbnail url={psd.status === 'ready' ? fileUrl(psd, 'thumbnail') : undefined} />
               <span className="review-row__text">

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DocumentStore } from '../store.js';
-import { DocumentSyncClient, type SyncStatus } from './client.js';
+import { DocumentSyncClient, type SyncClientOptions, type SyncStatus } from './client.js';
 import { decodeBytes } from './codec.js';
 
 class FakeSocket {
@@ -184,12 +184,13 @@ describe('sync connection', () => {
       write: (updates: readonly Uint8Array[]) => void (kept = [...updates]),
     };
     /** Another page with the same file. What `draw` does happens there from now on. */
-    const open = () => {
+    const open = (onFatal?: SyncClientOptions['onFatal']) => {
       store = DocumentStore.replica();
       const socket = new FakeSocket();
       client = new DocumentSyncClient(store, {
         ...{ url: 'ws://test/sync', fileId: 'file', appVersion: '0.1.0', unsent },
         ...{ socketFactory: () => socket, onStatus: (status) => statuses.push(status) },
+        ...(onFatal && { onFatal }),
       });
       client.start();
       return socket;
@@ -249,6 +250,45 @@ describe('sync connection', () => {
       client.leave();
       open().receive({ type: 'error', code: 'NOT_FOUND', message: 'gone' });
       expect(kept).toEqual([]);
+    });
+
+    it('keeps what was not confirmed when the file becomes private, until it is public again', () => {
+      const fates: string[] = [];
+      const socket = open((_reason, unsent) => fates.push(unsent));
+      socket.accept(content);
+      draw('confirmed');
+      vi.advanceTimersByTime(100);
+      for (const { update } of socket.updates()) content.importRemote(decodeBytes(update));
+      socket.ackAll();
+      draw('late');
+      socket.receive({ type: 'error', code: 'NOT_FOUND', message: 'gone' });
+      expect(fates).toEqual(['kept']);
+      expect(kept).toHaveLength(1);
+      const next = open();
+      next.accept(content);
+      for (const { update } of next.updates()) content.importRemote(decodeBytes(update));
+      expect(names(content)).toContain('late');
+      next.ackAll();
+      expect(kept).toEqual([]);
+    });
+
+    it('says when a change is lost because there is no room to keep it', () => {
+      const fates: string[] = [];
+      const write = vi.spyOn(unsent, 'write').mockImplementation(() => undefined);
+      const socket = open((_reason, fate) => fates.push(fate));
+      socket.accept(content);
+      draw('late');
+      socket.receive({ type: 'error', code: 'NOT_FOUND', message: 'gone' });
+      expect(fates).toEqual(['lost']);
+      write.mockRestore();
+    });
+
+    it('has nothing to report when everything was confirmed', () => {
+      const fates: string[] = [];
+      const socket = open((_reason, fate) => fates.push(fate));
+      socket.accept(content);
+      socket.receive({ type: 'error', code: 'NOT_FOUND', message: 'gone' });
+      expect(fates).toEqual(['none']);
     });
   });
 });

@@ -31,6 +31,7 @@ export function NumberField(props: NumberFieldProps) {
   const shown = value === undefined ? '' : `${formatNumber(value, decimals)}${suffix}`;
 
   const commit = (next: number) => {
+    if (disabled) return;
     const factor = 10 ** Math.max(decimals, 2);
     onCommit(Math.round(Math.max(min, Math.min(max, next)) * factor) / factor);
   };
@@ -94,12 +95,15 @@ export function NumberField(props: NumberFieldProps) {
         aria-invalid={isInvalid || undefined}
         value={draft ?? shown}
         placeholder={value === undefined ? 'Mixed' : undefined}
-        disabled={disabled}
+        // Not `disabled`, so that people can still mark and copy the number.
+        readOnly={disabled}
+        aria-disabled={disabled || undefined}
         inputMode="decimal"
         autoComplete="off"
         spellCheck={false}
         onFocus={(event) => {
-          setDraft(shown);
+          // A fixed number goes on showing what others make of it.
+          if (!disabled) setDraft(shown);
           event.currentTarget.select();
         }}
         onChange={(event) => {

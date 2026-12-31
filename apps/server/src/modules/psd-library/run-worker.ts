@@ -19,6 +19,7 @@ export class ProcessingError extends Error {}
 export type WorkerLimits = { memory: number; timeoutMs: number };
 type Results = DesignResults & {
   convert: Converted;
+  texts: null;
   group: ComposedGroup;
   origin: FoundOrigin;
   fingerprint: StoredFingerprint;

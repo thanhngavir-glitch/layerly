@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, errorMessage } from '../../app/api.js';
 import { useMay } from '../../app/roles.js';
 import { navigate, useSearch } from '../../app/router.js';
+import { rememberOpened } from '../../files/recents.js';
 import { timeAgo } from '../../files/relative-time.js';
+import { copyText } from '../../ui/copy-text.js';
 import { Icon } from '../../ui/Icon.js';
+import { openMenuAt } from '../../ui/Menu.js';
 import { usePage } from '../../ui/use-page.js';
 import {
   commentsPath,
@@ -86,10 +89,14 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
     comments.open({ threadId: linkedId, bringsIntoView: true });
     go(reviewPath(psdId, versionId));
   }, [content !== undefined, comments.content !== undefined, linkedId, versionId, isFile]);
+  const isOpen = content !== undefined && !isFile;
+  useEffect(() => {
+    if (isOpen) rememberOpened('psds', psdId);
+  }, [isOpen, psdId]);
 
   if (failure && !content)
     return (
-      <div className="notice" role="alert">
+      <div className="notice can-mark" role="alert">
         <h1>These comments cannot be opened</h1>
         <p>{failure.text}</p>
         <button
@@ -152,7 +159,7 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
           </button>
           <div className="file-head__body">
             <div className="file-head__name">
-              <span>{file.name}</span>
+              <span className="can-mark">{file.name}</span>
             </div>
             <div className="file-head__meta">
               <ReviewsLink />
@@ -216,7 +223,7 @@ export default function ReviewPage({ psdId, versionId }: { psdId: string; versio
             </div>
           </>
         ) : (
-          <div className="notice viewer-stage-note" role="alert">
+          <div className="notice viewer-stage-note can-mark" role="alert">
             <h1>This version is not there any more</h1>
             <p>Old versions are removed after a while, or the link is not complete.</p>
             <button
@@ -284,7 +291,21 @@ function VersionRow({
   onClick: () => void;
 }) {
   return (
-    <button className="review-version" type="button" aria-pressed={isSelected} onClick={onClick}>
+    <button
+      className="review-version"
+      type="button"
+      aria-pressed={isSelected}
+      onClick={onClick}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        const text = event.currentTarget.innerText.trim();
+        const copy = () => void copyText(text, { done: 'Text copied' });
+        openMenuAt(event.clientX, event.clientY, [
+          { label: 'Open', run: onClick },
+          { label: 'Copy text', run: copy },
+        ]);
+      }}
+    >
       <VersionThumbnail psdId={psdId} version={version} />
       <span className="review-version__text">
         <span>
@@ -303,7 +324,7 @@ function VersionRow({
 
 function NoPicture({ version }: { version: Version }) {
   return (
-    <div className="notice viewer-stage-note" role="status">
+    <div className="notice viewer-stage-note can-mark" role="status">
       <h1>No preview</h1>
       <p>There is no picture of version {version.number}. General comments still work.</p>
     </div>

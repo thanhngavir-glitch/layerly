@@ -1,0 +1,27 @@
+.fb-top .crumb {
+  container: crumbs / inline-size;
+}
+.fb-top .crumb > a,
+.fb-top .crumb > .cur {
+  min-width: 2em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fb-top .crumb > .cur {
+  flex-shrink: 0.25;
+}
+.crumb__more {
+  flex: none;
+}
+.crumb__more:not(.is-long) {
+  display: none;
+}
+@container crumbs (max-width: 260px) {
+  .crumb--folds > a,
+  .crumb--folds > span:not(.cur) {
+    display: none;
+  }
+  .crumb--folds > .crumb__more {
+    display: inline-flex;
+  }
+}

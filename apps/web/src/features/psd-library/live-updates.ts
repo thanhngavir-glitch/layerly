@@ -8,9 +8,19 @@ const LONGEST_DELAY_MS = 30_000;
 /** Without a folder, anything could have changed. */
 export type LibraryNews = {
   projectId?: string;
+  /** Other folders for which it is the same news. */
+  others?: string[];
   /** Only what people wrote about the files or laid on them, not the files themselves. */
   about?: 'comments' | 'effects';
 };
+/** Whether news can change what is shown of these folders. */
+export function concerns(
+  { projectId, others = [] }: LibraryNews,
+  folders: readonly string[],
+): boolean {
+  if (!projectId || folders.length === 0) return true;
+  return [projectId, ...others].some((id) => folders.includes(id));
+}
 type Listener = (news: LibraryNews) => void;
 const listeners = new Set<Listener>();
 let socket: WebSocket | undefined;
@@ -31,17 +41,21 @@ function connect(): void {
   );
   socket = current;
   current.onmessage = ({ data }) => {
-    const { ready, account, projectId, comments, effects } = JSON.parse(String(data)) as {
+    const { ready, account, projectId, others, comments, effects } = JSON.parse(String(data)) as {
       ready?: true;
       /** The role of the person has changed. */
       account?: true;
       projectId?: string;
+      others?: string[];
       comments?: true;
       effects?: true;
     };
     if (account) return tellAll();
     if (!ready)
-      return tell({ projectId, about: comments ? 'comments' : effects ? 'effects' : undefined });
+      return tell({
+        ...{ projectId, others },
+        about: comments ? 'comments' : effects ? 'effects' : undefined,
+      });
     failures = 0;
     // Things may have happened while nobody was listening.
     if (wasConnected) tellAll();
@@ -82,18 +96,22 @@ export function watchLibrary(listener: Listener): () => void {
 }
 
 /**
- * Runs `reload` now, whenever `key` or what the person may do changes, and whenever the folder
- * changed on the server.
+ * Runs `reload` now, whenever `key` or what the person may do changes, and whenever one of the
+ * folders changed on the server.
  */
-export function useLiveReload(reload: () => void, key: string, folderId?: string): void {
-  const latest = useRef({ reload, folderId });
-  latest.current = { reload, folderId };
+export function useLiveReload(
+  reload: () => void,
+  key: string,
+  folders: string | readonly string[] = [],
+): void {
+  const latest = useRef({ reload, folders });
+  latest.current = { reload, folders };
   const mayWrite = useMay('writeLibrary');
   useEffect(() => {
     latest.current.reload();
-    return watchLibrary(({ projectId: changed }) => {
-      const { reload: run, folderId: mine } = latest.current;
-      if (!changed || !mine || changed === mine) run();
+    return watchLibrary((news) => {
+      const { reload: run, folders: mine } = latest.current;
+      if (concerns(news, [mine].flat())) run();
     });
   }, [key, mayWrite]);
 }

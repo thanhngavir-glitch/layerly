@@ -31,6 +31,7 @@ const ACTION_ICONS: Record<string, IconName> = {
   'minimize-ui': 'panel-left',
   'multiplayer-cursors': 'users',
   'memory-usage': 'info',
+  'find-in-design': 'search',
   preferences: 'settings',
   shortcuts: 'keyboard',
   'zoom-fit': 'maximize-2',

@@ -1,18 +1,21 @@
 import { EventEmitter } from 'node:events';
-import { and, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { join } from 'node:path';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { PsdError } from '@design-studio/psd-io';
 import type { Database } from '../../db/index.js';
 import type { User } from '../../db/schema.js';
 import { capabilitiesOf } from '../permissions/index.js';
-import { projects } from '../projects/tables.js';
+import { foldersBelow, holdFolder, isInSight, NO_WAY_BACK, projects } from '../projects/index.js';
 import { BlobError, type BlobStore } from '../blobs/index.js';
 import { psdDesigns } from '../psd-designs/tables.js';
 import { countEffects } from '../psd-effects/service.js';
 import { eachOf, StorageError, type ObjectStorage } from '../../storage/index.js';
-import { PsdQueue, type QueueLog } from './queue.js';
+import { moveFiles, type Move, type MoveResult } from './moving.js';
+import { numbered, unlessTaken } from './names.js';
+import { psdLimits, PsdQueue, type QueueLog } from './queue.js';
 import { ProcessingError, runWorker, type WorkerLimits } from './run-worker.js';
 import { PsdReviews } from './reviews.js';
-import { PsdStorage, type CanvasSize } from './storage.js';
+import { PsdStorage, TEXTS_FILE, type CanvasSize } from './storage.js';
 import {
   psdAssets,
   psdLayers,
@@ -21,11 +24,12 @@ import {
   type PsdLayer,
   type PsdVersion,
 } from './tables.js';
-import { PsdTeam } from './team.js';
+import { isThere, PsdTeam } from './team.js';
 import {
   PsdVersions,
   type Basis,
   type NewVersion,
+  type Place,
   type SavedVersion,
   type VersionLimits,
 } from './versions.js';
@@ -53,16 +57,26 @@ export type NewPsd = {
 export type OnConflict = 'replace' | 'keep-both';
 export type AddResult = { asset: PsdAsset } | { taken: PsdAsset };
 /** What is different in a folder: the files, or only what people say about them or lay on them. */
-export type LibraryChange = { projectId: string; comments?: true; effects?: true };
+export type LibraryChange = {
+  projectId: string;
+  /** Other folders for which it is the same news. */
+  others?: string[];
+  comments?: true;
+  effects?: true;
+};
 export type DiscussedVersion = {
   id: string;
   number: number;
   isConflict: boolean;
   size: CanvasSize | null;
 };
-export type FolderSummary = { count: number; covers: { id: string; hash: string }[] };
+/** What is in a folder, at every depth. */
+export type FolderSummary = {
+  count: number;
+  folderCount: number;
+  covers: { id: string; hash: string }[];
+};
 
-const UNIQUE_VIOLATION = '23505';
 const MAX_NUMBER = 1000;
 const COVERS = 4;
 const SIZES_AT_ONCE = 8;
@@ -80,12 +94,6 @@ export function cleanName(name: string): string {
   return text.slice(-200) || 'Untitled.psd';
 }
 
-function numbered(name: string, number: number): string {
-  const dot = name.lastIndexOf('.');
-  const end = dot > 0 ? dot : name.length;
-  return `${name.slice(0, end)} (${number})${name.slice(end)}`;
-}
-
 /** The shared library of Photoshop files. */
 export class PsdLibrary {
   readonly storage: PsdStorage;
@@ -98,6 +106,8 @@ export class PsdLibrary {
   private readonly groups = new Map<string, Promise<string | undefined>>();
   private readonly pictures = new Map<string, Promise<unknown>>();
   private lastGroup: Promise<unknown> = Promise.resolve();
+  private readonly texts = new Map<string, Promise<string>>();
+  private lastTexts: Promise<unknown> = Promise.resolve();
   private readonly timers: ReturnType<typeof setInterval>[] = [];
 
   constructor(private readonly options: PsdLibraryOptions) {
@@ -138,8 +148,18 @@ export class PsdLibrary {
   }
 
   /** Tells everyone who is looking at the library that something in this folder is different. */
-  changed(projectId: string): void {
-    this.changes.emit('change', { projectId } satisfies LibraryChange);
+  changed(projectId: string, others: readonly string[] = []): void {
+    const change: LibraryChange = { projectId, ...(others.length > 0 && { others: [...others] }) };
+    this.changes.emit('change', change);
+  }
+
+  /**
+   * A folder came, went or has another name. Those in it show the way to it or go with it, and the
+   * one around it shows it.
+   */
+  async folderChanged({ id, parentId }: { id: string; parentId: string | null }): Promise<void> {
+    const below = await foldersBelow(this.db, [id]);
+    this.changed(id, [...(parentId ? [parentId] : []), ...below]);
   }
 
   /** The same for comments. Computers that follow files have nothing to do then. */
@@ -182,45 +202,64 @@ export class PsdLibrary {
       .orderBy(desc(psdAssets.createdAt), psdAssets.name);
   }
 
-  /** How many files each folder has, and the newest ones that have a picture. */
-  async summaries(): Promise<Map<string, FolderSummary>> {
-    const counts = await this.db
-      .select({ projectId: psdAssets.projectId, count: count() })
-      .from(psdAssets)
-      .where(isActive)
-      .groupBy(psdAssets.projectId);
-    const place = sql<number>`row_number() over (partition by ${psdAssets.projectId} order by ${psdAssets.createdAt} desc)`;
-    const ranked = this.db
-      .select({
-        projectId: psdAssets.projectId,
-        id: psdAssets.id,
-        hash: psdAssets.hash,
-        place: place.as('place'),
-      })
-      .from(psdAssets)
-      .where(and(isActive, eq(psdAssets.status, 'ready')))
-      .as('ranked');
-    const covers = await this.db
-      .select()
-      .from(ranked)
-      .where(sql`${ranked.place} <= ${COVERS}`)
-      .orderBy(ranked.place);
-    const summaries = new Map<string, FolderSummary>(
-      counts.map(({ projectId, count: files }) => [projectId, { count: files, covers: [] }]),
+  /**
+   * How much each folder holds with the folders in it, and the newest files that have a picture.
+   * Only for the folders in this one, if there is one given.
+   */
+  async summaries(parentId?: string): Promise<Map<string, FolderSummary>> {
+    const isMeant = parentId ? sql`parent_id = ${parentId}` : sql`true`;
+    const rows = await this.db.execute<{
+      id: string;
+      count: number;
+      folderCount: number;
+      ids: string[] | null;
+      hashes: string[] | null;
+    }>(sql`
+      WITH RECURSIVE tree AS (
+        SELECT id AS top, id FROM projects WHERE ${isMeant} AND ${isInSight(sql`id`)}
+        UNION ALL
+        SELECT tree.top, inner_one.id
+        FROM projects inner_one JOIN tree ON inner_one.parent_id = tree.id
+        WHERE inner_one.deleted_at IS NULL
+      ), pictured AS (
+        SELECT tree.top, a.id, a.hash,
+          row_number() OVER (PARTITION BY tree.top ORDER BY a.created_at DESC) AS place
+        FROM tree JOIN psd_assets a ON a.project_id = tree.id
+        WHERE a.deleted_at IS NULL AND a.status = 'ready'
+      ), covers AS (
+        SELECT top, array_agg(id::text ORDER BY place) AS ids, array_agg(hash ORDER BY place) AS hashes
+        FROM pictured WHERE place <= ${COVERS} GROUP BY top
+      ), files AS (
+        SELECT project_id, count(*) AS count FROM psd_assets WHERE deleted_at IS NULL GROUP BY project_id
+      ), sums AS (
+        SELECT tree.top, coalesce(sum(files.count), 0)::int AS count, count(*)::int - 1 AS inside
+        FROM tree LEFT JOIN files ON files.project_id = tree.id GROUP BY tree.top
+      )
+      SELECT sums.top AS id, sums.count, sums.inside AS "folderCount", covers.ids, covers.hashes
+      FROM sums LEFT JOIN covers ON covers.top = sums.top`);
+    return new Map(
+      [...rows].map(({ id, count, folderCount, ids, hashes }) => [
+        id,
+        {
+          count,
+          folderCount,
+          covers: (ids ?? []).map((cover, index) => ({ id: cover, hash: hashes![index]! })),
+        },
+      ]),
     );
-    for (const { projectId, id, hash } of covers)
-      summaries.get(projectId)?.covers.push({ id, hash });
-    return summaries;
   }
 
-  /** Files in deleted folders are hidden as well. */
   async get(id: string): Promise<PsdAsset | undefined> {
-    const rows = await this.db
-      .select({ asset: psdAssets })
+    return (await this.getAll([id]))[0];
+  }
+
+  /** Those of these files that can be opened. Files in folders that nobody sees are hidden as well. */
+  async getAll(ids: readonly string[]): Promise<PsdAsset[]> {
+    if (ids.length === 0) return [];
+    return this.db
+      .select()
       .from(psdAssets)
-      .innerJoin(projects, eq(projects.id, psdAssets.projectId))
-      .where(and(eq(psdAssets.id, id), isActive, isNull(projects.deletedAt)));
-    return rows[0]?.asset;
+      .where(and(inArray(psdAssets.id, [...ids]), isThere));
   }
 
   async getDeleted(id: string): Promise<PsdAsset | undefined> {
@@ -281,8 +320,9 @@ export class PsdLibrary {
       const taken = await this.findByName(projectId, name);
       if (taken && !onConflict) return { taken };
       if (taken && onConflict === 'replace') {
-        const saved = await this.addVersion(taken, { hash, size, userId, source: 'upload' });
-        // It was deleted a moment ago, so the name is free now.
+        const version: NewVersion = { hash, size, userId, source: 'upload' };
+        const saved = await this.addVersion(taken, version, undefined, { projectId, name });
+        // It was deleted, moved or renamed a moment ago, so the name may be free now.
         if (!saved) continue;
         return { asset: saved.asset };
       }
@@ -296,14 +336,16 @@ export class PsdLibrary {
 
   /**
    * Adds a version of a file and tells the people who follow it. `basis` is what a linked
-   * computer knows about it. Returns nothing when the file is gone.
+   * computer knows about it. Returns nothing when the file is gone, or is not in the `place` that
+   * was given.
    */
   async addVersion(
     { id }: PsdAsset,
     file: NewVersion,
     basis?: Basis,
+    place?: Place,
   ): Promise<SavedVersion | undefined> {
-    return this.publish(await this.versions.save(id, file, basis), file.userId);
+    return this.publish(await this.versions.save(id, file, basis, place), file.userId);
   }
 
   async restoreVersion(
@@ -322,7 +364,7 @@ export class PsdLibrary {
     userId: string,
   ): Promise<SavedVersion | undefined> {
     const picked = await this.versions.pick(asset, version, newestId, userId);
-    if (picked && !picked.isNew) this.changed(asset.projectId);
+    if (picked && !picked.isNew) this.changed(picked.asset.projectId);
     return this.publish(picked, userId);
   }
 
@@ -349,19 +391,41 @@ export class PsdLibrary {
     return saved;
   }
 
-  async remove({ id, projectId }: PsdAsset): Promise<void> {
-    await this.db.update(psdAssets).set({ deletedAt: new Date() }).where(eq(psdAssets.id, id));
-    this.changed(projectId);
+  /**
+   * Puts files into another folder. Nothing but their place changes, so all that belongs to them
+   * stays. When a name is in use there it depends on `onConflict` what happens. Without it nothing
+   * is moved.
+   */
+  async move(move: Move): Promise<MoveResult> {
+    const result = await moveFiles(this.db, move);
+    if ('moved' in result && result.moved.length > 0) this.changed(move.folderId, result.from);
+    return result;
   }
 
-  /** The file gets a number when its name was taken since it was deleted. */
-  async restore({ id, name }: PsdAsset): Promise<PsdAsset> {
+  async remove({ id }: PsdAsset): Promise<void> {
+    const rows = await this.db
+      .update(psdAssets)
+      .set({ deletedAt: new Date() })
+      .where(eq(psdAssets.id, id))
+      .returning({ projectId: psdAssets.projectId });
+    // Somebody may have moved it a moment ago.
+    for (const { projectId } of rows) this.changed(projectId);
+  }
+
+  /**
+   * The file gets a number when its name was taken since it was deleted. It only comes back when
+   * its folder is there.
+   */
+  async restore({ id, name, projectId }: PsdAsset): Promise<PsdAsset> {
     for (let number = 1; number < MAX_NUMBER; number += 1) {
       const free = number === 1 ? name : numbered(name, number);
-      const asset = await unlessTaken(async () => {
-        const change = this.db.update(psdAssets).set({ deletedAt: null, name: free });
-        return (await change.where(eq(psdAssets.id, id)).returning())[0];
-      });
+      const asset = await unlessTaken(() =>
+        this.db.transaction(async (tx) => {
+          await holdFolder(tx, projectId, NO_WAY_BACK);
+          const change = tx.update(psdAssets).set({ deletedAt: null, name: free });
+          return (await change.where(eq(psdAssets.id, id)).returning())[0];
+        }),
+      );
       if (asset) return this.announce(asset);
     }
     throw new Error(`No free name was found for file ${id}`);
@@ -467,6 +531,36 @@ export class PsdLibrary {
   }
 
   /**
+   * Where the words of the text layers are stored. They are read from the original when somebody
+   * asks for the first time, and kept.
+   */
+  async textsOf(hash: string): Promise<string> {
+    const target = this.storage.texts(hash);
+    if (await this.storage.objects.head(target, true)) return target;
+    const running = this.texts.get(hash);
+    if (running) return running;
+    // One at a time as well, but nobody waits for pictures to get a few words.
+    const work = this.lastTexts.then(() => this.readTexts(hash, target));
+    this.lastTexts = work.catch(() => undefined);
+    this.texts.set(hash, work);
+    return work.finally(() => this.texts.delete(hash));
+  }
+
+  private async readTexts(hash: string, target: string): Promise<string> {
+    const work = await this.storage.openOriginal(hash);
+    if (!work) throw new ProcessingError('The original file is missing');
+    try {
+      const { limits } = this.options;
+      const { path: source, draft: folder } = work;
+      await runWorker({ type: 'texts', source, folder, limits: psdLimits(limits) }, limits);
+      await this.storage.objects.adopt(target, join(folder, TEXTS_FILE));
+      return target;
+    } finally {
+      await work.release();
+    }
+  }
+
+  /**
    * Gives pictures of layers to design files, which keep them even when the PSD is deleted for
    * good. Returns those that are not here or cannot be kept.
    */
@@ -519,12 +613,17 @@ export class PsdLibrary {
    * entry uses it any more, deleted or not.
    */
   async purge(before: Date): Promise<{ entries: number; originals: number }> {
-    const oldFolders = this.db
-      .select({ id: projects.id })
-      .from(projects)
-      .where(lt(projects.deletedAt, before));
-    const isOld = or(lt(psdAssets.deletedAt, before), inArray(psdAssets.projectId, oldFolders));
     const entries = await this.db.transaction(async (tx) => {
+      const deleted = await tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(lt(projects.deletedAt, before))
+        .orderBy(projects.id)
+        .for('update');
+      const tops = deleted.map(({ id }) => id);
+      // What is in them goes as well, whether it was deleted on its own or not.
+      const folders = [...new Set([...tops, ...(await foldersBelow(tx, tops))])];
+      const isOld = or(lt(psdAssets.deletedAt, before), inArray(psdAssets.projectId, folders));
       const old = tx.select({ id: psdAssets.id }).from(psdAssets).where(isOld);
       const versions = await tx
         .select({ hash: psdVersions.hash })
@@ -539,9 +638,9 @@ export class PsdLibrary {
         tx,
         [...gone, ...versions, ...designs].map(({ hash }) => hash),
       );
+      await tx.delete(projects).where(inArray(projects.id, folders));
       return gone.length;
     });
-    await this.db.delete(projects).where(lt(projects.deletedAt, before));
     return { entries, originals: await this.versions.removeUnused() };
   }
 
@@ -553,17 +652,20 @@ export class PsdLibrary {
     return asset;
   }
 
+  /** Nothing in a folder that is gone, because nothing can be saved there. Adding a file says so. */
   private async findByName(projectId: string, name: string): Promise<PsdAsset | undefined> {
     const rows = await this.db
       .select()
       .from(psdAssets)
-      .where(and(eq(psdAssets.projectId, projectId), eq(psdAssets.name, name), isActive));
+      .where(and(eq(psdAssets.projectId, projectId), eq(psdAssets.name, name), isThere));
     return rows[0];
   }
 
   private async insert({ userId, ...file }: NewPsd): Promise<PsdAsset | undefined> {
     const { hash, size } = file;
     return this.versions.withContent({ hash, userId }, async (tx) => {
+      // The folder may have been deleted while the file was on its way.
+      await holdFolder(tx, file.projectId);
       const [asset] = await tx
         .insert(psdAssets)
         .values({ ...file, uploadedBy: userId })
@@ -573,17 +675,5 @@ export class PsdLibrary {
         .values({ assetId: asset!.id, number: 1, hash, size, source: 'upload', createdBy: userId });
       return asset;
     });
-  }
-}
-
-/** Returns nothing when somebody else was faster and has the name now. */
-async function unlessTaken<T>(write: () => Promise<T | undefined>): Promise<T | undefined> {
-  try {
-    return await write();
-  } catch (error) {
-    const { code, cause } = error as { code?: string; cause?: { code?: string } };
-    if ((code ?? cause?.code) === UNIQUE_VIOLATION || cause?.code === UNIQUE_VIOLATION)
-      return undefined;
-    throw error;
   }
 }

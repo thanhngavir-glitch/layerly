@@ -4,6 +4,7 @@ import type { Database } from '../../db/index.js';
 import { users } from '../../db/schema.js';
 import { StorageError } from '../../storage/index.js';
 import { assertMay, NotAllowedError, type Capability } from '../permissions/index.js';
+import { isInSight } from '../projects/index.js';
 import { psdDesigns } from '../psd-designs/tables.js';
 import { runWorker, type WorkerLimits } from './run-worker.js';
 import type { PsdStorage } from './storage.js';
@@ -48,6 +49,8 @@ export type SavedVersion = {
   /** False when nothing had to be stored. */
   isNew: boolean;
 };
+/** Where a file is in the library, for somebody who means the place and not the file. */
+export type Place = Pick<PsdAsset, 'projectId' | 'name'>;
 /** What picking a version would do right now. */
 export type PickPlan = {
   /** The newest version there is, so that nothing is deleted that this plan does not show. */
@@ -137,14 +140,22 @@ export class PsdVersions {
 
   /**
    * Adds a version. It becomes the one everybody sees, unless it was not made from the current
-   * one. Then it is kept as well, and people decide.
+   * one. Then it is kept as well, and people decide. With a `place`, nothing is saved and nothing
+   * is returned when the file is not there any more. Otherwise the version goes where the file is.
    */
-  async save(assetId: string, file: NewVersion, basis?: Basis): Promise<SavedVersion | undefined> {
+  async save(
+    assetId: string,
+    file: NewVersion,
+    basis?: Basis,
+    place?: Place,
+  ): Promise<SavedVersion | undefined> {
     const isBuiltOn = !basis || (await this.isMadeFrom(assetId, file.hash, basis));
     return this.withContent(file, async (tx) => {
       const found = await this.open(tx, assetId);
       if (!found) return undefined;
       const { asset, versions } = found;
+      if (place && (asset.projectId !== place.projectId || asset.name !== place.name))
+        return undefined;
       const known = (isMeant: (version: PsdVersion) => boolean) => {
         const version = versions.find(isMeant);
         return version && { asset, version, isNew: false };
@@ -167,7 +178,7 @@ export class PsdVersions {
     const [asset] = await tx
       .select()
       .from(psdAssets)
-      .where(eq(psdAssets.id, assetId))
+      .where(and(eq(psdAssets.id, assetId), isInSight(psdAssets.projectId)))
       .for('update');
     if (!asset || asset.deletedAt) return undefined;
     const versions = await tx
@@ -313,9 +324,8 @@ export class PsdVersions {
             ) AS is_only_here
           FROM psd_versions v
           JOIN psd_assets a ON a.id = v.asset_id
-          JOIN projects p ON p.id = a.project_id
           WHERE v.number <> a.version AND v.expires_at IS NULL
-            AND a.deleted_at IS NULL AND p.deleted_at IS NULL
+            AND a.deleted_at IS NULL AND ${isInSight(sql`a.project_id`)}
           GROUP BY v.asset_id, v.hash
         ) contents
         GROUP BY asset_id

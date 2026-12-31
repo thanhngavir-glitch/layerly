@@ -42,7 +42,9 @@ const ICONS: Partial<Record<SceneNode['type'], IconName>> = {
   INSTANCE: 'diamond',
 };
 
-function iconOf({ type, properties }: SceneNode, isOfPsd: boolean): IconName {
+type Look = Pick<SceneNode, 'type' | 'properties'>;
+
+export function iconOf({ type, properties }: Look, isOfPsd: boolean): IconName {
   if (isOfPsd && properties.psdLayer?.texts) return 'type';
   const isArrow = type === 'LINE' && properties.strokes.some(({ cap }) => cap.startsWith('ARROW'));
   if (type === 'RECTANGLE' && properties.fills.some((paint) => paint.type === 'IMAGE')) return 'image';
@@ -57,6 +59,7 @@ export function LayersSection({ session }: { session: EditorSession }) {
   const peers = useSignal(controller.presence.peers);
   const isOfPsd = useSignal(session.psd.state) !== undefined;
   const { renaming } = useSignal(session.layout);
+  const visits = useSignal(session.search.visits);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [drop, setDrop] = useState<DropTarget>();
   const dragged = useRef<string[]>([]);
@@ -86,6 +89,8 @@ export function LayersSection({ session }: { session: EditorSession }) {
 
   // A layer picked on the canvas opens its parents and scrolls into view.
   const revealed = useRef<string>(undefined);
+  // Going to a search result does so again, also when its layer is selected already.
+  useEffect(() => void (revealed.current = undefined), [visits]);
   useEffect(() => {
     const id = renaming ?? selection.anchor ?? selection.nodeIds[0];
     if (!id || !scene.getNode(id)) {
@@ -105,7 +110,7 @@ export function LayersSection({ session }: { session: EditorSession }) {
     else if (top + ROW_HEIGHT > element.scrollTop + element.clientHeight)
       element.scrollTop = top + ROW_HEIGHT - element.clientHeight;
     updateView();
-  }, [selection, rows, renaming]);
+  }, [selection, rows, renaming, visits]);
 
   const toggle = useCallback((id: string) => {
     setExpanded((old) => {

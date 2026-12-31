@@ -4,12 +4,14 @@ import type { User } from '../../db/schema.js';
 import type { PsdLibrary } from '../psd-library/index.js';
 import { listProjects, listTasks, removeLink, UUID, type CallProblem } from './client.js';
 import type { PlaneConnection } from './connection.js';
+import { PRIVATE_NAME, type LinkNames } from './link-names.js';
 import type { LinkTarget, PlaneLink, PlaneLinks } from './links.js';
 import type { PlaneModuleOptions } from './index.js';
 
-type Options = Pick<PlaneModuleOptions, 'requireUser' | 'requireFile'> & {
+type Options = Pick<PlaneModuleOptions, 'requireUser' | 'requireFile' | 'files'> & {
   connection: PlaneConnection;
   links: PlaneLinks;
+  names: LinkNames;
   library: PsdLibrary;
 };
 
@@ -68,7 +70,7 @@ const present = (link: PlaneLink) => ({
 
 export function registerPlaneLinkRoutes(
   app: FastifyInstance,
-  { connection, links, library, requireUser, requireFile }: Options,
+  { connection, links, names, files, library, requireUser, requireFile }: Options,
 ): void {
   const fail = (reply: FastifyReply, problem: CallProblem | 'unconfirmed', user: User) => {
     const [status, message] = refusal(problem, user.name);
@@ -85,6 +87,12 @@ export function registerPlaneLinkRoutes(
     const asset = UUID.test(psdId) ? await library.get(psdId) : undefined;
     if (!asset) await refuse(reply, 404, 'not_found');
     return asset;
+  };
+
+  /** The link of a code. There is none for this person when its file is private. */
+  const findFor = async (user: User, code: string) => {
+    const found = CODE.test(code) ? await links.find(code) : undefined;
+    return found?.fileId && !(await files.getFor(user, found.fileId)) ? undefined : found;
   };
 
   app.get('/api/plane/projects', async (request, reply) => {
@@ -160,8 +168,13 @@ export function registerPlaneLinkRoutes(
     if (!file) return reply;
     const body = sceneSchema.safeParse(request.body);
     if (!body.success) return refuse(reply, 400, 'invalid_request');
-    const { nodeId, name } = body.data;
-    return link(request, reply, user, { fileId: file.id, nodeId }, body.data, name);
+    const { nodeId } = body.data;
+    const name = file.isPrivate ? PRIVATE_NAME : body.data.name;
+    const answer = await link(request, reply, user, { fileId: file.id, nodeId }, body.data, name);
+    // It may have become private or public while Plane was asked.
+    const now = await files.get(file.id);
+    if (now && now.isPrivate !== file.isPrivate) names.renew(file.id, user.name, request);
+    return answer;
   });
   app.get('/api/psds/:psdId/plane-links', async (request, reply) => {
     if (!(await requireUser(request, reply))) return reply;
@@ -181,7 +194,7 @@ export function registerPlaneLinkRoutes(
     const user = await requireUser(request, reply);
     if (!user) return reply;
     const { code } = request.params;
-    const found = CODE.test(code) ? await links.find(code) : undefined;
+    const found = await findFor(user, code);
     if (!found) return refuse(reply, 404, 'not_found', 'This link does not exist any more.');
     const current = await requirePlane(reply);
     if (!current) return reply;
@@ -209,9 +222,10 @@ export function registerPlaneLinkRoutes(
   });
 
   app.get<{ Params: { code: string } }>('/api/short-links/:code', async (request, reply) => {
-    if (!(await requireUser(request, reply))) return reply;
+    const user = await requireUser(request, reply);
+    if (!user) return reply;
     const { code } = request.params;
-    const found = CODE.test(code) ? await links.find(code) : undefined;
+    const found = await findFor(user, code);
     if (!found) return refuse(reply, 404, 'not_found');
     if (!found.psdId) return { fileId: found.fileId, nodeId: found.nodeId };
     return (await library.get(found.psdId)) ? { psdId: found.psdId } : refuse(reply, 410, 'deleted');

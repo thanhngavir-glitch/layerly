@@ -1,22 +1,27 @@
-import { DocumentStore, DocumentSyncClient, type SyncFailure, type SyncStatus } from '@design-studio/document';
+import { DocumentStore, DocumentSyncClient, type SyncFailure, type SyncStatus, type UnsentFate } from '@design-studio/document';
 import {
   EditorController,
   isMac,
   Signal,
+  topmost,
   type ClipboardContent,
   type ClipboardPort,
   type EditorSettings,
 } from '@design-studio/editor-engine';
+import { showBreaks, wordsOf } from '@design-studio/psd-design';
 import type { SceneDiff } from '@design-studio/renderer-api';
 import type { CanvasKitRenderer } from '@design-studio/renderer-canvaskit';
 import type { User } from '../app/store.js';
+import { DesignSearch } from '../features/design-search/design-search.js';
 import { PlaneLinks } from '../features/plane/plane-links.js';
 import { PsdLink } from '../features/psd-design/psd-link.js';
+import { textsCopied } from '../ui/copy-text.js';
 import { theme } from '../ui/theme.js';
 import { showToast } from '../ui/Toast.js';
 import { Comments } from './comments.js';
 import { hostActions } from './host-actions.js';
 import { listenToKeyboard } from './keyboard-input.js';
+import { wordsIn } from './layer-words.js';
 import { readPalette } from './overlay-palette.js';
 import { claimSystemClipboard } from './system-clipboard.js';
 import { saveThumbnail } from './thumbnail.js';
@@ -43,6 +48,8 @@ const SEND_LIMIT_MS = 15_000;
 class SharedClipboard implements ClipboardPort {
   private own?: { content: ClipboardContent; stored: string | null };
 
+  constructor(private readonly wordsOf: (ids: readonly string[]) => string[]) {}
+
   read(): ClipboardContent | undefined {
     const stored = localStorage.getItem(CLIPBOARD_KEY);
     if (this.own && this.own.stored === stored) return this.own.content;
@@ -54,7 +61,8 @@ class SharedClipboard implements ClipboardPort {
   }
 
   write(content: ClipboardContent): void {
-    claimSystemClipboard();
+    const words = this.wordsOf(content.sourceIds);
+    if (claimSystemClipboard(words) && words.length > 0) showToast(textsCopied(words.length));
     try {
       localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(content));
     } catch {
@@ -81,6 +89,8 @@ export class EditorSession {
   readonly controller: EditorController;
   readonly status = new Signal<SyncStatus>('connecting');
   readonly failure = new Signal<SyncFailure | undefined>(undefined);
+  /** What became of the last changes when the connection ended for good. */
+  unsent: UnsentFate = 'none';
   readonly isLoaded = new Signal(false);
   readonly layout = new Signal<EditorLayout>({
     isUiHidden: false,
@@ -89,6 +99,7 @@ export class EditorSession {
   });
   readonly mac = isMac();
   readonly comments: Comments;
+  readonly search: DesignSearch;
   /** The links of this file to tasks of Plane. */
   readonly planeLinks: PlaneLinks;
   /** The PSD that this file belongs to, if there is one. */
@@ -111,7 +122,7 @@ export class EditorSession {
     user: User,
   ) {
     this.controller = new EditorController(DocumentStore.replica(), {
-      clipboard: new SharedClipboard(),
+      clipboard: new SharedClipboard((ids) => this.wordsOf(ids)),
       settings: storedSettings(user.id),
     });
     const { controller } = this;
@@ -122,6 +133,7 @@ export class EditorSession {
       controller,
       new URLSearchParams(window.location.search).get('thread') ?? undefined,
     );
+    this.search = new DesignSearch(controller);
     this.planeLinks = new PlaneLinks({ fileId });
     this.psd = new PsdLink(fileId, controller, () => this.sendChanges());
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -141,7 +153,10 @@ export class EditorSession {
         }
         if (!isConnected && wasConnected) presence.clear();
       },
-      onFatal: (reason) => this.failure.publish(reason),
+      onFatal: (reason, unsent) => {
+        this.unsent = unsent;
+        this.failure.publish(reason);
+      },
       onPresence: (clientId, data) => presence.receive(clientId, data),
       onEvent: (event, payload) => {
         const clientId = (payload as { clientId?: string } | undefined)?.clientId;
@@ -163,12 +178,23 @@ export class EditorSession {
     this.client.start();
   }
 
+  /** What people read in these layers, also in the ones that are pictures of a PSD. */
+  wordsOf(ids: readonly string[]): string[] {
+    const { scene, store } = this.controller;
+    return wordsIn(scene, topmost(scene, ids), (id) => {
+      const entry = this.psd.entryOf(id);
+      if (!entry || entry.texts.length === 0) return undefined;
+      return Object.values(wordsOf(store, entry, id)).map(showBreaks);
+    });
+  }
+
   dispose(): void {
     cancelAnimationFrame(this.frame);
     this.keepThumbnail();
     for (const cleanup of this.cleanups) cleanup();
     this.client.stop();
     this.comments.dispose();
+    this.search.dispose();
     this.psd.dispose();
     this.controller.dispose();
     this.renderer = undefined;

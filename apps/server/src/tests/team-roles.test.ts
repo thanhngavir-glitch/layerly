@@ -135,6 +135,12 @@ const lookAt = (path: string) => async (who: Person) => {
 /** Every request that changes something in the library, by the address it goes to. */
 const libraryWrites: Record<string, (who: Person) => Promise<Reply>> = {
   'POST /api/projects': (who) => call(who, 'POST', '/projects', { name: 'Mine' }),
+  'POST /api/projects/:projectId/folders': async (who) =>
+    call(who, 'POST', `/projects/${await newFolder()}/folders`, { name: 'Inside' }),
+  'POST /api/projects/:projectId/moved': async (who) => {
+    const { id } = await newPsd();
+    return call(who, 'POST', `/projects/${await newFolder()}/moved`, { ids: [id] });
+  },
   'PATCH /api/projects/:projectId': async (who) =>
     call(who, 'PATCH', `/projects/${await newFolder()}`, { name: 'Renamed' }),
   'DELETE /api/projects/:projectId': async (who) => call(who, 'DELETE', `/projects/${await newFolder()}`),
@@ -185,6 +191,7 @@ const OPEN_TO_ALL = [
   'DELETE /api/psds/:psdId/editing',
   'DELETE /api/psds/links/:linkId',
   'POST /api/psds/match',
+  'POST /api/psds/:psdId/opened',
   'POST /api/psds/notices/read',
   'POST /api/psds/:psdId/pictures/keep',
   'POST /api/psds/:psdId/design',
@@ -301,6 +308,8 @@ const abilities: Record<string, Ability> = {
       versions: lookAt('/versions'),
       comments: lookAt('/comments'),
       effects: lookAt('/effects'),
+      'remembering a file': async (who) =>
+        call(who, 'POST', `/psds/${(await newPsd()).id}/opened`),
       'an export of effects': async (who) =>
         call(who, 'GET', (await addedEffect()).replace(/[^/]+$/, 'export')),
       'a download': lookAt('/original'),

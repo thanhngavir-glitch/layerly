@@ -17,20 +17,24 @@ Muốn thử trang đăng nhập, dùng một trong năm email trên với mật
 Đã có:
 
 - **File:** tạo, mở, đổi tên, xóa (xóa là vĩnh viễn, chưa có thùng rác), ảnh thu nhỏ thật, nội dung mẫu trong file mới.
+- **Recents:** tab **Recently viewed** nhớ theo tài khoản mọi file thiết kế và PSD bạn đã mở, kể cả file người khác gửi link; chuột phải > **Remove from recents** để bỏ khỏi danh sách. File của riêng bạn nằm ở tab **Your files**. Mỗi người có tối đa 300 file mở gần nhất.
 - **Làm việc cùng nhau:** thay đổi, cursor và vùng chọn của người khác hiện ngay; trạng thái Saved/Saving/Offline.
 - **Vẽ và sắp xếp:** Move/Hand/Scale, Frame/Section, Rectangle/Line/Arrow/Ellipse/Polygon/Star, resize, xoay, lật, căn lề, fill/stroke, khung cắt nội dung, group, Layers dạng cây có kéo thả, nhiều page, undo/redo, copy/paste.
 - **Vẽ nhiều hình liên tiếp:** bấm đúp một công cụ vẽ trên thanh công cụ để khóa nó (nút hiện hình ổ khóa); `V`, `Esc` hoặc chọn công cụ khác thì mở khóa. Muốn luôn như vậy, bật **Preferences > Keep tool selected after use** (mặc định tắt, nhớ theo từng người trên máy đó). Text, Pen và Comment không theo cài đặt này.
+- **Tìm chữ và layer:** bấm **Find text and layers** ở đầu panel trái hoặc `⌘F`. Tìm chữ trong text và tên layer trên mọi page, kể cả chữ trong instance và layer lấy từ PSD; không cần gõ dấu hay chữ hoa. `↑` `↓` để chọn, `Enter` và `⇧Enter` để đi tới kết quả sau và trước, `Esc` để đóng. Tìm theo tên page thì vẫn dùng kính lúp ở mục **Pages**.
 - **Phóng to, thu nhỏ:** `⌘` + lăn chuột hoặc chụm hai ngón trên trackpad, cùng độ nhạy ở editor và trang PSD. Trong editor, bật **Preferences > Zoom with scroll wheel** thì lăn chuột không cần `⌘`.
 - **Ảnh:** `⇧⌘K`, kéo thả hoặc dán PNG, JPG, WebP, GIF; chế độ Fill, Fit, Crop, Tile trong color picker.
 - **Chữ:** phím `T`, gõ tiếng Việt, định dạng từng đoạn; font Inter, Be Vietnam Pro, Noto Sans và Noto Color Emoji được phục vụ từ chính app.
+- **Copy chữ:** `⌘C` trên layer chữ (cả trong frame hoặc group, cả ở trang xem PSD) rồi dán ra chat, code hay Excel, mỗi chữ một dòng; dán trong Layerly vẫn ra layer. Menu chuột phải có **Copy text** và **Copy name**. Comment và tên, kích thước ở panel phải thì bôi đen để copy.
 - **Pen và Pencil:** phím `P` và `⇧P`; `Enter` hoặc double-click vào hình để sửa từng điểm.
 - **Comment:** phím `C` để ghim, trả lời, nhắc tên bằng `@`, resolve; `⇧C` để ẩn hoặc hiện. Góp ý đã xong thì mờ đi, nằm dưới góp ý chưa xong và ở cuối danh sách.
+- **Link công khai hoặc riêng tư:** chủ file bấm **Share** trong file, hoặc **Share and access…** ở menu của file, rồi chọn **Public – anyone with the link** hoặc **Private – only you**. File mới là Public: ai có tài khoản và có link đều mở và sửa được. Với Private, chỉ chủ file mở được, kể cả admin cũng không; người đang mở bị ngắt ngay, thay đổi chưa kịp lưu nằm lại trong tab của họ, và file có hình ổ khóa ở trang file. File thiết kế mở từ PSD là của cả team nên luôn Public.
 - **Export:** PNG, JPG, SVG, PDF trong panel Export hoặc `⇧⌘E`; `⇧⌘C` để copy thành PNG.
 - **Component:** làm một lần, đặt nhiều nơi, sửa bản chính thì mọi nơi đổi theo; variants, property, thay và tách instance; xem [phần dưới](#component).
 - **Giao diện:** bảng lệnh `⌘K`, bảng phím tắt, menu chuột phải, giao diện sáng và tối.
 - **Kho PSD:** tải PSD lên, xem layer, xuất ảnh, sửa bằng Photoshop rồi để app tự cập nhật cho cả team, đưa layer vào file thiết kế, sửa cả PSD ngay trên web rồi lưu ngược lại; xem phần dưới.
 
-Chưa có: auto layout, boolean, prototype và Present, variables, import SVG/PDF, video, lịch sử phiên bản và phân quyền theo file. Ai có tài khoản và có link đều mở và sửa được file thiết kế.
+Chưa có: auto layout, boolean, prototype và Present, variables, import SVG/PDF, video, lịch sử phiên bản, và chọn từng người được mở file.
 
 ## Vai trò
 
@@ -39,11 +43,11 @@ Mỗi tài khoản có một vai trò. Admin chọn ở cột **Role** của tra
 | Được làm gì                                                  | Admin (người 1) | Boss (2) | Lead (3) | Dev (4) | Art (5) |
 | ------------------------------------------------------------ | --------------- | -------- | -------- | ------- | ------- |
 | Quản lý tài khoản, vai trò, mã mời                           | có              |          |          |         |         |
-| Vẽ và sửa file thiết kế                                      | có              | có       | có       | có      | có      |
+| Vẽ và sửa file thiết kế công khai                            | có              | có       | có       | có      | có      |
 | Mở góp ý mới, ở file thiết kế và ở file PSD                  | có              | có       | có       | có      |         |
 | Trả lời, đánh dấu đã xong, mở lại góp ý                      | có              | có       | có       | có      | có      |
 | Xóa góp ý của người khác                                     | có              | có       | có       |         |         |
-| Tải lên, lưu bản mới, khôi phục, đổi tên, xóa trong kho PSD  | có              | có       | có       |         | có      |
+| Tải lên, lưu bản mới, khôi phục, đổi tên, chuyển, xóa ở kho  | có              | có       | có       |         | có      |
 | Lưu file thiết kế vào PSD (**Save to PSD**)                  | có              | có       | có       |         | có      |
 | Thêm, sửa, xóa hiệu ứng động trên PSD                        | có              | có       | có       |         | có      |
 | Xem và export hiệu ứng động                                  | có              | có       | có       | có      | có      |
@@ -106,6 +110,20 @@ Trên trang xem PSD có thể sắp xếp lại layer để xuất ảnh theo ý
 Layer có biểu tượng khóa là layer bị khóa trong Photoshop. Kéo trên canvas và phím mũi tên không làm nó di chuyển, nhưng X, Y thì có.
 
 Kéo ra Desktop chỉ có trên Chrome, Edge và các trình duyệt cùng nhân, mỗi lần một layer hoặc group. Trình duyệt khác dùng nút tải trên thẻ ảnh. Group đã bị sắp xếp hoặc ẩn/hiện bên trong cũng chỉ tải bằng nút, vì ảnh phải ghép lại trước.
+
+### Folder con và chuyển file
+
+Trong một folder, bấm **New folder** để tạo folder con, tối đa 8 cấp. Trang folder hiện folder con trước, file sau; đường dẫn ở đầu trang (PSD Library / A / B) bấm được từng phần. Trang đầu của kho chỉ hiện folder ngoài cùng, số file và ảnh bìa tính cả những gì nằm trong folder con. Ô tìm kiếm ở trang đầu tìm được folder ở mọi cấp.
+
+| Muốn                               | Cách làm                                                                                           |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Chọn nhiều file                    | ⌘ (Ctrl trên Windows) rồi bấm từng file, ⇧ để chọn một dãy, ⌘A để chọn hết. Esc để bỏ chọn.        |
+| Chuyển file sang folder khác       | Menu của file hoặc nút trên thanh chọn, **Move to…**. Hoặc kéo file thả lên một folder ở trang đó. |
+| Tải file từ máy vào một folder con | Thả file lên folder con đó, hoặc mở nó rồi thả vào trang.                                          |
+
+File chuyển đi giữ nguyên phiên bản, góp ý, hiệu ứng, file đã nối trên máy, file thiết kế, liên kết Plane và địa chỉ. Nếu folder kia đã có file trùng tên thì chưa file nào được chuyển: bạn chọn giữ cả hai (file chuyển đến được thêm số), chỉ chuyển các file khác, hoặc thôi. App không bao giờ ghi đè.
+
+Xóa một folder thì mọi thứ bên trong bị ẩn theo, ở mọi cấp, và hiện lại khi khôi phục. Thứ gì đã bị xóa riêng từ trước thì vẫn ở trạng thái xóa. Chưa chuyển được một folder vào folder khác.
 
 ### Sửa bằng Photoshop, cả team tự cập nhật
 

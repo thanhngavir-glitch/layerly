@@ -78,6 +78,27 @@
       "when": 1798549687000,
       "tag": "0010_plane_links",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798600000000,
+      "tag": "0011_folders_in_folders",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798650000000,
+      "tag": "0012_opened_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798700000000,
+      "tag": "0013_private_files",
+      "breakpoints": true
     }
   ]
 }

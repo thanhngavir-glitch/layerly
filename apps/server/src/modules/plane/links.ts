@@ -78,7 +78,11 @@ export class PlaneLinks {
     }
   }
 
-  /** Sends the link to Plane and keeps what Plane says about it. */
+  /**
+   * Sends the link to Plane and keeps what Plane says about it. Plane knows a link by its address.
+   * When Layerly has another one since the link was made, Plane makes a second link, and the first
+   * one goes, because its name would stay as it was.
+   */
   async confirm(
     plane: PlaneUser,
     link: PlaneLink,
@@ -92,6 +96,11 @@ export class PlaneLinks {
     });
     if ('problem' in sent) return sent;
     const { linkId, task } = sent;
+    if (link.planeLinkId && link.planeLinkId !== linkId) {
+      const left = await removeLink(plane, link.planeLinkId);
+      // Its ID stays here, so that the next change tries this again.
+      if (left) return { ...left, isAfterLoss: false };
+    }
     let saved: PlaneLink | undefined;
     try {
       [saved] = await this.db

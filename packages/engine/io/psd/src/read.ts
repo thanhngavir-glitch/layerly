@@ -19,7 +19,7 @@ import {
   readHeader,
   type PsdLimits,
 } from './limits.js';
-import type { PsdNodeKind, PsdWarning, Rect } from './manifest.js';
+import { plainText, type PsdNodeKind, type PsdTexts, type PsdWarning, type Rect } from './manifest.js';
 import type { Pixels } from './pixels.js';
 
 export * from './effects.js';
@@ -40,6 +40,8 @@ export type SourceLayer = {
   photoshopId?: number;
   name: string;
   kind: PsdNodeKind;
+  /** What a text layer says, whatever its shape and direction. */
+  text?: string;
   visible: boolean;
   locked: boolean;
   opacity: number;
@@ -130,6 +132,7 @@ export function openPsd(bytes: Uint8Array, limits: PsdLimits = DEFAULT_LIMITS): 
       ...(layer.id !== undefined && { photoshopId: layer.id }),
       name,
       kind,
+      ...(kind === 'text' && { text: plainText(layer.text?.text ?? '') }),
       visible: !layer.hidden,
       locked: Boolean(layer.protected?.position || layer.protected?.all),
       opacity: layer.opacity ?? 1,
@@ -168,6 +171,17 @@ export function openPsd(bytes: Uint8Array, limits: PsdLimits = DEFAULT_LIMITS): 
     readComposite: () => (hasComposite ? readStored() : undefined),
     thumbnail: psd.imageResources?.thumbnailRaw?.data,
   };
+}
+
+/** The words of all text layers, by the numbers that the layers have in the manifest. */
+export function textsOf(layers: readonly SourceLayer[]): PsdTexts {
+  const texts: PsdTexts = {};
+  const visit = ({ id, text, children }: SourceLayer) => {
+    if (text !== undefined) texts[id] = text;
+    children?.forEach(visit);
+  };
+  layers.forEach(visit);
+  return texts;
 }
 
 function reasonOf(error: unknown): string {

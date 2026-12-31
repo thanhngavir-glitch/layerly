@@ -145,10 +145,10 @@ export function ThreadWindow(props: ThreadWindowProps) {
             <Icon name="x" />
           </button>
         </div>
-        {!thread && note && <p className="thread__note">{note}</p>}
+        {!thread && note && <p className="thread__note can-mark">{note}</p>}
         {thread && (
           <div ref={messages} className="thread__msgs">
-            {note && <p className="thread__note">{note}</p>}
+            {note && <p className="thread__note can-mark">{note}</p>}
             {thread.comments.map((comment) => (
               <CommentMessage
                 key={comment.id}

@@ -1,4 +1,4 @@
-import { showToast } from '../ui/Toast.js';
+import { copyText } from '../ui/copy-text.js';
 import { useAppStore } from './store.js';
 
 /** The address of a file, and of a comment thread in it. */
@@ -31,8 +31,5 @@ export function nextPath({ pathname, search }: { pathname: string; search: strin
 }
 
 export function copyLink(path: string, done = 'Link copied'): void {
-  navigator.clipboard.writeText(linkTo(path)).then(
-    () => showToast(done),
-    () => showToast('The link could not be copied'),
-  );
+  void copyText(linkTo(path), { done, failed: 'The link could not be copied' });
 }

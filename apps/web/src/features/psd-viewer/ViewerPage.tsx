@@ -7,8 +7,10 @@ import { holdPage } from '../../app/page-hold.js';
 import { NO_LIBRARY_CHANGES, NO_NEW_COMMENTS, useMay } from '../../app/roles.js';
 import { navigate, useSearch } from '../../app/router.js';
 import { isWriting } from '../../editor/ThreadWindow.js';
+import { rememberOpened } from '../../files/recents.js';
 import { Dialog } from '../../ui/Dialog.js';
 import { Icon } from '../../ui/Icon.js';
+import { copyName } from '../../ui/copy-text.js';
 import { toggleMenu, type MenuItem } from '../../ui/Menu.js';
 import { showToast } from '../../ui/Toast.js';
 import { usePage } from '../../ui/use-page.js';
@@ -47,12 +49,14 @@ import { PhotoshopSection } from '../psd-sync/index.js';
 import { PsdPlaneSection } from '../plane/index.js';
 import { ExportPanel } from './ExportPanel.js';
 import { AreaSection, FileSection, PositionSection, WarningsSection } from './InfoSections.js';
+import { copyWords, LayerTexts, textLayersIn } from './layer-texts.js';
 import { LayerTree } from './LayerTree.js';
 import type { PictureLink } from './drag-out.js';
 import { linkOf, saveAsArranged } from './node-picture.js';
 import { listenToKeys, type CommentKeys } from './viewer-keys.js';
 import { TopBar } from './TopBar.js';
 import { ViewerCanvas } from './ViewerCanvas.js';
+import { WordsSection } from './WordsSection.js';
 import type { Point } from './hit-test.js';
 import { PsdViewer, type Tool } from './viewer.js';
 import './viewer.css';
@@ -91,6 +95,8 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
   /** The content that is on the page. */
   const shown = useRef<string>(undefined);
   const show = (next: PsdFile) => {
+    // A new version of what is open already does not count as opening it.
+    if (shown.current === undefined) rememberOpened('psds', next.id);
     // What was written is still there for a comment on the new version.
     if (shown.current !== next.hash && isCommenting.current) comments.close();
     shown.current = next.hash;
@@ -150,7 +156,7 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
   // A short interruption of the connection does not take away what is open.
   if (failure && !file)
     return (
-      <div className="notice" role="alert">
+      <div className="notice can-mark" role="alert">
         <h1>This file cannot be opened</h1>
         <p>{failure.text}</p>
         <button
@@ -236,6 +242,7 @@ function OpenFile({
   onShowNewer?: () => void;
 }) {
   const { viewer, failure, retry } = useViewer(file, choices.tool, onReload);
+  const [texts] = useState(() => new LayerTexts(file));
   const canEdit = file.role === 'editor';
   const page = usePageEffects(viewer, effects, canEdit);
   const effectCount = useSignal(effects.store.effects)?.length ?? file.effectCount;
@@ -262,6 +269,7 @@ function OpenFile({
       viewer &&
       listenToKeys(
         viewer,
+        () => copyWords(viewer, texts),
         setPanning,
         () => latestKeys.current,
         () => latestPage.current,
@@ -338,6 +346,7 @@ function OpenFile({
     },
     { label: 'Download original', run: () => download(fileUrl(file, 'original')) },
     { label: 'Copy link', run: () => copyLink(viewerPath(file.id)) },
+    { label: 'Copy name', run: () => copyName(file.name) },
     ...(canEdit ? change : []),
     'separator',
     { label: 'Back to folder', run: () => navigate(folderPath(file.projectId)) },
@@ -348,7 +357,22 @@ function OpenFile({
     if (!viewer || !node) return [];
     const ids = [...viewer.selection.value.ids];
     const isAnyOn = ids.some((each) => viewer.isVisible(viewer.node(each)!));
+    const hasText = textLayersIn(viewer, ids).length > 0;
+    const copyItems: MenuItem[] = [
+      ...(hasText
+        ? [
+            {
+              label: 'Copy text',
+              keys: formatKeys('⌘C', isMac()),
+              run: () => void copyWords(viewer, texts),
+            },
+          ]
+        : []),
+      ...(ids.length === 1 ? [{ label: 'Copy name', run: () => copyName(node.name) }] : []),
+    ];
     return [
+      ...copyItems,
+      ...(copyItems.length > 0 ? (['separator'] as const) : []),
       { label: isAnyOn ? 'Hide' : 'Show', run: () => viewer.toggleVisible(ids) },
       { label: 'Zoom to selection', run: () => viewer.zoomToSelection() },
       {
@@ -557,7 +581,13 @@ function OpenFile({
             </button>
           )}
           {viewer ? (
-            <Panels viewer={viewer} file={file} linkOf={pictureOf} onDownload={downloadPicture} />
+            <Panels
+              viewer={viewer}
+              texts={texts}
+              file={file}
+              linkOf={pictureOf}
+              onDownload={downloadPicture}
+            />
           ) : (
             <FileSection file={file} />
           )}
@@ -750,7 +780,7 @@ function LeaveDialog({ onStay, onLeave }: { onStay: () => void; onLeave: () => v
 
 function StageNote({ isProblem = false, children }: { isProblem?: boolean; children: ReactNode }) {
   return (
-    <div className="notice viewer-stage-note" role={isProblem ? 'alert' : 'status'}>
+    <div className="notice viewer-stage-note can-mark" role={isProblem ? 'alert' : 'status'}>
       {children}
     </div>
   );
@@ -894,11 +924,13 @@ function EffectSwitch({ effects }: { effects: PageEffects }) {
 
 function Panels({
   viewer,
+  texts,
   file,
   linkOf,
   onDownload,
 }: {
   viewer: PsdViewer;
+  texts: LayerTexts;
   file: PsdFile;
   linkOf: (id: number) => PictureLink | undefined;
   onDownload: (id: number) => void;
@@ -911,13 +943,14 @@ function Panels({
     <>
       {ids.size > 0 && (
         <div className="selection-name">
-          <span className="selection-name__text">
+          <span className="selection-name__text can-mark">
             {only ? only.name : counted(ids.size, 'layer')}
           </span>
         </div>
       )}
       {ids.size === 0 && !area && <FileSection file={file} />}
       <AreaSection viewer={viewer} />
+      <WordsSection viewer={viewer} texts={texts} />
       <PositionSection viewer={viewer} />
       <ExportPanel viewer={viewer} fileName={file.name} linkOf={linkOf} onDownload={onDownload} />
       <WarningsSection viewer={viewer} />

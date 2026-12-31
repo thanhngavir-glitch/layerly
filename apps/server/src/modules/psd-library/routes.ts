@@ -1,6 +1,6 @@
 import type { WebSocket } from '@fastify/websocket';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { MANIFEST_VERSION, safeFileName } from '@design-studio/psd-io';
+import { MANIFEST_VERSION, safeFileName, TEXTS_VERSION } from '@design-studio/psd-io';
 import type { User } from '../../db/schema.js';
 import { sendObject } from '../../storage/index.js';
 import { isBlobHash, type BlobKind, type BlobStore } from '../blobs/index.js';
@@ -13,7 +13,7 @@ import {
 import type { Project, ProjectService } from '../projects/index.js';
 import { ProcessingError } from './run-worker.js';
 import { registerReviewRoutes } from './review-routes.js';
-import { cleanName, type PsdLibrary } from './service.js';
+import { cleanName, type FolderSummary, type PsdLibrary } from './service.js';
 import type { PsdAsset, PsdVersion } from './tables.js';
 import type { Editor, LinkReport, Person } from './team.js';
 import { ChangedMeanwhileError, MissingContentError } from './versions.js';
@@ -84,9 +84,11 @@ const publicAsset = (asset: PsdAsset, role: Role, around: Around) => ({
   ...around,
   role,
 });
-const publicProject = ({ id, name, createdAt }: Project, role: Role) => ({
+const publicProject = ({ id, name, parentId, createdAt }: Project, role: Role) => ({
   id,
   name,
+  /** The folder it is in, or nothing at the top. */
+  parentId,
   createdAt,
   role,
 });
@@ -97,7 +99,8 @@ export async function registerPsdRoutes(
 ): Promise<void> {
   const { library, projects, blobs, requireUser } = options;
   const params = (request: FastifyRequest) => request.params as Record<string, string>;
-  const notFound = (reply: FastifyReply) => reply.code(404).send({ error: 'not_found' });
+  const notFound = (reply: FastifyReply, message?: string) =>
+    reply.code(404).send({ error: 'not_found', message });
   const present = async (assets: readonly PsdAsset[], role: Role) => {
     const ids = assets.map(({ id }) => id);
     const editors = await library.team.editors(ids);
@@ -126,12 +129,13 @@ export async function registerPsdRoutes(
     id: string | undefined,
     find: (id: string) => Promise<T | undefined>,
     projectIdOf: (found: T) => string,
+    whenGone?: string,
   ): Promise<{ user: User; found: T; role: Role } | undefined> => {
     const user = await requireUser(request, reply);
     if (!user) return undefined;
     const found = id && UUID.test(id) ? await find(id) : undefined;
     if (!found) {
-      await notFound(reply);
+      await notFound(reply, whenGone);
       return undefined;
     }
     const role = options.roleFor(user, { id: projectIdOf(found) });
@@ -145,7 +149,16 @@ export async function registerPsdRoutes(
     reply: FastifyReply,
     needed: Role,
     find = (id: string) => projects.get(id),
-  ) => requireAccess(request, reply, needed, params(request).projectId, find, ({ id }) => id);
+  ) =>
+    requireAccess(
+      request,
+      reply,
+      needed,
+      params(request).projectId,
+      find,
+      ({ id }) => id,
+      'This folder was deleted.',
+    );
   const requireAsset = (
     request: FastifyRequest,
     reply: FastifyReply,
@@ -186,6 +199,8 @@ export async function registerPsdRoutes(
     return (await requirePictures(request, reply))?.hash;
   };
 
+  const invalidList = (reply: FastifyReply) =>
+    reply.code(400).send({ error: 'invalid_list', message: 'This list cannot be read.' });
   const noContent = (reply: FastifyReply) =>
     reply.code(400).send({ error: 'no_content', message: 'Upload the file first.' });
   /** The content goes to the blob store first. Without a result the request has been answered. */
@@ -225,13 +240,15 @@ export async function registerPsdRoutes(
 
   // ---- Folders
 
+  const EMPTY: FolderSummary = { count: 0, folderCount: 0, covers: [] };
+  /** Folders at every depth. Each of them names the one that it is in. */
   app.get('/api/projects', async (request, reply) => {
     const user = await requireUser(request, reply);
     if (!user) return reply;
     const summaries = await library.summaries();
     return (await projects.list()).flatMap((project) => {
       const role = options.roleFor(user, project);
-      const summary = summaries.get(project.id) ?? { count: 0, covers: [] };
+      const summary = summaries.get(project.id) ?? EMPTY;
       return role ? [{ ...publicProject(project, role), ...summary }] : [];
     });
   });
@@ -240,29 +257,38 @@ export async function registerPsdRoutes(
     if (!user) return reply;
     assertMay(user, 'writeLibrary');
     const project = await projects.create(user.id, textOf(request, 'name'));
-    library.changed(project.id);
+    await library.folderChanged(project);
     const role = options.roleFor(user, project) ?? 'viewer';
-    return reply.code(201).send({ ...publicProject(project, role), count: 0, covers: [] });
+    return reply.code(201).send({ ...publicProject(project, role), ...EMPTY });
+  });
+  /** A folder in a folder. */
+  app.post('/api/projects/:projectId/folders', async (request, reply) => {
+    const access = await requireProject(request, reply, 'editor');
+    if (!access) return reply;
+    const { found: parent, user, role } = access;
+    const project = await projects.create(user.id, textOf(request, 'name'), parent.id);
+    await library.folderChanged(project);
+    return reply.code(201).send({ ...publicProject(project, role), ...EMPTY });
   });
   app.patch('/api/projects/:projectId', async (request, reply) => {
     const access = await requireProject(request, reply, 'editor');
     if (!access) return reply;
     const project = await projects.rename(access.found.id, textOf(request, 'name'));
-    library.changed(project.id);
+    await library.folderChanged(project);
     return publicProject(project, access.role);
   });
   app.delete('/api/projects/:projectId', async (request, reply) => {
     const access = await requireProject(request, reply, 'editor');
     if (!access) return reply;
     await projects.remove(access.found.id);
-    library.changed(access.found.id);
+    await library.folderChanged(access.found);
     return { ok: true };
   });
   app.post('/api/projects/:projectId/restore', async (request, reply) => {
     const access = await requireProject(request, reply, 'editor', (id) => projects.getDeleted(id));
     if (!access) return reply;
-    const project = await projects.restore(access.found.id);
-    library.changed(project.id);
+    const project = await projects.restore(access.found);
+    await library.folderChanged(project);
     library.queue.wake();
     return publicProject(project, access.role);
   });
@@ -272,10 +298,26 @@ export async function registerPsdRoutes(
   app.get('/api/projects/:projectId/psds', async (request, reply) => {
     const access = await requireProject(request, reply, 'viewer');
     if (!access) return reply;
-    const { found: project, role } = access;
-    const assets = await library.list(project.id);
+    const { found: project, role, user } = access;
+    const [assets, path, below, all, summaries] = await Promise.all([
+      library.list(project.id),
+      projects.around(project.id),
+      projects.below(project.id),
+      projects.inFolder(project.id),
+      library.summaries(project.id),
+    ]);
     return {
       project: publicProject(project, role),
+      /** The folders that it is in, the outermost first. */
+      path,
+      folders: all.flatMap((folder) => {
+        const mine = options.roleFor(user, folder);
+        return mine
+          ? [{ ...publicProject(folder, mine), ...(summaries.get(folder.id) ?? EMPTY) }]
+          : [];
+      }),
+      /** Every folder in it, at every depth. News about them can change what is shown here. */
+      below,
       maxBytes: options.maxBytes,
       psds: await present(assets, role),
     };
@@ -304,6 +346,31 @@ export async function registerPsdRoutes(
         message: `There already is a file called “${result.taken.name}” in this folder.`,
       });
     return reply.code(201).send(await presentOne(result.asset, access.role));
+  });
+
+  /** Puts files into another folder. Their address and all that belongs to them stays. */
+  app.post('/api/projects/:projectId/moved', async (request, reply) => {
+    const access = await requireProject(request, reply, 'editor');
+    if (!access) return reply;
+    const { found: folder, user } = access;
+    const { ids, onConflict } = (request.body ?? {}) as { ids?: unknown; onConflict?: unknown };
+    const isId = (id: unknown) => typeof id === 'string' && UUID.test(id);
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_LIST || !ids.every(isId))
+      return invalidList(reply);
+    const isKnown = onConflict === 'keep-both' || onConflict === 'skip';
+    const result = await library.move({
+      ids,
+      folderId: folder.id,
+      ...(isKnown && { onConflict }),
+      mayMove: ({ projectId }) => options.roleFor(user, { id: projectId }) === 'editor',
+    });
+    if ('taken' in result)
+      return reply.code(409).send({
+        error: 'name_taken',
+        message: takenMessage(result.taken, folder.name),
+      });
+    const named = (files: readonly PsdAsset[]) => files.map(({ id, name }) => ({ id, name }));
+    return { moved: named(result.moved), skipped: named(result.skipped) };
   });
 
   // ---- One file
@@ -343,6 +410,20 @@ export async function registerPsdRoutes(
     const key = library.storage.manifest(hash);
     const version = `${hash}-${MANIFEST_VERSION}`;
     return sendFile(request, reply, key, 'application/json', version);
+  });
+  /** What the text layers say, by the numbers that the manifest gives them. */
+  app.get('/api/psds/:psdId/texts', async (request, reply) => {
+    const hash = await requireShown(request, reply, 'v');
+    if (!hash) return reply;
+    try {
+      const key = await library.textsOf(hash);
+      const version = `${hash}-${TEXTS_VERSION}`;
+      return await sendFile(request, reply, key, 'application/json', version);
+    } catch (error) {
+      if (!(error instanceof ProcessingError)) throw error;
+      app.log.error({ event: 'psd_texts_failed', error: error.message, cause: error.cause });
+      return reply.code(422).send({ error: 'cannot_read', message: `${error.message}.` });
+    }
   });
   for (const size of ['preview', 'thumbnail'] as const)
     app.get(`/api/psds/:psdId/${size}`, async (request, reply) => {
@@ -592,8 +673,6 @@ export async function registerPsdRoutes(
 
   // ---- Files on computers that follow the library
 
-  const invalidList = (reply: FastifyReply) =>
-    reply.code(400).send({ error: 'invalid_list', message: 'This list cannot be read.' });
   const listOf = (request: FastifyRequest, key: string): Record<string, unknown>[] | undefined => {
     const list = (request.body as Record<string, unknown> | null | undefined)?.[key];
     if (!Array.isArray(list) || list.length > MAX_LIST) return undefined;
@@ -727,8 +806,10 @@ export async function registerPsdRoutes(
         };
         listeners.push(
           // It only says where to look again. What is there still has to be asked for.
-          library.onChange((change) => {
-            if (options.roleFor(user, { id: change.projectId })) send(change);
+          library.onChange(({ projectId, others = [], ...about }) => {
+            const mayLook = (id: string) => options.roleFor(user, { id }) !== null;
+            const [first, ...rest] = [projectId, ...others].filter(mayLook);
+            if (first) send({ projectId: first, ...(rest.length > 0 && { others: rest }), ...about });
           }),
           library.onAccountChange((userId) => {
             if (userId === user.id) lookAgain().catch(() => socket.close(1011, 'try again'));
@@ -745,6 +826,14 @@ export async function registerPsdRoutes(
     handler: onlyForWebsockets,
     wsHandler: sendNews,
   });
+}
+
+const NAMED = 3;
+function takenMessage(names: readonly string[], folder: string): string {
+  if (names.length === 1) return `There already is a file called “${names[0]}” in “${folder}”.`;
+  const more = names.length > NAMED ? ` and ${names.length - NAMED} more` : '';
+  const shown = names.slice(0, NAMED).map((name) => `“${name}”`);
+  return `${names.length} of these names are in use in “${folder}”: ${shown.join(', ')}${more}.`;
 }
 
 function textOf(request: FastifyRequest, key: string): string {

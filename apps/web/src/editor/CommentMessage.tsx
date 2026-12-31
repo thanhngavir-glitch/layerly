@@ -131,7 +131,7 @@ export function CommentMessage({
     >
       <Avatar name={author.name} color={personColor(author.id)} />
       <div>
-        <span className="who">
+        <span className="who can-mark">
           {author.name}
           <span className="when">
             {timeAgo(createdAt)}
@@ -151,7 +151,7 @@ export function CommentMessage({
             onEscape={() => setEditing(false)}
           />
         ) : (
-          <div className="thread__text">
+          <div className="thread__text can-mark">
             <CommentBody comment={comment} />
           </div>
         )}

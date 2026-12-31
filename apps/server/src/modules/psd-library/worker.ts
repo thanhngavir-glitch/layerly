@@ -11,17 +11,24 @@ import {
   type Pixels,
   type PsdManifest,
 } from '@design-studio/psd-io';
-import { openPsd, PsdError, type PsdLimits, type PsdSource } from '@design-studio/psd-io/read';
+import {
+  openPsd,
+  PsdError,
+  textsOf,
+  type PsdLimits,
+  type PsdSource,
+} from '@design-studio/psd-io/read';
 import { composeArea, composeNode, convertPsd } from '@design-studio/psd-render';
 import { loadCanvasKit } from '@design-studio/psd-render/node';
 import sharp from 'sharp';
 import type { DesignTask, SaveStep } from '../psd-designs/tasks.js';
-import { MANIFEST_FILE } from './storage.js';
+import { MANIFEST_FILE, TEXTS_FILE } from './storage.js';
 import { raw, shrink, withPictures } from './worker-pictures.js';
 
 export type WorkerTask =
   | DesignTask
   | { type: 'convert'; source: string; folder: string; limits: PsdLimits }
+  | { type: 'texts'; source: string; folder: string; limits: PsdLimits }
   | { type: 'group'; folder: string; nodeId: number; target: string }
   | { type: 'fingerprint'; source: string }
   | {
@@ -84,6 +91,14 @@ async function convert(task: WorkerTask & { type: 'convert' }): Promise<Converte
     });
   const { width, height, layerCount, groupCount } = manifest;
   return { width, height, layerCount, groupCount, layers };
+}
+
+/** Only reads what the layers say. Their pixels stay packed. */
+async function readTexts(task: WorkerTask & { type: 'texts' }): Promise<null> {
+  const file = await readFile(task.source);
+  const psd = openPsd(new Uint8Array(file.buffer, file.byteOffset, file.byteLength), task.limits);
+  await writeFile(join(task.folder, TEXTS_FILE), JSON.stringify(textsOf(psd.layers)));
+  return null;
 }
 
 async function savePreviews(
@@ -165,6 +180,8 @@ async function start(task: WorkerTask): Promise<unknown> {
   switch (task.type) {
     case 'convert':
       return convert(task);
+    case 'texts':
+      return readTexts(task);
     case 'group':
       return composeGroup(task);
     case 'fingerprint':

@@ -3,8 +3,10 @@ import { useState } from 'react';
 import { errorMessage, send, type FileRecord } from '../app/api.js';
 import { navigate } from '../app/router.js';
 import { useAppStore } from '../app/store.js';
+import { DesignSearch } from '../features/design-search/index.js';
 import { AssetsPanel } from '../features/psd-design/index.js';
 import { Icon } from '../ui/Icon.js';
+import { copyName } from '../ui/copy-text.js';
 import { toggleMenu, type MenuItem } from '../ui/Menu.js';
 import { RenameInput } from '../ui/RenameInput.js';
 import { showToast } from '../ui/Toast.js';
@@ -27,6 +29,7 @@ export function LeftPanel({ session, file, onRename }: LeftPanelProps) {
       <FileHead session={session} file={file} onRename={onRename} />
       {leftView === 'file' && (
         <>
+          <DesignSearch session={session} />
           <PagesSection session={session} />
           <LayersSection session={session} />
         </>
@@ -78,6 +81,7 @@ function FileHead({ session, file, onRename }: LeftPanelProps) {
   const items: MenuItem[] = [
     ...(canRename ? [{ label: 'Rename', run: () => setRenaming(true) }] : []),
     copyLinkItem(session),
+    { label: 'Copy name', run: () => copyName(file.name) },
     'separator',
     { label: 'Back to files', run: () => navigate('/files') },
   ];

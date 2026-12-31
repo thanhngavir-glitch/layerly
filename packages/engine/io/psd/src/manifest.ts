@@ -62,6 +62,16 @@ export type PsdManifest = {
 /** Files that were processed for an earlier version are processed again when they are opened. */
 export const MANIFEST_VERSION = 2;
 
+/** The words of the text layers by the number of the layer. Empty for one without any. */
+export type PsdTexts = Record<number, string>;
+
+/** Changes whenever the same file would give other words. */
+export const TEXTS_VERSION = 1;
+
+/** The kinds of line breaks that Photoshop stores. People only see one. */
+export const plainText = (stored: string): string =>
+  stored.replace(/\r\n|[\r\u0003\u2028\u2029]/g, '\n');
+
 const WARNINGS = {
   'inner-shadow': 'Inner shadow is not drawn',
   'inner-glow': 'Inner glow is not drawn',

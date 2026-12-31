@@ -1,10 +1,19 @@
-import { MANIFEST_VERSION } from '@design-studio/psd-io';
+import { MANIFEST_VERSION, TEXTS_VERSION } from '@design-studio/psd-io';
 import { api, send } from '../../app/api.js';
 
 export type Role = 'viewer' | 'editor';
-export type PsdFolder = { id: string; name: string; createdAt: string; role: Role };
+export type PsdFolder = {
+  id: string;
+  name: string;
+  /** The folder it is in, or nothing at the top. */
+  parentId: string | null;
+  createdAt: string;
+  role: Role;
+};
+/** Counts and pictures are of everything in it, at every depth. */
 export type PsdFolderSummary = PsdFolder & {
   count: number;
+  folderCount: number;
   /** The newest files that have a picture. */
   covers: { id: string; hash: string }[];
 };
@@ -37,7 +46,16 @@ export type PsdFile = {
   effectCount: number;
   role: Role;
 };
-export type FolderContent = { project: PsdFolder; maxBytes: number; psds: PsdFile[] };
+export type FolderContent = {
+  project: PsdFolder;
+  /** The folders it is in, the outermost first. */
+  path: { id: string; name: string }[];
+  folders: PsdFolderSummary[];
+  /** The IDs of all folders in it, at every depth. */
+  below: string[];
+  maxBytes: number;
+  psds: PsdFile[];
+};
 export type OnConflict = 'replace' | 'keep-both';
 
 export const PSD_ENDINGS = '.psd,.psb';
@@ -55,13 +73,29 @@ export const reviewPath = (id: string, versionId?: string, threadId?: string) =>
   `/psd/${id}/versions${versionId ? `/${versionId}` : ''}${threadId ? `?thread=${threadId}` : ''}`;
 
 const encoded = encodeURIComponent;
+/** Folders at every depth. */
 export const listFolders = () => api<PsdFolderSummary[]>('/api/projects');
-export const createFolder = (name: string) => send<PsdFolder>('POST', '/api/projects', { name });
+export const createFolder = (name: string, parentId?: string) =>
+  send<PsdFolder>('POST', parentId ? `/api/projects/${parentId}/folders` : '/api/projects', {
+    name,
+  });
 export const renameFolder = (id: string, name: string) =>
   send<PsdFolder>('PATCH', `/api/projects/${id}`, { name });
 export const deleteFolder = (id: string) => send('DELETE', `/api/projects/${id}`);
 export const restoreFolder = (id: string) => send('POST', `/api/projects/${id}/restore`);
 export const openFolder = (id: string) => api<FolderContent>(`/api/projects/${encoded(id)}/psds`);
+
+type Named = { id: string; name: string };
+/** Without an answer for names that are in use there, nothing is moved then. */
+export const moveFiles = (
+  ids: readonly string[],
+  folderId: string,
+  onConflict?: 'keep-both' | 'skip',
+) =>
+  send<{ moved: Named[]; skipped: Named[] }>('POST', `/api/projects/${folderId}/moved`, {
+    ids,
+    onConflict,
+  });
 
 export const openFile = (id: string) => api<PsdFile>(`/api/psds/${encoded(id)}`);
 export const deleteFile = (id: string) => send('DELETE', `/api/psds/${id}`);
@@ -75,10 +109,11 @@ export const addFile = (
 /** The hash in the address lets the browser keep the answer for good. */
 export function fileUrl(
   { id, hash }: Pick<PsdFile, 'id' | 'hash'>,
-  part: 'original' | 'manifest' | 'preview' | 'thumbnail',
+  part: 'original' | 'manifest' | 'texts' | 'preview' | 'thumbnail',
 ): string {
   // Browsers keep what is behind an address for good, and an upgrade may change the manifest.
-  const version = part === 'manifest' ? `${hash}-${MANIFEST_VERSION}` : hash;
+  const upgrades: Record<string, number> = { manifest: MANIFEST_VERSION, texts: TEXTS_VERSION };
+  const version = part in upgrades ? `${hash}-${upgrades[part]}` : hash;
   return `/api/psds/${id}/${part}?v=${version}`;
 }
 

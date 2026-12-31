@@ -16,6 +16,8 @@ import {
 } from './modules/auth/service.js';
 import { BlobStore, imageKinds, registerBlobRoutes } from './modules/blobs/index.js';
 import { CommentService, registerCommentRoutes } from './modules/comments/index.js';
+import { registerFileAccessRoutes } from './modules/files/access-routes.js';
+import { FileAccessService } from './modules/files/access.js';
 import { FileService } from './modules/files/service.js';
 import { ThumbnailStore } from './modules/files/thumbnails.js';
 import {
@@ -27,6 +29,7 @@ import {
   roleOf,
 } from './modules/permissions/index.js';
 import { registerPlane } from './modules/plane/index.js';
+import { FolderGoneError, TooDeepError } from './modules/projects/index.js';
 import {
   PSD_TYPE,
   psdKind,
@@ -35,6 +38,7 @@ import {
 } from './modules/psd-library/index.js';
 import { registerPsdDesigns } from './modules/psd-designs/index.js';
 import { registerPsdEffects } from './modules/psd-effects/index.js';
+import { registerRecents } from './modules/recents/index.js';
 import { registerVtcSso } from './modules/vtc-sso/index.js';
 import { isAllowedOrigin, registerSecurity } from './security.js';
 import { openStorage, StorageError, type ObjectStorage } from './storage/index.js';
@@ -125,6 +129,10 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
   });
   fastify.setErrorHandler(async (error, request, reply) => {
     if (error instanceof NotAllowedError) return reply.code(403).send(error.refusal);
+    if (error instanceof FolderGoneError)
+      return reply.code(404).send({ error: 'folder_gone', message: error.message });
+    if (error instanceof TooDeepError)
+      return reply.code(409).send({ error: 'too_deep', message: error.message });
     if (!(error instanceof StorageError)) throw error;
     request.log.error({ event: 'storage_failed', error: error.message });
     // Browsers try again after this answer, and none of them takes it for a missing file.
@@ -339,10 +347,8 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     );
   });
   fastify.get<{ Params: { fileId: string } }>('/api/files/:fileId', async (request, reply) => {
-    const user = await requireUser(request, reply);
-    if (!user) return undefined;
-    const file = await fileService.get(request.params.fileId);
-    return file ? reply.send(file) : reply.code(404).send({ error: 'not_found' });
+    const file = await requireFile(request, reply);
+    return file ? reply.send(file) : undefined;
   });
   fastify.post('/api/files', { bodyLimit: MAX_CONTENT_BYTES }, async (request, reply) => {
     const user = await requireUser(request, reply);
@@ -387,11 +393,15 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     { parseAs: 'buffer', bodyLimit: MAX_THUMBNAIL_BYTES },
     (_request, body, done) => done(null, body),
   );
-  /** Everyone with an account can open a file by its link, so they can also refresh its picture. */
+  /**
+   * A file that this person may open. They may then also refresh its picture. For everybody else the
+   * answer is the same as for a file that does not exist.
+   */
   const requireFile = async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!(await requireUser(request, reply))) return undefined;
+    const user = await requireUser(request, reply);
+    if (!user) return undefined;
     const { fileId } = request.params as { fileId: string };
-    const file = UUID.test(fileId) ? await fileService.get(fileId) : undefined;
+    const file = await fileService.getFor(user, fileId);
     if (!file) await reply.code(404).send({ error: 'not_found' });
     return file;
   };
@@ -454,7 +464,19 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
 
   const planeLinks = registerPlane(fastify, {
     ...{ db: options.db, secret: options.config.PLUGIN_KEY_SECRET, requireUser, requireFile },
-    ...{ library, shareOrigin: options.config.shareOrigin },
+    ...{ library, shareOrigin: options.config.shareOrigin, files: fileService },
+    frameName: (fileId, nodeId) =>
+      rooms.read(fileId, (doc) => doc.getNode(nodeId, false)?.properties.name),
+  });
+
+  registerFileAccessRoutes(fastify, {
+    ...{ access: new FileAccessService(options.db), requireUser, requireFile },
+    onChange: (file, user, request) => {
+      rooms.accessChanged(file);
+      // Whoever still has the file open is told, for example because other people can be mentioned now.
+      rooms.announce(file.id, 'access_changed');
+      planeLinks.renewNames(file.id, user.name, request);
+    },
   });
 
   const designs = await registerPsdDesigns(fastify, {
@@ -463,6 +485,12 @@ export async function buildApp(options: AppOptions): Promise<DesignStudioApp> {
     fontFolders: options.config.fontFolders,
     memory: options.config.PSD_MEMORY_MB * 1024 * 1024,
     roleFor: options.roleFor ?? roleFor,
+  });
+
+  registerRecents(fastify, {
+    ...{ db: options.db, library, requireUser, requireFile },
+    roleFor: options.roleFor ?? roleFor,
+    thumbnailAt: (fileId) => thumbnails.savedAt(fileId),
   });
 
   fastify.get('/sync', { websocket: true }, (socket, request) => {
