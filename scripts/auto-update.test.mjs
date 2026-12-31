@@ -40,7 +40,7 @@ const { container } = state;
 if (line.startsWith('compose ps')) answer(container ? 'app-1' : '');
 if (line.startsWith('compose logs')) answer('what the app said');
 if (line.startsWith('compose up')) {
-  const id = find(/^APP_IMAGE=(.*)$/m.exec(fs.readFileSync('.env', 'utf8'))[1]);
+  const id = find('layerly:current');
   if (!id) fail('no such image');
   container.image = id;
   if (state.diesOnStart) { save(); process.kill(process.ppid, 'SIGKILL'); process.exit(1); }
@@ -74,7 +74,7 @@ fail('not expected: ' + line);
 `;
 
 /** A server that runs version `one`. `images` tells which versions become healthy. */
-function server({ env = `UPDATE_IMAGE=${REPOSITORY}:main\nSECRET=a b$c\n`, ...changes } = {}) {
+function server({ env = `UPDATE_IMAGE=${REPOSITORY}:main\n`, ...changes } = {}) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'auto-update-')));
   const infra = join(home, 'infra');
   const bin = join(home, 'bin');
@@ -82,8 +82,7 @@ function server({ env = `UPDATE_IMAGE=${REPOSITORY}:main\nSECRET=a b$c\n`, ...ch
   for (const folder of [infra, bin]) mkdirSync(folder);
   for (const name of ['auto-update.sh', 'backup.sh', 'docker-compose.yml'])
     copyFileSync(join(root, 'infra', name), join(infra, name));
-  const settings = join(infra, '.env');
-  writeFileSync(settings, env, { mode: 0o600 });
+  writeFileSync(join(infra, '.env'), env);
   writeFileSync(join(bin, 'docker'), FAKE_DOCKER);
   chmodSync(join(bin, 'docker'), 0o755);
   const file = join(home, 'docker.json');
@@ -108,8 +107,6 @@ function server({ env = `UPDATE_IMAGE=${REPOSITORY}:main\nSECRET=a b$c\n`, ...ch
         UPDATE_DIR: updates,
         UPDATE_POLL: '0',
         UPDATE_TIMEOUT: '5',
-        // Must not win over the version that the script chooses.
-        APP_IMAGE: 'from-the-shell',
       },
     });
     const calls = readFileSync(`${file}.calls`, 'utf8').split('\n');
@@ -117,11 +114,11 @@ function server({ env = `UPDATE_IMAGE=${REPOSITORY}:main\nSECRET=a b$c\n`, ...ch
   };
   const backups = () =>
     existsSync(join(updates, 'backups')) ? readdirSync(join(updates, 'backups')) : [];
-  return { run, change, backups, updates, settings, infra };
+  return { run, change, backups, updates, infra };
 }
 
-test('backs up, starts the new version and keeps the other settings', () => {
-  const { run, backups, updates, settings } = server();
+test('backs up, and then starts the new version', () => {
+  const { run, backups, updates } = server();
   const { status, output, container, calls, names } = run();
   assert.equal(status, 0, output);
   assert.equal(container.image, 'two');
@@ -132,11 +129,6 @@ test('backs up, starts the new version and keeps the other settings', () => {
   const firstCall = (start) => calls.findIndex((call) => call.startsWith(start));
   assert.ok(firstCall('compose exec -T postgres') >= 0);
   assert.ok(firstCall('compose exec -T postgres') < firstCall('compose up'));
-  assert.equal(
-    readFileSync(settings, 'utf8'),
-    `UPDATE_IMAGE=${REPOSITORY}:main\nSECRET=a b$c\nAPP_IMAGE=${REPOSITORY}@sha256:two\n`,
-  );
-  assert.equal(statSync(settings).mode & 0o777, 0o600);
   assert.doesNotMatch(output, /app:pass/);
 });
 

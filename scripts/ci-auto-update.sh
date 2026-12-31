@@ -17,7 +17,7 @@ backups() { find "$UPDATE_DIR/backups" -name database.dump | wc -l; }
 update() { ./infra/auto-update.sh; }
 # Publishes a version like the first one, with one more line in its Dockerfile.
 publish() {
-  printf 'FROM layerly:local\nLABEL version=%s\n%s\n' "$1" "${2:-}" | docker build --quiet --tag "$published" -
+  printf 'FROM layerly:first\nLABEL version=%s\n%s\n' "$1" "${2:-}" | docker build --quiet --tag "$published" -
   docker push --quiet "$published"
   docker image rm "$published" >/dev/null
 }
@@ -44,7 +44,8 @@ step "Nothing is published yet"
 if update; then echo "This should have failed" >&2; exit 1; fi
 
 step "The published version runs already"
-docker tag layerly:local "$published"
+docker tag layerly:current layerly:first
+docker tag layerly:first "$published"
 docker push --quiet "$published"
 update | tee /dev/stderr | grep -q "Up to date"
 
@@ -96,7 +97,12 @@ docker stop minio
 if update; then echo "This should have failed" >&2; exit 1; fi
 expect version "$(label)" three
 expect backups "$(backups)" 3
+# The registry has a newer version by now, and a start by hand must not need it.
 docker start minio
+docker stop registry
+compose up --detach --wait --force-recreate app
+expect "version after a start by hand" "$(label)" three
+docker start registry
 
 step "The timer"
 owner="$(stat --format '%U %a' infra/.env)"

@@ -19,8 +19,8 @@ UPDATE_TIMEOUT="${UPDATE_TIMEOUT:-300}"
 UPDATE_POLL="${UPDATE_POLL:-3}"
 COMPOSE_FILE="${COMPOSE_FILE:-$(setting COMPOSE_FILE)}"
 export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}"
-# Compose would take this one before the line in .env, which is the one that gets changed here.
-unset APP_IMAGE
+# The name in docker-compose.yml, so that `docker compose up -d` by hand starts the same version.
+CURRENT=layerly:current
 PREVIOUS=layerly:previous
 
 [ -n "$UPDATE_IMAGE" ] || stop "UPDATE_IMAGE is empty in infra/.env, so there is nothing to follow"
@@ -54,20 +54,6 @@ check_app() {
   esac
 }
 
-# The line stays in .env, so that `docker compose up -d` by hand starts the same version.
-use_image() {
-  local env_file next
-  env_file="$(readlink -f .env)" || return
-  next="$env_file.next"
-  # A copy first: it has the rights of the file, which holds passwords.
-  cp -p "$env_file" "$next" || return
-  image="$1" awk '
-    /^APP_IMAGE=/ { if (!done) print "APP_IMAGE=" ENVIRON["image"]; done = 1; next }
-    { print }
-    END { if (!done) print "APP_IMAGE=" ENVIRON["image"] }' "$env_file" >"$next" || return
-  mv "$next" "$env_file"
-}
-
 is_healthy() {
   local id state deadline=$((SECONDS + UPDATE_TIMEOUT))
   while [ "$SECONDS" -lt "$deadline" ]; do
@@ -83,7 +69,7 @@ is_healthy() {
 
 # Only the app: PostgreSQL keeps running.
 start() {
-  use_image "$1" && docker compose up --detach --no-build --no-deps --pull never app && is_healthy
+  docker tag "$1" "$CURRENT" && docker compose up --detach --no-build --no-deps --pull never app && is_healthy
 }
 
 # The settings come from the container, because they are what the app really uses.
@@ -140,6 +126,9 @@ switch_to() {
 update() {
   local now target repository
   check_app
+  # Docker forgets an image without a name, and the one that runs may lose its name to a new one.
+  now="$(docker inspect --format '{{.Image}}' "$(container)")"
+  docker tag "$now" "$CURRENT" || stop "Docker does not have the image of the app any more, so there is no way back"
   docker pull --quiet "$UPDATE_IMAGE" >/dev/null || stop "Could not get $UPDATE_IMAGE. Nothing was changed."
   # The exact version, because the name means another one after every merge.
   repository="$UPDATE_IMAGE"
@@ -148,7 +137,6 @@ update() {
     awk -v start="$repository@" 'index($0, start) == 1 && !found { print; found = 1 }')"
   [ -n "$target" ] || stop "$UPDATE_IMAGE has no digest"
 
-  now="$(docker inspect --format '{{.Image}}' "$(container)")"
   if [ "$(image_id "$target")" = "$now" ]; then
     say "Up to date"
     return

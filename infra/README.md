@@ -130,7 +130,7 @@ sudo ./infra/auto-update.sh install   # sau đó tự chạy
 
 - Ai merge được vào `main` thì đưa được code lên máy chủ. Hãy bảo vệ nhánh `main`.
 - App khởi động lại khi cập nhật, nên mọi người mất kết nối trong lúc đó.
-- Script ghi image đang chạy vào dòng `APP_IMAGE` trong `infra/.env`. Từ đó dùng `docker compose -f infra/docker-compose.yml up -d`, không thêm `--build`.
+- Bản đang chạy có tên `layerly:current`, bản trước đó là `layerly:previous`. Khởi động lại bằng tay thì dùng `docker compose -f infra/docker-compose.yml up -d`, không thêm `--build`. Muốn về bản trước: tạm dừng timer, chạy `docker tag layerly:previous layerly:current`, rồi `up -d`.
 - Chỉ image được cập nhật. Khi `infra/` có thay đổi, hoặc bản mới cần biến mới, phải `git pull` và sửa `infra/.env` trên máy chủ.
 - Khi chạy lại bản cũ, script không restore database, để không mất những gì mọi người vừa làm. Nếu bản cũ không chạy được với database đã đổi, log ghi `THE APP IS DOWN` và phải restore bằng tay.
 - Với `STORAGE_DRIVER=local`, bản sao lưu này chỉ có database, không có file. Vẫn cần chạy `backup.sh` định kỳ.
