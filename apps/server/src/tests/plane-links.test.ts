@@ -319,7 +319,7 @@ describe('linking', () => {
     expect(response.body).toMatchObject({ nodeId: null, isConfirmed: true, key: 'EX-42' });
     expect(plane.links).toMatchObject([{ name: 'Banner.psd', kind: 'psd' }]);
     expect((await rows())[0]).toMatchObject({ psd_id: psdId, file_id: null, node_id: null });
-    expect(await listed(onPsd())).toEqual([response.body]);
+    expect(await listed(onPsd())).toEqual([{ ...response.body, work: null }]);
   });
 
   it.each([
@@ -744,7 +744,10 @@ describe('the way back from VTC', () => {
     return new URL(headers.location as string, SHARE).searchParams.get('next');
   };
 
-  it.each(['/s/k7m2qx', '/editor/1f0c-22?scene=1%402&link=k7m2qx'])('keeps %s', async (next) => {
+  it.each([
+    ...['/s/k7m2qx', '/s/k7m2qx?from=3', '/editor/1f0c-22?scene=1%402&link=k7m2qx'],
+    ...['/psd/1f0c-22?changes=k7m2qx', '/psd/1f0c-22?changes=k7m2qx&from=3'],
+  ])('keeps %s', async (next) => {
     expect(await kept(next)).toBe(next);
   });
 

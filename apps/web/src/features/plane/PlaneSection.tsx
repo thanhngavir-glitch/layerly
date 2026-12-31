@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { errorMessage } from '../../app/api.js';
 import { copyText } from '../../ui/copy-text.js';
 import { Icon } from '../../ui/Icon.js';
 import { showToast } from '../../ui/Toast.js';
 import { useSignal } from '../../ui/use-signal.js';
 import { PickTaskDialog } from './PickTaskDialog.js';
-import { PlaneLinks, type PlaneLink } from './plane-links.js';
+import type { PlaneLinks, PlaneLink } from './plane-links.js';
+import { TaskWork } from './TaskWork.js';
 import './plane.css';
 
 type Props = {
@@ -15,9 +16,11 @@ type Props = {
   name: string;
   /** Whether a new link can be made. One that is there can always be removed. */
   canLink: boolean;
+  /** More about a task, below its name. */
+  children?: (link: PlaneLink) => ReactNode;
 };
 
-export function PlaneSection({ links, nodeId, name, canLink }: Props) {
+export function PlaneSection({ links, nodeId, name, canLink, children }: Props) {
   const state = useSignal(links.state);
   const [isPicking, setPicking] = useState(false);
   const [removing, setRemoving] = useState<string>();
@@ -77,6 +80,7 @@ export function PlaneSection({ links, nodeId, name, canLink }: Props) {
               Plane has not confirmed this link. Link it again or remove it.
             </p>
           )}
+          {children?.(link)}
         </div>
       ))}
       {error && (
@@ -101,9 +105,29 @@ export function PlaneSection({ links, nodeId, name, canLink }: Props) {
   );
 }
 
-export function PsdPlaneSection({ psdId, name }: { psdId: string; name: string }) {
-  const [links] = useState(() => new PlaneLinks({ psdId }));
-  return <PlaneSection links={links} name={name} canLink />;
+/** The tasks of the PSD on the page, and what can be done for them. */
+export type PsdTasks = {
+  links: PlaneLinks;
+  /** The newest version, which may still wait to be shown. */
+  version: number;
+  /** Opens what is sent to Plane. Only there for people who may change the PSD. */
+  onTell?: () => void;
+};
+
+export function PsdPlaneSection({
+  psdId,
+  name,
+  tasks,
+}: {
+  psdId: string;
+  name: string;
+  tasks: PsdTasks;
+}) {
+  return (
+    <PlaneSection links={tasks.links} name={name} canLink>
+      {(link) => <TaskWork psdId={psdId} link={link} tasks={tasks} />}
+    </PlaneSection>
+  );
 }
 
 /** The key and name of a task, which opens it in Plane once Plane has confirmed the link. */

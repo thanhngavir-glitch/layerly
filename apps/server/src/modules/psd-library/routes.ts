@@ -66,7 +66,14 @@ export function attachment(name: string): string {
   return `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`;
 }
 
-type Around = { editors: Editor[]; uploader: Person | null; openComments: number; effectCount: number };
+type Around = {
+  editors: Editor[];
+  uploader: Person | null;
+  openComments: number;
+  effectCount: number;
+  /** It changed since somebody took it for a task, and nobody told them yet. */
+  isChangedForTask: boolean;
+};
 const publicAsset = (asset: PsdAsset, role: Role, around: Around) => ({
   id: asset.id,
   projectId: asset.projectId,
@@ -106,6 +113,7 @@ export async function registerPsdRoutes(
     const editors = await library.team.editors(ids);
     const open = await library.reviews.openInFiles(ids);
     const effects = await library.effectsOn(ids);
+    const changed = await library.changedForTasks(ids);
     const names = await library.team.names(assets.map(({ uploadedBy }) => uploadedBy));
     return assets.map((asset) =>
       publicAsset(asset, role, {
@@ -113,6 +121,7 @@ export async function registerPsdRoutes(
         uploader: names.get(asset.uploadedBy ?? '') ?? null,
         openComments: open.get(asset.id) ?? 0,
         effectCount: effects.get(asset.id) ?? 0,
+        isChangedForTask: changed.has(asset.id),
       }),
     );
   };

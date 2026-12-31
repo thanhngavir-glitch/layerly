@@ -46,7 +46,15 @@ import { CommentsPanel } from '../psd-review/CommentsPanel.js';
 import { shownThreads } from '../psd-review/shown-threads.js';
 import { useComments, type Comments } from '../psd-review/use-comments.js';
 import { PhotoshopSection } from '../psd-sync/index.js';
-import { PsdPlaneSection } from '../plane/index.js';
+import {
+  ChangeDialog,
+  hasNews,
+  PsdPlaneSection,
+  useComparison,
+  usePsdLinks,
+  type PsdTasks,
+} from '../plane/index.js';
+import { ChangesOverlay, ChangesPanel } from './ChangesPanel.js';
 import { ExportPanel } from './ExportPanel.js';
 import { AreaSection, FileSection, PositionSection, WarningsSection } from './InfoSections.js';
 import { copyWords, LayerTexts, textLayersIn } from './layer-texts.js';
@@ -75,6 +83,9 @@ type Choices = {
   onTogglePins: () => void;
 };
 
+/** The task whose changes are marked, and the version that a comment names. */
+type Compared = { code: string; from?: number };
+
 /** One Photoshop file: its layers, how it looks, and what can be exported from it. */
 export default function ViewerPage({ fileId }: { fileId: string }) {
   const [file, setFile] = useState<PsdFile>();
@@ -85,6 +96,8 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
   usePage(file?.name, 'editor');
   const comments = useComments(fileId, file?.projectId);
   const effects = useEffects(fileId, file?.projectId);
+  const links = usePsdLinks(fileId, file?.projectId);
+  const [isTelling, setTelling] = useState(false);
   const [tab, setTab] = useState<Tab>();
   const [tool] = useState(() => new Signal<Tool>('select'));
   const [hidesPins, setHidesPins] = useState(false);
@@ -153,6 +166,21 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
     navigate(viewerPath(fileId), { replace: true });
   }, [isLinked, linkedId, file, comments.content]);
 
+  const latest = newer ?? file;
+  const tasks = useSignal(links.state).links;
+  const waiting =
+    latest?.role === 'editor' ? tasks.filter((each) => hasNews(each, latest.version)) : [];
+  const isWaiting = waiting.length > 0;
+  const asksToTell = search.has('tell');
+  useEffect(() => {
+    if (!isWaiting) return setTelling(false);
+    if (!asksToTell) return;
+    setTelling(true);
+    navigate(viewerPath(fileId), { replace: true });
+  }, [isWaiting, asksToTell]);
+  const code = search.get('changes');
+  const compared = code ? { code, from: Number(search.get('from')) || undefined } : undefined;
+
   // A short interruption of the connection does not take away what is open.
   if (failure && !file)
     return (
@@ -169,20 +197,39 @@ export default function ViewerPage({ fileId }: { fileId: string }) {
       </div>
     );
   if (!file) return <div className="notice">Opening file…</div>;
+  const onTab = (next: Tab) => {
+    setTab(next);
+    if (compared) navigate(viewerPath(fileId));
+  };
   return (
-    <OpenFile
-      key={file.hash}
-      file={file}
-      comments={comments}
-      effects={effects}
-      choices={{
-        ...{ tool, hidesPins, tab: tab ?? 'export', onTab: setTab },
-        onTogglePins: () => setHidesPins(!hidesPins),
-      }}
-      isArranged={isArranged}
-      onReload={load}
-      onShowNewer={newer && (() => show(newer))}
-    />
+    <>
+      <OpenFile
+        key={file.hash}
+        file={file}
+        comments={comments}
+        effects={effects}
+        choices={{
+          ...{ tool, hidesPins, tab: tab ?? 'export', onTab },
+          onTogglePins: () => setHidesPins(!hidesPins),
+        }}
+        tasks={{
+          ...{ links, version: latest!.version },
+          onTell: isWaiting ? () => setTelling(true) : undefined,
+        }}
+        compared={compared}
+        isArranged={isArranged}
+        onReload={load}
+        onShowNewer={newer && (() => show(newer))}
+      />
+      {isTelling && isWaiting && (
+        <ChangeDialog
+          links={links}
+          waiting={waiting}
+          file={latest!}
+          onClose={() => setTelling(false)}
+        />
+      )}
+    </>
   );
 }
 
@@ -227,6 +274,8 @@ function OpenFile({
   comments,
   effects,
   choices,
+  tasks,
+  compared,
   isArranged,
   onReload,
   onShowNewer,
@@ -235,6 +284,9 @@ function OpenFile({
   comments: Comments;
   effects: FileEffects;
   choices: Choices;
+  tasks: PsdTasks;
+  /** Shows what changed for a task instead of the tabs. */
+  compared?: Compared;
   /** Tells the page whether there is something here that would be lost. */
   isArranged: { current: () => boolean };
   onReload: () => void;
@@ -251,6 +303,8 @@ function OpenFile({
   const tool = useSignal(choices.tool);
   const { tab, onTab } = choices;
   const unresolved = shown.filter(({ thread }) => !thread.resolved).length;
+  const { comparison, error: compareError } = useComparison(file, compared?.code, compared?.from);
+  const [change, setChange] = useState<number>();
   const [isDeleting, setDeleting] = useState(false);
   const [isPanning, setPanning] = useState(false);
   const isOpen = useRef(false);
@@ -327,7 +381,7 @@ function OpenFile({
   const mayReview = useMay('review');
   const processAgain = () =>
     void retryFile(file.id).catch((error) => showToast(errorMessage(error)));
-  const change: MenuItem[] = [
+  const changeItems: MenuItem[] = [
     'separator',
     { label: 'Delete…', danger: true, run: () => setDeleting(true) },
   ];
@@ -347,7 +401,7 @@ function OpenFile({
     { label: 'Download original', run: () => download(fileUrl(file, 'original')) },
     { label: 'Copy link', run: () => copyLink(viewerPath(file.id)) },
     { label: 'Copy name', run: () => copyName(file.name) },
-    ...(canEdit ? change : []),
+    ...(canEdit ? changeItems : []),
     'separator',
     { label: 'Back to folder', run: () => navigate(folderPath(file.projectId)) },
     ...(mayReview ? [{ label: 'All reviews', run: () => navigate(REVIEWS_PATH) }] : []),
@@ -440,6 +494,9 @@ function OpenFile({
           onEffect={() => onTab('effects')}
           onComment={onComment}
         />
+        {compared && comparison?.toHash === file.hash && (
+          <ChangesOverlay viewer={viewer} changes={comparison.changes} chosen={change} />
+        )}
         {page && <EffectOverlay page={page} mayEdit={canEdit} />}
         {page && <PickLayer page={page} />}
         <ViewerToolbar viewer={viewer} effects={page} onComment={keys.start} />
@@ -510,9 +567,26 @@ function OpenFile({
           </div>
         )}
       </main>
-      <aside className="rp" aria-label={TAB_NAMES[tab]} data-testid="right-panel">
-        <TopBar onDownload={() => download(fileUrl(file, 'original'))} />
-        <div className="rp__tabs">
+      <aside
+        className="rp"
+        aria-label={compared ? 'Changes' : TAB_NAMES[tab]}
+        data-testid="right-panel"
+      >
+        <TopBar onDownload={() => download(fileUrl(file, 'original'))} onTell={tasks.onTell} />
+        {compared && (
+          <ChangesPanel
+            file={file}
+            viewer={viewer}
+            links={tasks.links}
+            code={compared.code}
+            comparison={comparison}
+            error={compareError}
+            chosen={change}
+            onChoose={setChange}
+            onClose={() => onTab('export')}
+          />
+        )}
+        <div className="rp__tabs" hidden={compared !== undefined}>
           <div className="tabs" role="tablist" aria-label="Panel">
             <button
               className="tab"
@@ -548,7 +622,7 @@ function OpenFile({
           </div>
           {viewer && <ZoomButton viewer={viewer} />}
         </div>
-        {tab === 'comments' && (
+        {!compared && tab === 'comments' && (
           <CommentsPanel
             comments={comments}
             shown={shown}
@@ -559,15 +633,16 @@ function OpenFile({
             onWrite={() => comments.write(version)}
           />
         )}
-        {tab === 'effects' &&
+        {!compared &&
+          tab === 'effects' &&
           (page ? (
             <EffectsPanel page={page} mayEdit={canEdit} exportUrl={exportUrl} onAdd={drop.pick} />
           ) : (
             <p className="ps__hint">Effects can be seen as soon as the layers are there.</p>
           ))}
         {/* An export goes on, and its settings stay, while somebody reads the comments. */}
-        <div className="rp__body" hidden={tab !== 'export'}>
-          <PsdPlaneSection key={file.id} psdId={file.id} name={file.name} />
+        <div className="rp__body" hidden={compared !== undefined || tab !== 'export'}>
+          <PsdPlaneSection psdId={file.id} name={file.name} tasks={tasks} />
           <PhotoshopSection psd={file} />
           {viewer && (
             <button

@@ -128,6 +128,25 @@ export const psdPastContents = pgTable(
   (table) => ({ key: primaryKey({ columns: [table.assetId, table.hash] }) }),
 );
 
+/**
+ * How the layers were in versions that are deleted, for tasks somebody took with one of them. It is
+ * in the database because everything else of the version is gone and cannot be made again.
+ */
+export const psdVersionLayers = pgTable(
+  'psd_version_layers',
+  {
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => psdAssets.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    /** Of the version. */
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    /** JSON as text, because names of layers may have signs in them that `jsonb` refuses. */
+    layers: text('layers'),
+  },
+  (table) => ({ key: primaryKey({ columns: [table.assetId, table.number] }) }),
+);
+
 /** Content that may have to leave the storage. It stays here until that is done. */
 export const psdUnusedContents = pgTable('psd_unused_contents', {
   hash: text('hash').primaryKey(),

@@ -1,9 +1,10 @@
 import { join } from 'node:path';
-import { and, desc, eq, isNotNull, isNull, inArray, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, inArray, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
 import { users } from '../../db/schema.js';
 import { StorageError } from '../../storage/index.js';
 import { assertMay, NotAllowedError, type Capability } from '../permissions/index.js';
+import { planeLinks } from '../plane/tables.js';
 import { isInSight } from '../projects/index.js';
 import { psdDesigns } from '../psd-designs/tables.js';
 import { runWorker, type WorkerLimits } from './run-worker.js';
@@ -14,6 +15,7 @@ import {
   psdLayers,
   psdPastContents,
   psdUnusedContents,
+  psdVersionLayers,
   psdVersions,
   type PsdAsset,
   type PsdVersion,
@@ -84,6 +86,8 @@ export type VersionsOptions = {
   versions: VersionLimits;
   log: { error: (...args: any[]) => void };
   now?: () => Date;
+  /** Everything about the layers of an original, as text. Nothing when it cannot be read. */
+  layersOf: (hash: string) => Promise<string | undefined>;
 };
 
 /** All versions of the files in the library. The newest accepted one is what everybody sees. */
@@ -371,6 +375,12 @@ export class PsdVersions {
         SELECT DISTINCT v.hash ${old}
           AND EXISTS (SELECT 1 FROM psd_links l WHERE l.asset_id = v.asset_id)`),
     );
+    const isTaken = this.mayBeTaken(ago(days * DAY_MS));
+    const taken = new Map<string, string | undefined>();
+    for (const { id, hash } of await this.db.execute<{ id: string; hash: string }>(
+      sql`SELECT v.id, v.hash ${old} AND NOT v.is_conflict AND ${isTaken}`,
+    ))
+      taken.set(id, await this.options.layersOf(hash));
     const count = await this.db.transaction(async (tx) => {
       const rows = await tx.execute<{ id: string }>(sql`SELECT v.id ${old} ORDER BY v.id FOR UPDATE OF v`);
       const ids = [...rows].map(({ id }) => id);
@@ -389,13 +399,19 @@ export class PsdVersions {
             or(isNotNull(psdVersions.expiresAt), notExists(open)),
           ),
         )
-        .returning({ assetId: psdVersions.assetId, hash: psdVersions.hash });
+        .returning();
       const past = new Map(
-        gone.map(({ hash, ...file }) => [
-          `${file.assetId} ${hash}`,
-          { ...file, hash, fingerprint: fingerprints.get(hash) },
+        gone.map(({ hash, assetId: id }) => [
+          `${id} ${hash}`,
+          { assetId: id, hash, fingerprint: fingerprints.get(hash) },
         ]),
       );
+      const kept = gone.filter(({ id }) => taken.has(id));
+      if (kept.length > 0)
+        await tx
+          .insert(psdVersionLayers)
+          .values(kept.map((version) => ({ ...version, layers: taken.get(version.id) })))
+          .onConflictDoNothing();
       for (const content of past.values())
         await tx
           .insert(psdPastContents)
@@ -409,8 +425,70 @@ export class PsdVersions {
       await this.leave(tx, gone.map(({ hash }) => hash));
       return gone.length;
     });
+    await this.db.execute(sql`
+      DELETE FROM psd_version_layers v
+      WHERE ${assetId ? sql`v.asset_id = ${assetId}` : sql`true`} AND NOT ${isTaken}`);
     await this.removeUnused();
     return count;
+  }
+
+  /**
+   * Whether somebody works with the version `v` for a task, or may turn out to do so. Plane is
+   * only asked now and then, so any version that was the newest one after the last answer may be
+   * the one a task was started with. So may one from shortly before, because Plane notes a start
+   * a little late. That is given up when it was replaced before `oldest`.
+   */
+  private mayBeTaken(oldest: string): SQL {
+    const next = sql`(
+      SELECT min(newer.created_at) FROM (
+        SELECT asset_id, number, created_at FROM psd_versions WHERE NOT is_conflict
+        UNION ALL SELECT asset_id, number, created_at FROM psd_version_layers
+      ) newer WHERE newer.asset_id = v.asset_id AND newer.number > v.number
+    )`;
+    return sql`EXISTS (
+      SELECT 1 FROM ${planeLinks} t WHERE t.psd_id = v.asset_id AND (
+        v.number IN (t.taken_version, t.replaced_version)
+        OR ${next} > greatest(
+          coalesce(t.checked_at - interval '1 hour', t.created_at), ${oldest}::timestamptz
+        )
+      )
+    )`;
+  }
+
+  /** The newest version that was there at this time, also when it is deleted by now. */
+  async numberAt(assetId: string, time: Date): Promise<number> {
+    const [found] = await this.db.execute<{ number: number }>(sql`
+      SELECT coalesce(
+        max(number) FILTER (WHERE created_at <= ${time.toISOString()}::timestamptz),
+        greatest(min(number) - 1, 1)
+      )::int AS number
+      FROM (
+        SELECT number, created_at FROM psd_versions WHERE asset_id = ${assetId} AND NOT is_conflict
+        UNION ALL SELECT number, created_at FROM psd_version_layers WHERE asset_id = ${assetId}
+      ) known`);
+    return found!.number;
+  }
+
+  /** The version of this number. Its `hash` is only there while its content is. */
+  async find(
+    assetId: string,
+    number: number,
+  ): Promise<{ hash: string } | { layers: string | null } | undefined> {
+    const [version] = await this.db
+      .select({ hash: psdVersions.hash })
+      .from(psdVersions)
+      .where(
+        and(
+          ...[eq(psdVersions.assetId, assetId), eq(psdVersions.number, number)],
+          eq(psdVersions.isConflict, false),
+        ),
+      );
+    if (version) return version;
+    const [left] = await this.db
+      .select({ layers: psdVersionLayers.layers })
+      .from(psdVersionLayers)
+      .where(and(eq(psdVersionLayers.assetId, assetId), eq(psdVersionLayers.number, number)));
+    return left;
   }
 
   /** Notes content that may not be needed any more, together with the change that caused it. */

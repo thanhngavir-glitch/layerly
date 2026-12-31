@@ -44,6 +44,8 @@ export type PsdFile = {
   openComments: number;
   /** Animated effects that lie on it. */
   effectCount: number;
+  /** Somebody has an older version for a task, and nobody told them about this one. */
+  isChangedForTask: boolean;
   role: Role;
 };
 export type FolderContent = {

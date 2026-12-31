@@ -34,6 +34,11 @@ export type PsdNode = {
   /** Mask, effects and opacity are in the pixels. Missing when nothing of the layer can be seen. */
   picture?: PsdPicture;
   /**
+   * Names the pixels of the layer itself, before mask, effects and opacity. Missing in files that
+   * were processed before it was made.
+   */
+  source?: string;
+  /**
    * The outline of the layer without its effects and opacity. Only there when other layers are
    * clipped to one whose picture has more in it than the layer itself.
    */

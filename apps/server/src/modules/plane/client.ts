@@ -49,6 +49,8 @@ export type CallProblem =
   | 'not_allowed'
   | 'not_found'
   | 'plane_busy'
+  /** This Plane is older than what it is asked for. */
+  | 'unsupported'
   | 'no_answer';
 type Problem = { problem: CallProblem };
 
@@ -63,6 +65,18 @@ const taskSchema = z.object({
   url: z.string(),
 });
 const tasksSchema = z.object({ tasks: z.array(taskSchema) });
+const personSchema = z.object({ id: z.string(), name: z.string() });
+const statusSchema = z.object({
+  state: z.string(),
+  stateGroup: z.string(),
+  startedAt: z.string().datetime({ offset: true }).nullable(),
+  startedBy: personSchema.nullable(),
+  assignees: z.array(personSchema),
+});
+/** Who does a task, and since when. */
+export type TaskStatus = z.infer<typeof statusSchema>;
+const commentSchema = z.object({ url: z.string(), mentioned: z.array(personSchema) });
+export type SentComment = z.infer<typeof commentSchema>;
 const linkSchema = z.object({ id: z.string().regex(UUID), task: taskSchema });
 
 /** Nothing when no answer arrives that can be read. */
@@ -109,6 +123,8 @@ function problemOf(answer: { status: number; body: unknown } | undefined): CallP
     }
     case 404:
       return 'not_found';
+    case 405:
+      return 'unsupported';
     case 429:
       return 'plane_busy';
     default:
@@ -163,6 +179,51 @@ export async function sendLink(
   if (answer?.status !== 200) return { problem: problemOf(answer), isAfterLoss };
   const { id, task } = answer.body as z.infer<typeof linkSchema>;
   return { linkId: id, task };
+}
+
+/** An address that an older Plane does not have gives another 404 than a link that is not there. */
+function newerProblemOf(answer: Parameters<typeof problemOf>[0]): CallProblem {
+  const code = (answer?.body as { error?: unknown } | null | undefined)?.error;
+  return answer?.status === 404 && code !== 'not_found' ? 'unsupported' : problemOf(answer);
+}
+
+/** How far the task of a link is. */
+export async function readStatus(user: PlaneUser, linkId: string): Promise<TaskStatus | Problem> {
+  const answer = await ask(user, 'GET', `links/${encodeURIComponent(linkId)}/`);
+  const parsed =
+    answer?.status === 200 ? z.object({ task: statusSchema }).safeParse(answer.body) : undefined;
+  return parsed?.success ? parsed.data.task : { problem: newerProblemOf(answer) };
+}
+
+export type SentChanges = {
+  /** Plane writes one comment for it, however often it arrives. */
+  id: string;
+  url: string;
+  name: string;
+  fromVersion: number;
+  toVersion: number;
+  note: string;
+  changes: { kind: string; layer: string; detail: string }[];
+  more: number;
+};
+
+/** Sends what changed as a comment, and once more when the answer gets lost, like `sendLink`. */
+export async function sendChanges(
+  user: PlaneUser,
+  linkId: string,
+  changes: SentChanges,
+): Promise<SentComment | (Problem & { isAfterLoss: boolean })> {
+  const send = async () => {
+    const body = { ...changes, name: linkName(changes.name) };
+    const answer = await ask(user, 'POST', `links/${encodeURIComponent(linkId)}/changes/`, body);
+    if (answer && answer.status !== 200 && answer.status !== 201)
+      return { problem: newerProblemOf(answer) };
+    const parsed = commentSchema.safeParse(answer?.body);
+    return parsed.success ? parsed.data : undefined;
+  };
+  const first = await send();
+  const answer = first ?? (await send()) ?? { problem: 'no_answer' as const };
+  return 'problem' in answer ? { ...answer, isAfterLoss: !first } : answer;
 }
 
 /** Nothing when the link is gone, whether this call removed it or it was gone before. */

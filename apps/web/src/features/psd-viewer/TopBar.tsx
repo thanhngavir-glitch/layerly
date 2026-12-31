@@ -5,7 +5,14 @@ import { Icon } from '../../ui/Icon.js';
 import { toggleMenu } from '../../ui/Menu.js';
 
 /** The account of the person and the file as it was uploaded, at the top of the right panel. */
-export function TopBar({ onDownload }: { onDownload: () => void }) {
+export function TopBar({
+  onDownload,
+  onTell,
+}: {
+  onDownload: () => void;
+  /** While somebody has an older version for a task and was not told about this one. */
+  onTell?: () => void;
+}) {
   const user = useAppStore((state) => state.user)!;
   return (
     <div className="rp__top">
@@ -23,8 +30,18 @@ export function TopBar({ onDownload }: { onDownload: () => void }) {
         <Avatar name={user.name} color={personColor(user.id)} />
         <Icon name="chevron-down" className="i--sm" />
       </button>
+      {onTell && (
+        <button
+          className="btn btn--primary rp__share"
+          type="button"
+          data-tip="Tell the developer what changed"
+          onClick={onTell}
+        >
+          Change
+        </button>
+      )}
       <button
-        className="btn btn--primary rp__share"
+        className={`btn btn--${onTell ? 'secondary' : 'primary'} rp__share`}
         type="button"
         data-tip="Download the original file"
         onClick={onDownload}

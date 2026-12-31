@@ -53,6 +53,8 @@ Mỗi tài khoản có một vai trò. Admin chọn ở cột **Role** của tra
 | Xem và export hiệu ứng động                                  | có              | có       | có       | có      | có      |
 | Xem, tải về, xuất ảnh, đưa layer PSD vào file thiết kế       | có              | có       | có       | có      | có      |
 | Chọn phiên bản PSD để giữ, các bản khác bị xóa sau 3 ngày    | có              | có       | có       |         |         |
+| Báo developer có thay đổi (**Change**)                       | có              | có       | có       |         | có      |
+| Báo đã thay hình xong (**Replaced**)                         | có              | có       | có       | có      | có      |
 | Trang **Reviews**                                            | có              | có       | có       |         |         |
 
 Ai cũng sửa và xóa được lời của chính mình. Không bỏ được vai trò Admin của admin cuối cùng.
@@ -177,7 +179,7 @@ Cần biết:
 
 **Phiên bản cũ**
 
-Bấm **Versions** ở menu của file để xem ai lưu bản nào, lúc nào, so ảnh với bản mới nhất, tải về hoặc khôi phục. Khôi phục tạo một bản mới giống bản cũ, và cũng xuống máy của mọi người đã nối. Thay file bằng **Replace** cũng giữ bản trước. Kho giữ 20 bản gần nhất trong 90 ngày, và giữ thêm bản còn góp ý chưa xong; người vận hành đổi được, xem [infra/README.md](../infra/README.md#kho-psd).
+Bấm **Versions** ở menu của file để xem ai lưu bản nào, lúc nào, so ảnh với bản mới nhất, tải về hoặc khôi phục. Khôi phục tạo một bản mới giống bản cũ, và cũng xuống máy của mọi người đã nối. Thay file bằng **Replace** cũng giữ bản trước. Kho giữ 20 bản gần nhất trong 90 ngày, và giữ thêm bản còn góp ý chưa xong; người vận hành đổi được, xem [infra/README.md](../infra/README.md#kho-psd). Khi bản mà developer đang làm bị xóa, app vẫn giữ danh sách layer của nó để so sánh, chỉ không còn ảnh cũ.
 
 **Chọn một phiên bản, xóa các bản còn lại**
 
@@ -221,6 +223,25 @@ Mở PSD là thấy góp ý ghim ngay trên ảnh, và đọc, trả lời, đá
 - Bản còn góp ý chưa xong không bị dọn khi quá hạn 20 bản/90 ngày, nhưng vẫn bị xóa khi có người chọn bản khác. Bản chỉ còn góp ý đã xong thì được dọn như thường, cùng các góp ý đó.
 
 **Reviews** ở thanh trái (Admin, Boss, Lead) liệt kê các bản vừa được lưu trong toàn kho, mới nhất ở trên. Nhãn **New** là bản của người khác từ sau lần bạn xem trước. Tab **With unresolved comments** chỉ hiện bản còn việc phải sửa. Bấm một dòng thì mở chính file đó; bản cũ không còn góp ý chưa xong thì mở ở trang riêng. Tab **Waiting for a pick** liệt kê các file có bản cũ chưa ai chọn và dung lượng chúng chiếm, nặng nhất ở trên.
+
+### Báo cho developer khi PSD đổi
+
+Cần nối Plane trước ở trang **Plugins** (Admin), và Plane phải là bản có tính năng này. Với Plane cũ hơn, phần này không hiện, mọi thứ khác vẫn chạy.
+
+1. Mở PSD, ở mục **Plane task** bên phải bấm nút mắt xích rồi chọn task. Một PSD nối được nhiều task, mỗi task theo dõi riêng.
+2. Developer chuyển task sang trạng thái đang làm trong Plane. Trên PSD hiện **Taken by …** cùng số phiên bản lúc bắt đầu. Task có người làm từ trước khi nối thì tính bản lúc nối.
+3. Lưu bản mới. Nút **Change** hiện ở đầu cột phải, ở mục **Plane task**, và trên thẻ của file trong folder.
+4. Bấm **Change**. Hộp đã điền sẵn ai được báo và danh sách thay đổi. Muốn nhắn thêm thì gõ một dòng, rồi Enter hoặc **Send to Plane**. App viết một comment vào task và nhắc tên người đang làm. Bấm hai lần hay rớt mạng cũng chỉ có một comment.
+5. Developer mở link trong comment: các chỗ đổi có khung màu trên ảnh, danh sách nằm bên phải. Bấm một dòng để tới đúng layer và xem hình trước, sau. **Download changed pictures** tải một file zip chỉ gồm hình mới và hình đã đổi.
+6. Thay xong, developer bấm **Replaced**. Mọi người thấy **Replaced by …**. Trạng thái task trong Plane không đổi. Lần sau PSD đổi, danh sách chỉ tính từ bản này.
+
+Lưu ý:
+
+- Lưu lại mà không đổi gì thì app ghi **No visible changes**; khi đó cần viết một dòng mới gửi được. Đổi tên layer, đổi thứ tự layer không được liệt kê.
+- File được tool ghi lại từ đầu vẫn so được, dù số hiệu layer đổi hết. Khi phần lớn file là mới, dòng đầu ghi **Most of the file is new**, và mỗi popup mới hoặc bị bỏ là một dòng.
+- Danh sách luôn tính từ bản developer đang có, không phải từ lần báo trước.
+- Task bị hủy (Cancelled) thì không có **Change**. Mở lại task thì app nhớ bản cũ.
+- App hỏi Plane tối đa một lần mỗi phút cho mỗi task, và hỏi ngay khi có bản mới. Plane không trả lời thì trang vẫn dùng thông tin gần nhất.
 
 ### Đặt hiệu ứng động lên PSD
 

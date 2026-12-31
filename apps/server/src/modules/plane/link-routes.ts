@@ -1,18 +1,23 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { User } from '../../db/schema.js';
+import { NotAllowedError, type roleFor } from '../permissions/index.js';
 import type { PsdLibrary } from '../psd-library/index.js';
+import type { PsdAsset } from '../psd-library/tables.js';
 import { listProjects, listTasks, removeLink, UUID, type CallProblem } from './client.js';
 import type { PlaneConnection } from './connection.js';
 import { PRIVATE_NAME, type LinkNames } from './link-names.js';
 import type { LinkTarget, PlaneLink, PlaneLinks } from './links.js';
 import type { PlaneModuleOptions } from './index.js';
+import { inUse, isCancelled, type PlaneWork } from './work.js';
 
 type Options = Pick<PlaneModuleOptions, 'requireUser' | 'requireFile' | 'files'> & {
   connection: PlaneConnection;
   links: PlaneLinks;
   names: LinkNames;
   library: PsdLibrary;
+  work: PlaneWork;
+  roleFor: typeof roleFor;
 };
 
 const CODE = /^[a-z0-9]{6}$/;
@@ -23,8 +28,12 @@ const taskFields = {
 };
 const sceneSchema = z.object({ ...taskFields, nodeId: z.string().min(1), name: z.string() });
 const psdSchema = z.object(taskFields);
+const VERSION = z.number().int().positive();
+const changeSchema = z.object({ toVersion: VERSION, note: z.string().trim().max(2000).default('') });
+const replacedSchema = z.object({ version: VERSION });
 
 const UNCONFIRMED = 'Plane has not confirmed this link. Link it again or remove it.';
+const NOT_TAKEN = 'Nobody works on this task in Plane.';
 const NOT_FOUND = 'Plane does not have this, or you cannot see it.';
 
 /** None of them is 401: the web app takes every 401 as "signed out". */
@@ -49,6 +58,7 @@ function refusal(
     not_allowed: [403, 'You do not have the right to do this in Plane.'],
     not_found: [404, NOT_FOUND],
     plane_busy: [429, 'Plane is busy. Try again in a minute.'],
+    unsupported: [409, 'This Plane is too old for that. Ask an admin to update it.'],
     no_answer: [502, 'Plane did not answer. Try again in a moment.'],
     unconfirmed: [502, UNCONFIRMED],
   };
@@ -70,7 +80,7 @@ const present = (link: PlaneLink) => ({
 
 export function registerPlaneLinkRoutes(
   app: FastifyInstance,
-  { connection, links, names, files, library, requireUser, requireFile }: Options,
+  { connection, links, names, files, library, work, roleFor, requireUser, requireFile }: Options,
 ): void {
   const fail = (reply: FastifyReply, problem: CallProblem | 'unconfirmed', user: User) => {
     const [status, message] = refusal(problem, user.name);
@@ -176,10 +186,29 @@ export function registerPlaneLinkRoutes(
     if (now && now.isPrivate !== file.isPrivate) names.renew(file.id, user.name, request);
     return answer;
   });
+  /** What Plane said last about each task goes with its link. Plane is not asked here. */
+  const listOfPsd = async ({ id }: PsdAsset, user: User) => {
+    const current = await connection.current();
+    if (!current) return { isConnected: false, links: [] };
+    const found = await links.of({ psdId: id }, current.workspaceId);
+    const known = await work.of(found, user);
+    return {
+      isConnected: true,
+      links: found.map((each) => ({ ...present(each), work: known.get(each.code) ?? null })),
+    };
+  };
   app.get('/api/psds/:psdId/plane-links', async (request, reply) => {
-    if (!(await requireUser(request, reply))) return reply;
-    const asset = await requirePsd(request, reply);
-    return asset ? list({ psdId: asset.id }) : reply;
+    const user = await requireUser(request, reply);
+    const asset = user && (await requirePsd(request, reply));
+    return asset ? listOfPsd(asset, user) : reply;
+  });
+  /** Takes as long as Plane does, so no page waits for it. */
+  app.post('/api/psds/:psdId/plane-links/refresh', async (request, reply) => {
+    const user = await requireUser(request, reply);
+    const asset = user && (await requirePsd(request, reply));
+    if (!asset) return reply;
+    await work.refresh(asset, user);
+    return listOfPsd(asset, user);
   });
   app.post('/api/psds/:psdId/plane-links', async (request, reply) => {
     const user = await requireUser(request, reply);
@@ -218,6 +247,79 @@ export function registerPlaneLinkRoutes(
     const left = linkId ? await removeLink(plane, linkId) : undefined;
     if (left) return fail(reply, left.problem, user);
     await links.delete(code);
+    return { ok: true };
+  });
+
+  // ---- What changed since somebody took the PSD for a task
+
+  /** The link of a PSD, if somebody works with that PSD for its task. */
+  const requireTaken = async (request: FastifyRequest, reply: FastifyReply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return undefined;
+    const { code } = request.params as { code: string };
+    const found = await findFor(user, code);
+    const asset = found?.psdId ? await library.get(found.psdId) : undefined;
+    const role = asset && roleFor(user, { id: asset.projectId });
+    if (!found || !asset || !role) {
+      await refuse(reply, 404, 'not_found', 'This link does not exist any more.');
+      return undefined;
+    }
+    if (inUse(found) !== undefined) return { user, link: found, asset, role };
+    await refuse(reply, 409, 'not_taken', NOT_TAKEN);
+    return undefined;
+  };
+  const changesOf = async (reply: FastifyReply, asset: PsdAsset, found: PlaneLink, from?: number) => {
+    if (asset.status === 'ready' || asset.status === 'failed')
+      return work.compare(asset, found, from);
+    await refuse(reply, 409, 'not_ready', 'This version is still being read. Try again in a moment.');
+    return undefined;
+  };
+
+  app.get<{ Querystring: { from?: unknown } }>(
+    '/api/plane-links/:code/changes',
+    async (request, reply) => {
+      const access = await requireTaken(request, reply);
+      if (!access) return reply;
+      const from = VERSION.safeParse(Number(request.query.from)).data;
+      return (await changesOf(reply, access.asset, access.link, from)) ?? reply;
+    },
+  );
+  app.post('/api/plane-links/:code/changes', async (request, reply) => {
+    const access = await requireTaken(request, reply);
+    if (!access) return reply;
+    const { user, link: found, asset, role } = access;
+    if (role !== 'editor') throw new NotAllowedError('writeLibrary');
+    if (isCancelled(found)) return refuse(reply, 409, 'not_taken', NOT_TAKEN);
+    const body = changeSchema.safeParse(request.body);
+    if (!body.success) return refuse(reply, 400, 'invalid_request');
+    const { toVersion, note } = body.data;
+    if (toVersion !== asset.version || inUse(found)! >= toVersion)
+      return refuse(reply, 409, 'changed', 'This changed in the meantime. Look at it again.');
+    const current = await requirePlane(reply);
+    if (!current) return reply;
+    if (found.workspaceId !== current.workspaceId || !found.planeLinkId)
+      return fail(reply, 'unconfirmed', user);
+    const comparison = await changesOf(reply, asset, found);
+    if (!comparison) return reply;
+    if (comparison.changes.length === 0 && !note)
+      return refuse(reply, 400, 'nothing_to_send', 'Write what the developer should know.');
+    const plane = { ...current, userName: user.name };
+    const address = links.addressOf(found.code, request);
+    const answer = await work.send(plane, asset, found, comparison, note, address);
+    return 'problem' in answer
+      ? fail(reply, answer.problem, user)
+      : { told: answer.mentioned.map(({ name }) => name) };
+  });
+  app.post('/api/plane-links/:code/replaced', async (request, reply) => {
+    const access = await requireTaken(request, reply);
+    if (!access) return reply;
+    const { user, link: found, asset } = access;
+    const body = replacedSchema.safeParse(request.body);
+    if (!body.success) return refuse(reply, 400, 'invalid_request');
+    const { version } = body.data;
+    if (!(await library.versions.find(asset.id, version)))
+      return refuse(reply, 404, 'not_found', 'This version is not there any more.');
+    await work.replace(asset, found, version, user.id);
     return { ok: true };
   });
 
