@@ -228,11 +228,11 @@ Mở PSD là thấy góp ý ghim ngay trên ảnh, và đọc, trả lời, đá
 
 Cần nối Plane trước ở trang **Plugins** (Admin), và Plane phải là bản có tính năng này. Với Plane cũ hơn, phần này không hiện, mọi thứ khác vẫn chạy.
 
-1. Mở PSD, ở mục **Plane task** bên phải bấm nút mắt xích rồi chọn task. Một PSD nối được nhiều task, mỗi task theo dõi riêng.
+1. Mở PSD, ở mục **Plane task** bên phải bấm nút mắt xích rồi chọn task. Một PSD nối được nhiều task, mỗi task theo dõi riêng. Nối với task thiết kế cũng được: nếu task đó chặn (blocks) task ghép của developer thì app theo dõi và báo vào task ghép. Hai liên kết cùng dẫn tới một task ghép chỉ tính một lần.
 2. Developer chuyển task sang trạng thái đang làm trong Plane. Trên PSD hiện **Taken by …** cùng số phiên bản lúc bắt đầu. Task có người làm từ trước khi nối thì tính bản lúc nối.
-3. Lưu bản mới. Nút **Change** hiện ở đầu cột phải, ở mục **Plane task**, và trên thẻ của file trong folder.
-4. Bấm **Change**. Hộp đã điền sẵn ai được báo và danh sách thay đổi. Muốn nhắn thêm thì gõ một dòng, rồi Enter hoặc **Send to Plane**. App viết một comment vào task và nhắc tên người đang làm. Bấm hai lần hay rớt mạng cũng chỉ có một comment.
-5. Developer mở link trong comment: các chỗ đổi có khung màu trên ảnh, danh sách nằm bên phải. Bấm một dòng để tới đúng layer và xem hình trước, sau. **Download changed pictures** tải một file zip chỉ gồm hình mới và hình đã đổi.
+3. Lưu bản mới. Nút **Change** hiện ở đầu cột phải, ở mục **Plane task**, và trên thẻ của file trong folder. Không có ai khác để báo thì không có nút này.
+4. Bấm **Change**. Hộp ghi rõ comment vào task nào, ai được báo, và liệt kê thay đổi theo folder ngoài cùng, kèm hình trước và sau. Lúc đầu chưa chọn gì: đánh dấu từng dòng, cả folder, hoặc **Select all**. Muốn nhắn thêm thì gõ một dòng, rồi Enter hoặc **Send to Plane**. App viết một comment chỉ gồm các dòng đã chọn và nhắc tên người đang làm. Mỗi phiên bản chỉ gửi được một lần. Bấm hai lần hay rớt mạng cũng chỉ có một comment.
+5. Developer mở link trong comment: các chỗ đổi có khung màu trên ảnh, danh sách nằm bên phải. Bấm một dòng để tới đúng layer và xem hình trước, sau. Chỉ những thay đổi đã được chọn hiện ra; dòng **… other changes were not sent** có nút **Show all** để xem hết. **Download changed pictures** tải một file zip gồm hình mới và hình đã đổi của các dòng đang hiện.
 6. Thay xong, developer bấm **Replaced**. Mọi người thấy **Replaced by …**. Trạng thái task trong Plane không đổi. Lần sau PSD đổi, danh sách chỉ tính từ bản này.
 
 Lưu ý:
