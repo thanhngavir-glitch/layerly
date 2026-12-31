@@ -1,7 +1,12 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Browser } from '@playwright/test';
-import { fakePlane, PLANE_KEY, planePerson } from '../../apps/server/src/tests/fake-plane.js';
+import {
+  fakePlane,
+  PLANE_KEY,
+  planePerson,
+  type PlaneTask,
+} from '../../apps/server/src/tests/fake-plane.js';
 import { makeText, type MadeLayer } from '../../packages/engine/io/psd/src/samples.js';
 import { expect, test, type Person } from './app.js';
 import {
@@ -67,10 +72,45 @@ const shop = ({
   ),
 ];
 
+/** Five folders with eight pictures each, all of them drawn anew in the next version. */
+const bazaar = (isNext: boolean): MadeLayer[] => [
+  box('Background', 0, 0, 640, 400, [44, 40, 66, 255], { id: 1 }),
+  ...Array.from({ length: 20 }, (_, index) =>
+    box(`Lamp ${index}`, index * 32, 390, 8, 8, round(GOLD, 8), { id: 100 + index }),
+  ),
+  ...['Header', 'Rewards', 'Goods', 'Tabs', 'Footer'].map((name, row) => ({
+    ...{ id: 10 + row * 10, name },
+    children: [
+      'ic_arrow',
+      'ic_lock',
+      'btn_buy',
+      'bg_card',
+      'ic_coin',
+      'ic_bag',
+      'frame',
+      'tag',
+    ].map((layer, column) => {
+      const color = [60 + row * 45, 70 + column * 22, isNext ? 230 : 90, 255] as const;
+      const paint = [arrow(color, isNext), round(color, 64), color][column % 3]!;
+      const place = [12 + column * 78, 6 + row * 76, 64, 64] as const;
+      return box(`${layer}_${row + 1}`, ...place, paint, { id: 11 + row * 10 + column });
+    }),
+  })),
+];
+/** Points to the right, and to the left in the next version. */
+const arrow =
+  (color: readonly [number, number, number, number], isLeft: boolean) => (x: number, y: number) =>
+    Math.abs(y - 31.5) <= (isLeft ? x : 63 - x) / 2 + 0.5 ? color : CLEAR;
+
 const section = ({ page }: Person) => page.getByRole('region', { name: 'Plane task' });
 const panel = ({ page }: Person) => page.getByTestId('right-panel');
 const dialog = ({ page }: Person) =>
   page.getByRole('dialog', { name: 'Tell the developer what changed' });
+/** The tick box of a change, or of a whole folder. */
+const tick = (person: Person, name: string) =>
+  dialog(person).getByRole('checkbox', { name, exact: false });
+const sendButton = (person: Person) =>
+  dialog(person).getByRole('button', { name: 'Send to Plane' });
 /** The one at the top of the page, not the one next to the task. */
 const changeButton = ({ page }: Person) =>
   page.locator('.rp__top').getByRole('button', { name: 'Change', exact: true });
@@ -195,17 +235,32 @@ test.describe('telling the developer what changed', () => {
     await shoot(anna, '2-change-button');
 
     await changeButton(anna).click();
-    await expect(dialog(anna)).toContainText('Dung will be told.');
-    await expect(dialog(anna)).toContainText('Version 1 → 2, 5 changes');
-    await expect(dialog(anna).getByRole('listitem')).toHaveText([
-      'TextBig shop“Shop” → “Big shop”',
-      'PicturePopup / Nút Mua',
-      'AddedPopup / Star60 × 60 at x 180, y 130',
-      'RemovedPopup / Old badge',
-      'MovedPopup / Gemx 380, y 120 → x 400, y 120',
+    await expect(dialog(anna)).toContainText(
+      'The comment goes to EX-42 Design the shop screen. Dung will be told.',
+    );
+    await expect(dialog(anna)).toContainText('Version 1 → 2 · 0 of 5 chosen');
+    const textsIn = (folder: string) =>
+      dialog(anna)
+        .getByRole('group', { name: folder })
+        .getByRole('listitem')
+        .locator('.change-kind, .change-text');
+    await expect(textsIn('Not in a folder')).toHaveText(['Text', 'Big shop“Shop” → “Big shop”']);
+    await expect(textsIn('Popup')).toHaveText([
+      ...['Picture', 'Nút Mua', 'Added', 'Star60 × 60 at x 180, y 130'],
+      ...['Removed', 'Old badge', 'Moved', 'Gemx 380, y 120 → x 400, y 120'],
     ]);
     const note = dialog(anna).getByLabel('What should the developer know?');
     await expect(note).toBeFocused();
+    await expect(sendButton(anna)).toBeDisabled();
+    await tick(anna, 'Popup').click();
+    await expect(dialog(anna)).toContainText('4 of 5 chosen');
+    await tick(anna, 'Star').click();
+    await tick(anna, 'Gem').click();
+    await tick(anna, 'Big shop').click();
+    await expect(dialog(anna)).toContainText('3 of 5 chosen');
+    expect(
+      await tick(anna, 'Popup').evaluate((each) => (each as HTMLInputElement).indeterminate),
+    ).toBe(true);
     await note.fill('The button is green now');
     await shoot(anna, '3-dialog');
     await note.press('Enter');
@@ -215,8 +270,11 @@ test.describe('telling the developer what changed', () => {
     expect(plane.comments).toHaveLength(1);
     expect(comment).toMatchObject({
       ...{ author: 'Anna', fromVersion: 1, toVersion: 2, note: 'The button is green now' },
-      mentioned: [{ name: 'Dung' }],
+      ...{ mentioned: [{ name: 'Dung' }], more: 0 },
     });
+    expect(comment!.changes.map(({ layer }) => layer)).toEqual([
+      ...['Big shop', 'Popup / Nút Mua', 'Popup / Old badge'],
+    ]);
     await expect(
       section(anna).getByRole('link', { name: 'Sent to Plane · just now' }),
     ).toHaveAttribute(
@@ -230,9 +288,9 @@ test.describe('telling the developer what changed', () => {
     await expect(dung.page).toHaveURL(/\/psd\/[\w-]+\?changes=\w+&from=1$/);
     await layersAreDrawn(dung);
     await expect(panel(dung)).toContainText('Version 1 → 2');
-    await expect(lines(dung)).toHaveCount(5);
+    await expect(lines(dung)).toHaveCount(3);
     // All but the removed layer, which only has a box while it is chosen.
-    await expect(marks(dung)).toHaveCount(4);
+    await expect(marks(dung)).toHaveCount(2);
     await expect(changeButton(dung)).toHaveCount(0);
 
     const pictures = panel(dung).locator('.changes__pictures img');
@@ -240,8 +298,8 @@ test.describe('telling the developer what changed', () => {
       pictures.evaluateAll((all) =>
         all.map((each) => (each as HTMLImageElement).naturalWidth > 0 && each.getAttribute('alt')),
       );
-    await lines(dung).nth(3).getByRole('button').click();
-    await expect(marks(dung)).toHaveCount(5);
+    await lines(dung).nth(2).getByRole('button').click();
+    await expect(marks(dung)).toHaveCount(3);
     await expect.poll(areLoaded).toEqual(['Before']);
     await lines(dung).nth(1).getByRole('button').click();
     await expect.poll(areLoaded).toEqual(['Before', 'After']);
@@ -253,19 +311,21 @@ test.describe('telling the developer what changed', () => {
     );
     expect(name).toBe('Shop v2 changes.zip');
     const files = unzip(bytes);
-    expect([...files.keys()].sort()).toEqual([
-      'Big shop.png',
-      'Popup/Nút Mua.png',
-      'Popup/Star.png',
-    ]);
+    expect([...files.keys()].sort()).toEqual(['Big shop.png', 'Popup/Nút Mua.png']);
     expect(pngAt(files.get('Popup/Nút Mua.png')!).at(100, 20)).toEqual([...GREEN]);
+
+    await expect(panel(dung)).toContainText('2 other changes were not sent');
+    await panel(dung).getByRole('button', { name: 'Show all' }).click();
+    await expect(lines(dung)).toHaveCount(5);
+    await expect(marks(dung)).toHaveCount(4);
+    await panel(dung).getByRole('button', { name: 'Hide', exact: true }).click();
 
     await panel(dung).getByRole('button', { name: 'Replaced' }).click();
     await expect(panel(dung).getByRole('status')).toHaveText(
       'Replaced by Dung · version 2 · just now',
     );
     // What was just done stays on the page.
-    await expect(lines(dung)).toHaveCount(5);
+    await expect(lines(dung)).toHaveCount(3);
     await expect(section(anna)).toContainText('Replaced by Dung · version 2 · just now');
     await expect(section(anna).getByRole('button', { name: 'See changes' })).toHaveCount(0);
     await shoot(dung, '5-replaced');
@@ -276,9 +336,10 @@ test.describe('telling the developer what changed', () => {
     const chip = card(anna, 'Shop.psd').getByRole('button', { name: 'Change', exact: true });
     await expect(chip).toBeVisible({ timeout: 20_000 });
     await chip.click();
-    await expect(dialog(anna)).toContainText('Version 2 → 3, 1 change');
+    await expect(dialog(anna)).toContainText('Version 2 → 3 · 0 of 1 chosen');
     await expect(anna.page).toHaveURL(`${team}/psd/${id}`);
-    await dialog(anna).getByRole('button', { name: 'Send to Plane' }).click();
+    await tick(anna, 'Nút Mua').click();
+    await sendButton(anna).click();
     await expect(dialog(anna)).toHaveCount(0);
     await expect(changeButton(anna)).toHaveCount(0);
     expect(plane.comments.map(({ fromVersion, toVersion }) => [fromVersion, toVersion])).toEqual([
@@ -312,7 +373,7 @@ test.describe('telling the developer what changed', () => {
     await save(anna, id, [...shop({}).slice(0, -1), { ...shop({}).at(-1)!, nameSource: 'lyr ' }]);
     await section(anna).getByRole('button', { name: 'Change', exact: true }).click();
     await expect(dialog(anna)).toContainText('No visible changes.');
-    const send = dialog(anna).getByRole('button', { name: 'Send to Plane' });
+    const send = sendButton(anna);
     await expect(send).toBeDisabled();
     await dialog(anna).getByLabel('What should the developer know?').fill('Only saved again');
 
@@ -344,12 +405,14 @@ test.describe('telling the developer what changed', () => {
     await expect(section(anna)).toContainText('Taken by Dung');
     await save(anna, id, tiles(200));
     await changeButton(anna).click({ timeout: 20_000 });
-    await expect(dialog(anna)).toContainText('Version 1 → 2, 301 changes');
+    await expect(dialog(anna)).toContainText('Version 1 → 2 · 0 of 301 chosen');
     await expect(dialog(anna).getByRole('listitem').first()).toHaveText(
       'FileMost of the file is new300 of 300 layers',
     );
+    await dialog(anna).getByRole('button', { name: 'Select all' }).click();
+    await expect(dialog(anna)).toContainText('301 of 301 chosen');
     await expect(dialog(anna)).toContainText('The comment names the first 50 and links to all.');
-    const send = dialog(anna).getByRole('button', { name: 'Send to Plane' });
+    const send = sendButton(anna);
     await expect(send).toBeInViewport({ ratio: 1 });
     await shoot(anna, 'many-dialog');
     await send.click();
@@ -364,5 +427,78 @@ test.describe('telling the developer what changed', () => {
     await expect.poll(() => anna.selected()).toEqual(['Tile 0']);
     await shoot(anna, 'many-marked');
     await anna.page.goto('about:blank');
+  });
+
+  test('a few of many changes go to whoever goes on from a design task', async ({ visit }) => {
+    const [design, build] = plane.tasks as [PlaneTask, PlaneTask];
+    Object.assign(design, { state: 'Done', stateGroup: 'completed', blocks: [build.key] });
+    Object.assign(design, { startedBy: planePerson('Anna'), assignees: [planePerson('Anna')] });
+    build.name = 'Build the shop screen';
+    build.assignees = [planePerson('Dung')];
+    plane.start('Dung', new Date(), build.key);
+    plane.comments.length = 0;
+    const anna = await signedIn(visit, 'Anna');
+    await anna.page.setViewportSize({ width: 1440, height: 900 });
+    const folder = (await made(anna, '/projects', { name: 'Shops' })) as Folder;
+    const id = await openInViewer(anna, folder, psd('Bazaar.psd', bazaar(false), 640, 400));
+    await linkTo(anna, design.key);
+    await expect(section(anna)).toContainText(`${build.key} in Plane: In Progress`);
+    await save(anna, id, bazaar(true));
+    await changeButton(anna).click({ timeout: 20_000 });
+    await expect(dialog(anna)).toContainText(
+      `The comment goes to ${build.key} Build the shop screen. Dung will be told.`,
+    );
+    await expect(dialog(anna)).toContainText('0 of 40 chosen');
+    await expect(dialog(anna).getByRole('group')).toHaveCount(5);
+    const arePicturesLoaded = () =>
+      dialog(anna)
+        .getByRole('group')
+        .first()
+        .locator('img')
+        .evaluateAll((all) => all.every((each) => (each as HTMLImageElement).naturalWidth > 0));
+    await expect.poll(arePicturesLoaded).toBe(true);
+    await shoot(anna, 'many-folders-nothing-chosen');
+
+    // Without a mouse.
+    await tick(anna, 'ic_arrow_5').focus();
+    await anna.press('Space');
+    await anna.press('Enter');
+    await expect(dialog(anna)).toContainText('1 of 40 chosen');
+    await tick(anna, 'Rewards').click();
+    await dialog(anna).getByLabel('What should the developer know?').fill('The arrow is new');
+    await expect(dialog(anna)).toContainText('9 of 40 chosen');
+    await shoot(anna, 'many-folders-some-chosen');
+    await anna.page.setViewportSize({ width: 1100, height: 700 });
+    await tick(anna, 'Rewards').scrollIntoViewIfNeeded();
+    for (const part of [sendButton(anna), dialog(anna).getByRole('button', { name: 'Clear' })])
+      await expect(part).toBeInViewport({ ratio: 1 });
+    await shoot(anna, 'many-folders-small-window');
+    await sendButton(anna).click();
+    await expect(dialog(anna)).toHaveCount(0);
+    await expect(changeButton(anna)).toHaveCount(0);
+    expect(plane.comments).toMatchObject([
+      { taskId: build.id, more: 0, changes: { length: 9 }, note: 'The arrow is new' },
+    ]);
+
+    const dung = await visit({ path: plane.comments[0]!.url });
+    await dung.page.setViewportSize({ width: 1440, height: 900 });
+    await logIn(dung, 'Dung');
+    await layersAreDrawn(dung);
+    await expect(panel(dung).getByRole('heading')).toHaveText(`Changes for ${build.key}`);
+    await expect(lines(dung)).toHaveCount(9);
+    await expect(marks(dung)).toHaveCount(9);
+    await lines(dung).first().getByRole('button').click();
+    await expect
+      .poll(() =>
+        panel(dung)
+          .locator('.changes__pictures img')
+          .evaluateAll((all) => all.map((each) => (each as HTMLImageElement).naturalWidth)),
+      )
+      .toEqual([64, 64]);
+    await shoot(dung, 'panel-only-sent');
+    await panel(dung).getByRole('button', { name: 'Show all' }).click();
+    await expect(lines(dung)).toHaveCount(40);
+    await shoot(dung, 'panel-all');
+    for (const person of [anna, dung]) await person.page.goto('about:blank');
   });
 });
