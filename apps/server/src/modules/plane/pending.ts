@@ -1,40 +1,46 @@
-import { and, eq, gt, inArray, isNotNull, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, isNotNull, type SQL } from 'drizzle-orm';
 import type { Database } from '../../db/index.js';
 import { psdAssets } from '../psd-library/tables.js';
 import { planeChanges, planeConnection, planeLinks } from './tables.js';
-
-/** The version that whoever does the task has. Empty while nobody does it. */
-export const versionInUse = sql<number | null>`CASE
-  WHEN ${planeLinks.takenVersion} IS NULL THEN NULL
-  WHEN ${planeLinks.replacedAt} > ${planeLinks.takenAt} THEN ${planeLinks.replacedVersion}
-  ELSE ${planeLinks.takenVersion} END`;
+import { byWorkTask, inUse, isCancelled, peopleOf } from './work-tasks.js';
 
 /**
- * Which of these PSDs are newer than the version somebody has for a task, without anybody having
- * said so there. This only reads what is known, because it is asked for whole folders.
+ * Which of these PSDs are newer than the version somebody else has for a task, without anybody
+ * having said so there. This only reads what is known, because it is asked for whole folders.
  */
 export async function pendingChanges(
   db: Database,
   assetIds: readonly string[],
+  userName: string,
 ): Promise<Set<string>> {
   if (assetIds.length === 0) return new Set();
-  const isSent = and(
+  const sent = and(
     eq(planeChanges.code, planeLinks.code),
     eq(planeChanges.toVersion, psdAssets.version),
     isNotNull(planeChanges.sentAt),
   );
   const rows = await db
-    .selectDistinct({ id: psdAssets.id })
+    .select({
+      link: planeLinks,
+      version: psdAssets.version,
+      isSent: exists(
+        db.select({ id: planeChanges.id }).from(planeChanges).where(sent),
+      ) as SQL<boolean>,
+    })
     .from(planeLinks)
     .innerJoin(psdAssets, eq(psdAssets.id, planeLinks.psdId))
     .innerJoin(planeConnection, eq(planeConnection.workspaceId, planeLinks.workspaceId))
-    .where(
-      and(
-        inArray(psdAssets.id, [...assetIds]),
-        sql`${planeLinks.taskStatus} ->> 'stateGroup' <> 'cancelled'`,
-        gt(psdAssets.version, versionInUse),
-        notExists(db.select({ id: planeChanges.id }).from(planeChanges).where(isSent)),
-      ),
+    .where(and(inArray(psdAssets.id, [...assetIds]), isNotNull(planeLinks.taskStatus)))
+    .orderBy(asc(planeLinks.createdAt));
+  const groups = byWorkTask(rows.map(({ link, ...more }) => ({ ...link, ...more })));
+  const pending = groups.filter((group) => {
+    const [link] = group as [(typeof group)[number]];
+    return (
+      !isCancelled(link) &&
+      (inUse(link) ?? link.version) < link.version &&
+      !group.some(({ isSent }) => isSent) &&
+      peopleOf(link, userName).tells.length > 0
     );
-  return new Set(rows.map(({ id }) => id));
+  });
+  return new Set(pending.map(([link]) => link!.psdId!));
 }

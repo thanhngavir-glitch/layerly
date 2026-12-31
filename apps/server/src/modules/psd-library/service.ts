@@ -337,9 +337,9 @@ export class PsdLibrary {
     return countEffects(this.db, assetIds);
   }
 
-  /** Which of these files changed since somebody took them for a task, and nobody told them yet. */
-  async changedForTasks(assetIds: readonly string[]): Promise<Set<string>> {
-    return pendingChanges(this.db, assetIds);
+  /** For which of these files this person has news for somebody who took them for a task. */
+  async changedForTasks(assetIds: readonly string[], userName: string): Promise<Set<string>> {
+    return pendingChanges(this.db, assetIds, userName);
   }
 
   // ---- Changing

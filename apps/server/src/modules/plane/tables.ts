@@ -1,7 +1,12 @@
 import { integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { files, users } from '../../db/schema.js';
 import { psdAssets } from '../psd-library/tables.js';
+import type { ChosenChange } from './chosen-changes.js';
 import type { TaskStatus } from './client.js';
+
+/** Rows from before Plane could name another task than the linked one do not say which it is. */
+type KnownStatus = Omit<TaskStatus, TaskField> & Partial<Pick<TaskStatus, TaskField>>;
+type TaskField = 'id' | 'key' | 'name' | 'url';
 
 /** The Plane of this server. The key of the row is always 1, so there is never a second one. */
 export const planeConnection = pgTable('plane_connection', {
@@ -32,8 +37,8 @@ export const planeLinks = pgTable('plane_links', {
   workspaceId: text('workspace_id').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   // Only for PSDs from here on.
-  /** What Plane said last about the work on the task. Empty when it cannot say that. */
-  taskStatus: jsonb('task_status').$type<TaskStatus>(),
+  /** What Plane said last about the work, and on which task. Empty when it cannot say that. */
+  taskStatus: jsonb('task_status').$type<KnownStatus>(),
   /** When that was asked. Whatever happened to the task later is not known yet. */
   checkedAt: timestamp('checked_at', { withTimezone: true }),
   /** The version that was there when somebody started with the task. Empty while nobody has. */
@@ -62,6 +67,8 @@ export const planeChanges = pgTable(
     sentAt: timestamp('sent_at', { withTimezone: true }),
     /** The comment. Only ever what Plane said. */
     url: text('url'),
+    /** What of the changes was sent. Empty for rows from when everything was. */
+    chosen: jsonb('chosen').$type<ChosenChange[]>(),
   },
   (table) => ({
     versionUnique: uniqueIndex('plane_changes_version_unique').on(table.code, table.toVersion),

@@ -115,8 +115,13 @@ const lines = async (code: string, from?: number) =>
   (await changes(code, dev, from)).body.changes.map((change: Record<string, string>) =>
     [change.kind, change.layer, change.detail].filter(Boolean).join(' | '),
   );
-const send = (code: string, body: object = {}, who = art) =>
-  call(who, 'POST', `/plane-links/${code}/changes`, { toVersion: psd.version, ...body });
+/** Sends every change, unless `body` says which. */
+const send = async (code: string, body: object = {}, who = art) => {
+  const { fromVersion = 1, changes: all = [] } = (await changes(code, who)).body;
+  const chosen = [...all.keys()];
+  const about = { fromVersion, toVersion: psd.version, chosen };
+  return call(who, 'POST', `/plane-links/${code}/changes`, { ...about, ...body });
+};
 const replaced = (code: string, version = psd.version, who = dev) =>
   call(who, 'POST', `/plane-links/${code}/replaced`, { version });
 const statusCalls = () =>
@@ -567,6 +572,226 @@ describe('telling the developer', () => {
       ...{ kind: 'other', layer: 'Most of the file is new', detail: '60 of 60 layers' },
     });
     expect(sent[1]!.layer).toBe('L 59');
+  });
+});
+
+describe('choosing what is sent', () => {
+  const RED = popup(box(2, 'Button', 0, 90), box(3, 'Icon', 20, 90), box(4, 'Star', 40, 90));
+  /** Three pictures are new in version 3, and somebody works with version 2. */
+  const changed = async () => {
+    await save(popup(box(2, 'Button', 0), box(3, 'Icon', 20), box(4, 'Star', 40)));
+    await linkTo();
+    plane.start('dev');
+    const [{ code }] = await refreshed();
+    await save(RED);
+    expect(await lines(code)).toEqual([
+      'picture | Popup / Star',
+      'picture | Popup / Icon',
+      'picture | Popup / Button',
+    ]);
+    return code as string;
+  };
+  const chosenIn = async (code: string, from?: number) =>
+    (await changes(code, dev, from)).body.chosen;
+
+  it('leaves the others out of the comment and says which ones they were', async () => {
+    const code = await changed();
+    expect(await chosenIn(code)).toBeNull();
+    expect((await send(code, { chosen: [2, 0, 2] })).status).toBe(200);
+    expect(plane.comments).toMatchObject([{ more: 0 }]);
+    expect(plane.comments[0]!.changes.map(({ layer }) => layer)).toEqual([
+      'Popup / Star',
+      'Popup / Button',
+    ]);
+    expect(await chosenIn(code)).toEqual([0, 2]);
+    // It is still the answer once the developer has replaced them and opens the comment again.
+    await replaced(code);
+    expect([await chosenIn(code), await chosenIn(code, 2)]).toEqual([[], [0, 2]]);
+    // The next version has not been sent.
+    await save(popup(box(2, 'Button', 0, 60)));
+    expect(await chosenIn(code)).toBeNull();
+  });
+
+  it('can be nothing with a note, and not without one', async () => {
+    const code = await changed();
+    expect(await send(code, { chosen: [] })).toMatchObject({
+      ...{ status: 400, body: { error: 'nothing_to_send' } },
+    });
+    expect((await send(code, { chosen: [], note: 'Look at the shop' })).status).toBe(200);
+    expect(plane.comments).toMatchObject([{ note: 'Look at the shop', changes: [], more: 0 }]);
+    expect(await chosenIn(code)).toEqual([]);
+  });
+
+  it.each([
+    ['a position that is not there', { chosen: [0, 3] }, 400, 'invalid_request'],
+    ['a position that is none', { chosen: [-1] }, 400, 'invalid_request'],
+    ['no choice', { chosen: undefined }, 400, 'invalid_request'],
+    ['a list from another older version', { fromVersion: 1 }, 409, 'changed'],
+    ['a list from no older version', { fromVersion: undefined }, 400, 'invalid_request'],
+  ])('is refused with %s', async (_name, body, status, error) => {
+    const code = await changed();
+    expect(await send(code, body)).toMatchObject({ status, body: { error } });
+    expect(changeCalls()).toEqual([]);
+  });
+
+  it('shows everything that was sent before there was a choice', async () => {
+    const code = await changed();
+    await send(code);
+    await sql`UPDATE plane_changes SET chosen = NULL`;
+    expect(await chosenIn(code)).toBeNull();
+  });
+
+  it('stays what the comment says when somebody chooses again after a lost answer', async () => {
+    const code = await changed();
+    plane.script = ['lose', 'drop'];
+    expect((await send(code, { chosen: [0] })).status).toBe(502);
+    expect((await send(code, { chosen: [1, 2] })).status).toBe(200);
+    expect(plane.comments).toHaveLength(1);
+    expect(plane.comments[0]!.changes).toHaveLength(1);
+    expect(await chosenIn(code)).toEqual([0]);
+  });
+
+  it('is the later one when the first try never arrived', async () => {
+    const code = await changed();
+    plane.script = ['drop', 'drop'];
+    expect((await send(code, { chosen: [0] })).status).toBe(502);
+    expect((await send(code, { chosen: [1, 2] })).status).toBe(200);
+    expect(plane.comments[0]!.changes).toHaveLength(2);
+    expect(await chosenIn(code)).toEqual([1, 2]);
+  });
+});
+
+describe('the task of whoever does the work', () => {
+  /** The PSD is linked to a task that is done, and another one goes on from there. */
+  const design = () => plane.tasks[0]!;
+  const build = () => plane.tasks[1]!;
+  const NEW_BUTTON = popup(box(2, 'Button', 0, 90), box(3, 'Icon', 20));
+  beforeEach(() => {
+    Object.assign(design(), {
+      ...{ state: 'Done', stateGroup: 'completed', assignees: [planePerson('art')] },
+      ...{ startedAt: new Date(Date.now() - DAY_MS).toISOString(), startedBy: planePerson('art') },
+      blocks: ['EX-43'],
+    });
+    build().assignees = [planePerson('dev')];
+  });
+
+  it('gets the comment, and is named', async () => {
+    const code = await linkTo();
+    plane.start('dev', new Date(), 'EX-43');
+    const url = 'https://plane.example.com/example/browse/EX-43/';
+    expect(await refreshed()).toMatchObject([
+      {
+        ...{ code, key: 'EX-42' },
+        work: {
+          task: { key: 'EX-43', name: 'Draw the gift box', url },
+          ...{ state: 'In Progress', taken: { by: ['dev'], version: 1 }, tells: ['dev'] },
+        },
+      },
+    ]);
+    await save(NEW_BUTTON);
+    expect((await load()).isChangedForTask).toBe(true);
+    expect((await send(code)).body).toEqual({ told: ['dev'] });
+    expect(plane.comments).toMatchObject([{ taskId: OTHER_TASK_ID }]);
+    expect(JSON.parse(changeCalls()[0]!.body).taskId).toBe(OTHER_TASK_ID);
+    expect((await load()).isChangedForTask).toBe(false);
+  });
+
+  it('counts from when it was started, also when it is made later than the link', async () => {
+    design().blocks = [];
+    await linkTo();
+    expect((await refreshed())[0].work).toMatchObject({ task: { key: 'EX-42' }, tells: [] });
+    await save(NEW_BUTTON);
+    design().blocks = ['EX-43'];
+    await later();
+    expect((await refreshed())[0].work).toMatchObject({ task: { key: 'EX-43' }, taken: null });
+    await save(popup(box(2, 'Button', 0, 60)));
+    expect((await load()).isChangedForTask).toBe(false);
+    plane.start('dev', new Date(), 'EX-43');
+    await save(popup(box(2, 'Button', 0, 30)));
+    expect((await listed())[0].work.taken).toMatchObject({ by: ['dev'], version: 3 });
+    expect((await load()).isChangedForTask).toBe(true);
+  });
+
+  it('counts once when the PSD is linked to both tasks', async () => {
+    const [first, second] = [await linkTo(), await linkTo(GIFT)];
+    plane.start('dev', new Date(), 'EX-43');
+    await refreshed();
+    await save(NEW_BUTTON);
+    const works = async () => (await listed()).map(({ work }: any) => work && work.sent?.version);
+    expect(await works()).toEqual([null, undefined]);
+    await send(second);
+    expect(await works()).toEqual([null, 2]);
+    expect((await load()).isChangedForTask).toBe(false);
+    // A page that was open since before cannot send it again either.
+    expect(await send(first)).toMatchObject({ status: 200, body: { told: [] } });
+    expect(plane.comments).toHaveLength(1);
+    // The comment of the other link says the same.
+    expect((await changes(first)).body.chosen).toEqual([0]);
+
+    await save(popup(box(2, 'Button', 0, 60), box(3, 'Icon', 20)));
+    expect((await load()).isChangedForTask).toBe(true);
+    // Sent for the link that does not count.
+    await send(first);
+    expect(await works()).toEqual([null, 3]);
+    expect((await load()).isChangedForTask).toBe(false);
+  });
+
+  it('counts for the oldest link when none is on the task itself', async () => {
+    const id = 'c5555555-5555-4555-8555-555555555555';
+    plane.tasks.push({ ...design(), id, key: 'EX-44', name: 'Draw the shop' });
+    await linkTo({ taskId: id, taskKey: 'EX-44', taskName: 'Draw the shop' });
+    await linkTo();
+    plane.start('dev', new Date(), 'EX-43');
+    expect((await refreshed()).map(({ work }: any) => work?.task.key)).toEqual([
+      'EX-43',
+      undefined,
+    ]);
+  });
+
+  it('is told of nothing by the person who does it', async () => {
+    design().blocks = [];
+    await linkTo();
+    await refreshed();
+    await save(NEW_BUTTON);
+    expect((await listed())[0].work).toMatchObject({ taken: { by: ['art'] }, tells: [] });
+    const chips = async (who: Person) =>
+      (await call(who, 'GET', `/projects/${folder}/psds`)).body.psds.map(
+        (each: Psd) => each.isChangedForTask,
+      );
+    plane.calls.length = 0;
+    expect([await chips(art), await chips(ben)]).toEqual([[false], [true]]);
+    expect(plane.calls).toEqual([]);
+  });
+
+  it('is the linked one for a Plane that does not know better', async () => {
+    plane.isOnlyAboutLinked = true;
+    design().assignees = [planePerson('dev')];
+    const code = await linkTo();
+    expect((await refreshed())[0].work.task.key).toBe('EX-42');
+    await save(NEW_BUTTON);
+    expect((await send(code)).status).toBe(200);
+    expect(plane.comments).toMatchObject([{ taskId: TASK_ID }]);
+  });
+
+  it('is left to Plane while only an older answer is known', async () => {
+    const code = await linkTo();
+    plane.start('dev', new Date(), 'EX-43');
+    await refreshed();
+    await save(NEW_BUTTON);
+    await sql`UPDATE plane_links SET task_status = task_status - 'id' - 'key' - 'name' - 'url'`;
+    expect((await listed())[0].work.task).toMatchObject({ key: 'EX-42', name: SHOP.taskName });
+    expect((await send(code)).status).toBe(200);
+    expect(plane.comments).toMatchObject([{ taskId: OTHER_TASK_ID }]);
+  });
+
+  it('says so when it is gone for the person who sends', async () => {
+    const code = await linkTo();
+    plane.start('dev', new Date(), 'EX-43');
+    await refreshed();
+    await save(NEW_BUTTON);
+    design().blocks = [];
+    expect(await send(code)).toMatchObject({ status: 404, body: { error: 'not_found' } });
+    expect(plane.comments).toEqual([]);
   });
 });
 
