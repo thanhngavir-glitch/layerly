@@ -181,6 +181,7 @@ test.describe('telling the developer what changed', () => {
     const id = await openInViewer(anna, folder, psd('Shop.psd', shop({}), 640, 400));
     await linkTo(anna, 'EX-42');
     await linkTo(anna, 'EX-43');
+    await expect(section(anna)).toContainText('In Plane: In Progress');
     await expect(section(anna)).toContainText('Taken by Dung · version 1 · just now');
     // Nobody has started with the other task.
     await expect(section(anna)).toContainText('In Plane: Todo');
