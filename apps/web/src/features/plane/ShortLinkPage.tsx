@@ -3,7 +3,8 @@ import { api, ApiError, errorMessage } from '../../app/api.js';
 import { navigate } from '../../app/router.js';
 import { changesPath } from './plane-links.js';
 
-type Target = { psdId: string } | { fileId: string; nodeId: string };
+/** The code of a PSD may be of another link to the same task, which is the one that counts. */
+type Target = { psdId: string; code: string } | { fileId: string; nodeId: string };
 
 /** The server says the same for a code that is unknown and for one of a private file. */
 const MAYBE_PRIVATE =
@@ -28,7 +29,7 @@ export function ShortLinkPage({ code }: { code: string }) {
         const path =
           'psdId' in target
             ? from
-              ? changesPath(target.psdId, code, from)
+              ? changesPath(target.psdId, target.code, from)
               : `/psd/${target.psdId}`
             : `/editor/${target.fileId}?scene=${encodeURIComponent(target.nodeId)}&link=${encodeURIComponent(code)}`;
         navigate(path, { replace: true });

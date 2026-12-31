@@ -725,8 +725,12 @@ describe('the task of whoever does the work', () => {
     // A page that was open since before cannot send it again either.
     expect(await send(first)).toMatchObject({ status: 200, body: { told: [] } });
     expect(plane.comments).toHaveLength(1);
-    // The comment of the other link says the same.
-    expect((await changes(first)).body.chosen).toEqual([0]);
+    // A comment with the address of the other link leads to the one that counts.
+    for (const code of [first, second])
+      expect((await call(dev, 'GET', `/short-links/${code}`)).body).toEqual({
+        ...{ psdId: psd.id, code: second },
+      });
+    expect((await changes(second)).body.chosen).toEqual([0]);
 
     await save(popup(box(2, 'Button', 0, 60), box(3, 'Icon', 20)));
     expect((await load()).isChangedForTask).toBe(true);

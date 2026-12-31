@@ -171,15 +171,16 @@ export class PlaneWork {
       .where(and(isOne, isThis, isNotNull(sentAt)));
   }
 
+  /** The links of the PSD that lead to the same task as this one. The first is the one that counts. */
+  async groupOf(link: PlaneLink): Promise<PlaneLink[]> {
+    const all = await this.links.of({ psdId: link.psdId! }, link.workspaceId);
+    return byWorkTask(all).find((group) => group.some(({ code }) => code === link.code)) ?? [link];
+  }
+
   /** What was sent about this version to the task that this link leads to. */
   private async sentAbout(link: PlaneLink, version: number) {
-    const all = await this.links.of({ psdId: link.psdId! }, link.workspaceId);
-    const isThis = ({ code }: { code: string }) => code === link.code;
-    const rows = await this.sentTo(
-      byWorkTask(all).find((group) => group.some(isThis)) ?? [link],
-      version,
-    );
-    return rows.find(isThis) ?? rows[0];
+    const rows = await this.sentTo(await this.groupOf(link), version);
+    return rows.find(({ code }) => code === link.code) ?? rows[0];
   }
 
   // ---- What changed

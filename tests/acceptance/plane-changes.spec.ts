@@ -499,6 +499,22 @@ test.describe('telling the developer what changed', () => {
     await panel(dung).getByRole('button', { name: 'Show all' }).click();
     await expect(lines(dung)).toHaveCount(40);
     await shoot(dung, 'panel-all');
+    await dung.page.setViewportSize({ width: 1100, height: 700 });
+    await panel(dung).getByRole('button', { name: 'Hide', exact: true }).click();
+    await expect(lines(dung)).toHaveCount(9);
+    await shoot(dung, 'panel-small-window');
+
+    // Once the PSD is linked to that task as well, the comment still leads to what can be done.
+    await goTo(anna, `${team}/psd/${id}`);
+    await linkTo(anna, build.key);
+    await expect(section(anna)).toContainText('In Plane: In Progress');
+    await expect(section(anna)).not.toContainText(`${build.key} in Plane`);
+    await save(anna, id, bazaar(false));
+    await expect(changeButton(anna)).toBeVisible({ timeout: 20_000 });
+    await goTo(dung, plane.comments[0]!.url);
+    await expect(panel(dung).getByRole('heading')).toHaveText(`Changes for ${build.key}`);
+    await panel(dung).getByRole('button', { name: 'Replaced' }).click();
+    await expect(section(anna)).toContainText('Replaced by Dung · version 3');
     for (const person of [anna, dung]) await person.page.goto('about:blank');
   });
 });

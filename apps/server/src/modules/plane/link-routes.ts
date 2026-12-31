@@ -349,8 +349,9 @@ export function registerPlaneLinkRoutes(
     const found = await findFor(user, code);
     if (!found) return refuse(reply, 404, 'not_found');
     if (!found.psdId) return { fileId: found.fileId, nodeId: found.nodeId };
-    return (await library.get(found.psdId))
-      ? { psdId: found.psdId }
-      : refuse(reply, 410, 'deleted');
+    if (!(await library.get(found.psdId))) return refuse(reply, 410, 'deleted');
+    // A comment may be older than the link that counts for its task by now.
+    const [counting] = await work.groupOf(found);
+    return { psdId: found.psdId, code: counting!.code };
   });
 }
