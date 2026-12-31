@@ -16,6 +16,8 @@ import { maskValue, rectOf, renderLayer, type PlacedPixels } from './render-laye
 export type ConvertOptions = {
   /** Saves a picture and returns its name and size. Equal pictures get equal names. */
   store: (pixels: Pixels) => Promise<{ hash: string; bytes: number }>;
+  /** Gives the pixels of a layer a name, so that versions can be compared. */
+  digest?: (pixels: Pixels) => string;
   onLayer?: (done: number, total: number) => void;
 };
 
@@ -23,7 +25,7 @@ export type ConvertOptions = {
 export async function convertPsd(
   ck: any,
   source: PsdSource,
-  { store, onLayer }: ConvertOptions,
+  { store, digest, onLayer }: ConvertOptions,
 ): Promise<PsdManifest> {
   let done = 0;
   const save = async (pixels: PlacedPixels): Promise<PsdPicture> => ({
@@ -50,7 +52,14 @@ export async function convertPsd(
         effects.strokes.some(({ position }) => position !== 'outside'));
     if (isBase && paintsInside) warnings.add('clip-effects');
     const needsShape = isBase && (effects !== undefined || layer.fillOpacity < 1);
-    const { picture, shape, frame } = renderLayer(ck, layer, needsShape);
+    let own: string | undefined;
+    // Decoding is slow, so the pixels are named while they are there to be drawn.
+    const read = () => {
+      const pixels = layer.read();
+      own = pixels && digest?.(pixels);
+      return pixels;
+    };
+    const { picture, shape, frame } = renderLayer(ck, { ...layer, read }, needsShape);
     // An outer effect lies between the letters and the backdrop, and is in the picture already.
     const isBare =
       !effects?.shadows.length &&
@@ -62,6 +71,7 @@ export async function convertPsd(
       frame,
       warnings: [...warnings],
       picture: picture && (await save(picture)),
+      ...(own && { source: own }),
       shape: shape && (await save(shape)),
     };
     done += 1;
