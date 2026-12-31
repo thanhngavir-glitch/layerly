@@ -20,6 +20,22 @@ describe('where to go after signing in', () => {
     expect(from('/psd/a1?comments')).toBe('/psd/a1?comments');
     expect(from('/psd/a1?next=c3')).toBeUndefined();
   });
+  it('continues to the changes that a comment in Plane leads to', () => {
+    for (const path of [
+      '/s/k7m2qx?from=3',
+      '/psd/a1?changes=k7m2qx',
+      '/psd/a1?changes=k7m2qx&from=3',
+    ]) {
+      expect(from(path)).toBe(path);
+      expect(from(`/login?next=${encodeURIComponent(path)}`)).toBe(path);
+    }
+    for (const path of [
+      '/s/k7m2qx?from=x',
+      '/s/k7m2qx?from=3&next=//evil',
+      '/psd/a1?changes=//evil',
+    ])
+      expect(from(path), path).toBeUndefined();
+  });
   it('is the file that an invite was made for', () => {
     expect(invitePath('fresh-mango-42', '/editor/a1-b2')).toBe(
       '/signup?code=fresh-mango-42&next=%2Feditor%2Fa1-b2',

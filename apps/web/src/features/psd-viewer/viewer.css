@@ -270,3 +270,93 @@
 .viewer .rp__body > .panel-btn {
   margin: var(--sp-5) var(--sp-5) var(--sp-3);
 }
+
+/* What changed for a task */
+.change-box {
+  --kind: var(--warning);
+  fill: var(--kind);
+  fill-opacity: 0.08;
+  stroke: var(--kind);
+  stroke-width: 2;
+}
+.change-box.is-added,
+.change-box.is-shown {
+  --kind: var(--success);
+}
+.change-box.is-removed,
+.change-box.is-hidden {
+  --kind: var(--danger);
+  stroke-dasharray: 5 4;
+}
+.change-box.is-moved {
+  --kind: var(--accent-text);
+}
+.change-box.is-chosen {
+  fill-opacity: 0.2;
+  stroke-width: 3;
+}
+.changes__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding-left: var(--sp-2);
+  font-size: inherit;
+  font-weight: var(--fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.changes__actions {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-5);
+}
+.changes__list {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  list-style: none;
+}
+.changes__list button {
+  display: flex;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-3) var(--sp-2);
+  border-radius: var(--r-sm);
+  text-align: left;
+}
+.changes__list button:hover {
+  background: var(--bg-hover);
+}
+.changes__list button[aria-current='true'] {
+  background: var(--accent-soft);
+}
+.changes__pictures {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-2) var(--sp-4);
+}
+.changes__pictures figure {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.changes__pictures :is(img, span) {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 80px;
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--text-tertiary);
+  font-size: var(--fs-11);
+  text-align: center;
+}
+.changes__pictures img {
+  object-fit: contain;
+  background: repeating-conic-gradient(var(--checker-b) 0 25%, var(--checker-a) 0 50%) 0 0 / 12px
+    12px;
+}
+.changes__pictures figcaption {
+  color: var(--text-secondary);
+  font-size: var(--fs-11);
+}

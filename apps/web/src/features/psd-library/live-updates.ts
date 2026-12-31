@@ -10,8 +10,8 @@ export type LibraryNews = {
   projectId?: string;
   /** Other folders for which it is the same news. */
   others?: string[];
-  /** Only what people wrote about the files or laid on them, not the files themselves. */
-  about?: 'comments' | 'effects';
+  /** Only what people wrote about the files, laid on them or do with them, not the files. */
+  about?: 'comments' | 'effects' | 'tasks';
 };
 /** Whether news can change what is shown of these folders. */
 export function concerns(
@@ -41,7 +41,9 @@ function connect(): void {
   );
   socket = current;
   current.onmessage = ({ data }) => {
-    const { ready, account, projectId, others, comments, effects } = JSON.parse(String(data)) as {
+    const { ready, account, projectId, others, comments, effects, tasks } = JSON.parse(
+      String(data),
+    ) as {
       ready?: true;
       /** The role of the person has changed. */
       account?: true;
@@ -49,12 +51,13 @@ function connect(): void {
       others?: string[];
       comments?: true;
       effects?: true;
+      tasks?: true;
     };
     if (account) return tellAll();
     if (!ready)
       return tell({
         ...{ projectId, others },
-        about: comments ? 'comments' : effects ? 'effects' : undefined,
+        about: comments ? 'comments' : effects ? 'effects' : tasks ? 'tasks' : undefined,
       });
     failures = 0;
     // Things may have happened while nobody was listening.

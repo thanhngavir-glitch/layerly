@@ -1,6 +1,13 @@
+export { ChangeDialog } from './ChangeDialog.js';
+export { ChangeLine } from './ChangeLine.js';
+export { hasNews, versionInUse } from './plane-links.js';
+export type { Comparison, PlaneLinks } from './plane-links.js';
 export { PluginsPage } from './PluginsPage.js';
 export { PlaneLabels } from './PlaneLabels.js';
-export { PlaneSection, PsdPlaneSection } from './PlaneSection.js';
+export { PlaneSection, PsdPlaneSection, type PsdTasks } from './PlaneSection.js';
 export { SceneLink } from './SceneLink.js';
 export { isScene } from './scenes.js';
 export { ShortLinkPage } from './ShortLinkPage.js';
+export { ReplacedNote } from './TaskWork.js';
+export { useComparison } from './use-comparison.js';
+export { usePsdLinks } from './use-psd-links.js';

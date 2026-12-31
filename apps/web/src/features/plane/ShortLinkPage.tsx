@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError, errorMessage } from '../../app/api.js';
 import { navigate } from '../../app/router.js';
+import { changesPath } from './plane-links.js';
 
 type Target = { psdId: string } | { fileId: string; nodeId: string };
 
@@ -12,7 +13,10 @@ const GONE: Record<number, string> = {
   410: 'This Photoshop file was deleted.',
 };
 
-/** `/s/<code>`: asks what the code stands for, and goes there. */
+/**
+ * `/s/<code>`: asks what the code stands for, and goes there. With `?from=<version>` it is from a
+ * comment about changes of a PSD.
+ */
 export function ShortLinkPage({ code }: { code: string }) {
   const [problem, setProblem] = useState<{ text: string; more?: string }>();
   useEffect(() => {
@@ -20,9 +24,12 @@ export function ShortLinkPage({ code }: { code: string }) {
     api<Target>(`/api/short-links/${encodeURIComponent(code)}`).then(
       (target) => {
         if (!isActive) return;
+        const from = Number(new URLSearchParams(window.location.search).get('from'));
         const path =
           'psdId' in target
-            ? `/psd/${target.psdId}`
+            ? from
+              ? changesPath(target.psdId, code, from)
+              : `/psd/${target.psdId}`
             : `/editor/${target.fileId}?scene=${encodeURIComponent(target.nodeId)}&link=${encodeURIComponent(code)}`;
         navigate(path, { replace: true });
       },

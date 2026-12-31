@@ -744,7 +744,10 @@ describe('the way back from VTC', () => {
     return new URL(headers.location as string, SHARE).searchParams.get('next');
   };
 
-  it.each(['/s/k7m2qx', '/editor/1f0c-22?scene=1%402&link=k7m2qx'])('keeps %s', async (next) => {
+  it.each([
+    ...['/s/k7m2qx', '/s/k7m2qx?from=3', '/editor/1f0c-22?scene=1%402&link=k7m2qx'],
+    ...['/psd/1f0c-22?changes=k7m2qx', '/psd/1f0c-22?changes=k7m2qx&from=3'],
+  ])('keeps %s', async (next) => {
     expect(await kept(next)).toBe(next);
   });
 

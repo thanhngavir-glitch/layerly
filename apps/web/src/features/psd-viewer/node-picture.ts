@@ -3,11 +3,13 @@ import { safeFileName } from '@design-studio/psd-io';
 import { shownFrame } from '@design-studio/psd-render';
 import { addSetting } from '../../ui/export-settings/index.js';
 import { showToast } from '../../ui/Toast.js';
-import { download, type PsdFile } from '../psd-library/library.js';
+import { counted, download, type PsdFile } from '../psd-library/library.js';
 import { MIME_TYPES } from './encode.js';
 import type { PictureLink } from './drag-out.js';
 import { runExport } from './export-job.js';
+import { baseName, planExport, targetsOf } from './export-plan.js';
 import type { PsdViewer } from './viewer.js';
+import { ZipWriter } from './zip.js';
 
 const KEEP_URL_MS = 60_000;
 
@@ -57,6 +59,35 @@ export async function saveAsArranged(viewer: PsdViewer, id: number): Promise<voi
       save: (name, bytes) => saveBytes(bytes, MIME_TYPES.png, name),
     });
     if (empty.length > 0) showToast('There is nothing to see in this layer.');
+  } catch (error) {
+    showToast(`The download failed. ${error instanceof Error ? error.message : ''}`.trim());
+  }
+}
+
+/** Saves these layers as they are in the file, each in the folder of its groups. */
+export async function savePictures(
+  viewer: PsdViewer,
+  { name, version }: Pick<PsdFile, 'name' | 'version'>,
+  ids: readonly number[],
+): Promise<void> {
+  const nodes = viewer.manifest.children;
+  const zip = new ZipWriter();
+  let count = 0;
+  try {
+    await runExport(await loadCanvasKit(), {
+      plan: planExport(targetsOf(nodes, new Set(ids)), addSetting([]), {
+        ...{ fileName: name, keepsFolders: true },
+      }),
+      ...{ nodes, isVisible: (node) => node.visible, trims: true },
+      readPicture: (picture) => viewer.pictures.read(picture),
+      save: (path, bytes) => {
+        zip.add(path, bytes);
+        count += 1;
+      },
+    });
+    if (count === 0) return showToast('There is nothing to see in these layers.');
+    saveBlob(zip.finish(), `${baseName(name)} v${version} changes.zip`);
+    showToast(`${counted(count, 'picture')} downloaded`);
   } catch (error) {
     showToast(`The download failed. ${error instanceof Error ? error.message : ''}`.trim());
   }

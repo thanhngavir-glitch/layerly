@@ -17,7 +17,7 @@ export function invitePath(code: string, next?: string): string {
   return query.size > 0 ? `/signup?${query}` : '/signup';
 }
 
-const FILE = /^\/(s\/[\w-]+|editor\/[\w-]+(\?(thread=[\w-]+|scene=[\w%-]+&link=[\w-]+))?|psd\/folder\/[\w-]+|psd\/[\w-]+(\?(thread=[\w-]+|comments))?|psd\/[\w-]+\/versions(\/[\w-]+)?(\?thread=[\w-]+)?)$/;
+const FILE = /^\/(s\/[\w-]+(\?from=\d+)?|editor\/[\w-]+(\?(thread=[\w-]+|scene=[\w%-]+&link=[\w-]+))?|psd\/folder\/[\w-]+|psd\/[\w-]+(\?(thread=[\w-]+|comments|changes=[\w-]+(&from=\d+)?))?|psd\/[\w-]+\/versions(\/[\w-]+)?(\?thread=[\w-]+)?)$/;
 
 /**
  * Where to go after signing in, if that is a file, a folder or a short link. Anything else could

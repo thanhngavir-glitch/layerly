@@ -2,6 +2,7 @@ import type { HTMLAttributes } from 'react';
 import { Icon } from '../../ui/Icon.js';
 import type { MenuItem } from '../../ui/Menu.js';
 import { EffectsChip } from '../psd-effects/EffectsChip.js';
+import { ChangeChip } from '../plane/ChangeChip.js';
 import { CommentsChip } from '../psd-review/CommentCount.js';
 import { EditingNote, LinkChip } from '../psd-sync/index.js';
 import { counted, fileUrl, formatBytes, type PsdFile } from './library.js';
@@ -38,6 +39,7 @@ export function FileCard({
           {place && <PlaceNote place={place} />}
           <span className="fcard__meta">{factsOf(file)}</span>
           <span className="fcard__work">
+            <ChangeChip psd={file} />
             <EditingNote psd={file} />
             <LinkChip psdId={file.id} />
             <CommentsChip psd={file} />
