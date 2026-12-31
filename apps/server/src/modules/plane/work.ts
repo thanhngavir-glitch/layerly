@@ -201,14 +201,23 @@ export class PlaneWork {
     const found = before && layers ? comparePsd(before.layers, layers) : undefined;
     const { changes = [], pictures = [] } = found ?? {};
     const shown = changes.slice(0, MAX_SHOWN);
-    const chosen = (await this.sentAbout(link, asset.version))?.chosen;
+    // Whoever does the task may have several comments to go through, each with other changes.
+    const sent = (await this.sentTo(await this.groupOf(link))).filter(
+      ({ toVersion }) => toVersion > older,
+    );
+    const wasChosen = sent.length > 0 && sent.every(({ chosen }) => chosen);
     return {
       ...{ fromVersion: older, toVersion: asset.version },
       ...{ fromHash: before?.hash ?? null, toHash: asset.hash, isKnown: found !== undefined },
       changes: shown,
       more: changes.length - shown.length,
       pictures,
-      chosen: chosen ? positionsOf(chosen, shown) : null,
+      chosen: wasChosen
+        ? positionsOf(
+            sent.map(({ chosen }) => chosen!),
+            shown,
+          )
+        : null,
     };
   }
 

@@ -606,9 +606,30 @@ describe('choosing what is sent', () => {
     expect(await chosenIn(code)).toEqual([0, 2]);
     // It is still the answer once the developer has replaced them and opens the comment again.
     await replaced(code);
-    expect([await chosenIn(code), await chosenIn(code, 2)]).toEqual([[], [0, 2]]);
+    expect([await chosenIn(code), await chosenIn(code, 2)]).toEqual([null, [0, 2]]);
     // The next version has not been sent.
     await save(popup(box(2, 'Button', 0, 60)));
+    expect(await chosenIn(code)).toBeNull();
+  });
+
+  it('stays with what was chosen for later versions until the developer replaced it', async () => {
+    const code = await changed();
+    await send(code, { chosen: [0] });
+    await save(popup(box(2, 'Button', 0, 60), box(3, 'Icon', 20, 60), box(4, 'Star', 60)));
+    const layersOf = async () => {
+      const { chosen, changes: all } = (await changes(code, dev)).body;
+      return chosen?.map((at: number) => all[at].layer);
+    };
+    const all = (await changes(code)).body.changes.map(({ layer }: any) => layer);
+    const first = await layersOf();
+    expect(first).toHaveLength(1);
+    // Nothing of this version was sent so far.
+    const other = all.findIndex((layer: string) => !first.includes(layer));
+    await send(code, { fromVersion: 2, chosen: [other] });
+    expect((await layersOf()).sort()).toEqual([...first, all[other]].sort());
+
+    await replaced(code);
+    await save(popup(box(2, 'Button', 0, 30)));
     expect(await chosenIn(code)).toBeNull();
   });
 

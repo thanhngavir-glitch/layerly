@@ -8,26 +8,38 @@ export const toChosen = ({ kind, layer, nodeId, frame }: PsdChange): ChosenChang
 });
 
 /**
- * Where the chosen changes are in this list. It may be about another older version by now: then
- * some are gone, and what was new as a whole may only have changes in it.
+ * Where the changes that were chosen each time are in this list. It may be about other versions by
+ * now: then some are gone, others are of another kind, and what was new as a whole may only have
+ * changes in it.
  */
-export function positionsOf(chosen: readonly ChosenChange[], changes: readonly PsdChange[]) {
+export function positionsOf(
+  choices: readonly (readonly ChosenChange[])[],
+  changes: readonly PsdChange[],
+): number[] {
+  const found = new Set(choices.flatMap((chosen) => positionsOfOne(chosen, changes)));
+  return [...found].sort((one, other) => one - other);
+}
+
+function positionsOfOne(chosen: readonly ChosenChange[], changes: readonly PsdChange[]) {
   const found = new Set<number>();
   for (const { kind, layer, nodeId, frame } of chosen) {
-    const alike = [...changes.keys()].filter(
-      (at) => !found.has(at) && changes[at]!.kind === kind && changes[at]!.layer === layer,
-    );
+    const named = [...changes.keys()].filter((at) => changes[at]!.layer === layer);
+    const alike = named.filter((at) => !found.has(at) && changes[at]!.kind === kind);
     // Layers can have the same name.
-    const isSame = (at: number) =>
-      changes[at]!.nodeId === nodeId && placeOf(changes[at]!.frame) === placeOf(frame);
-    const at = alike.find(isSame) ?? alike[0];
+    const isThere = (at: number) => placeOf(changes[at]!.frame) === placeOf(frame);
+    const at =
+      alike.find((at) => changes[at]!.nodeId === nodeId && isThere(at)) ??
+      alike.find(isThere) ??
+      alike[0];
     if (at !== undefined) found.add(at);
     else if (kind === 'added')
       changes.forEach((change, index) => {
         if (`${change.layer} / `.startsWith(`${layer} / `)) found.add(index);
       });
+    // Rather one too many than one that nobody hears of.
+    else for (const index of named) found.add(index);
   }
-  return [...found].sort((one, other) => one - other);
+  return [...found];
 }
 
 const placeOf = (frame: PsdChange['frame']) =>
