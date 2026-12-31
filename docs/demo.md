@@ -238,6 +238,7 @@ Cần nối Plane trước ở trang **Plugins** (Admin), và Plane phải là b
 Lưu ý:
 
 - Lưu lại mà không đổi gì thì app ghi **No visible changes**; khi đó cần viết một dòng mới gửi được. Đổi tên layer, đổi thứ tự layer không được liệt kê.
+- File được tool ghi lại từ đầu vẫn so được, dù số hiệu layer đổi hết. Khi phần lớn file là mới, dòng đầu ghi **Most of the file is new**, và mỗi popup mới hoặc bị bỏ là một dòng.
 - Danh sách luôn tính từ bản developer đang có, không phải từ lần báo trước.
 - Task bị hủy (Cancelled) thì không có **Change**. Mở lại task thì app nhớ bản cũ.
 - App hỏi Plane tối đa một lần mỗi phút cho mỗi task, và hỏi ngay khi có bản mới. Plane không trả lời thì trang vẫn dùng thông tin gần nhất.

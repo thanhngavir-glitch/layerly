@@ -326,4 +326,43 @@ test.describe('telling the developer what changed', () => {
     expect(plane.comments).toMatchObject([{ note: 'Only saved again', changes: [] }]);
     await anna.page.goto('about:blank');
   });
+
+  test('hundreds of changes stay easy to send and to go through', async ({ visit }) => {
+    const anna = await signedIn(visit, 'Anna');
+    const folder = (await made(anna, '/projects', { name: 'Maps' })) as Folder;
+    plane.start('Dung');
+    plane.tasks[0]!.assignees = [planePerson('Dung')];
+    plane.comments.length = 0;
+    const tiles = (red: number): MadeLayer[] =>
+      Array.from({ length: 300 }, (_, index) =>
+        box(`Tile ${index}`, (index % 25) * 25, Math.floor(index / 25) * 32, 20, 24, [
+          ...([red, index % 256, 90, 255] as const),
+        ]),
+      );
+    const id = await openInViewer(anna, folder, psd('Map.psd', tiles(40), 640, 400));
+    await linkTo(anna, 'EX-42');
+    await expect(section(anna)).toContainText('Taken by Dung');
+    await save(anna, id, tiles(200));
+    await changeButton(anna).click({ timeout: 20_000 });
+    await expect(dialog(anna)).toContainText('Version 1 → 2, 301 changes');
+    await expect(dialog(anna).getByRole('listitem').first()).toHaveText(
+      'FileMost of the file is new300 of 300 layers',
+    );
+    await expect(dialog(anna)).toContainText('The comment names the first 50 and links to all.');
+    const send = dialog(anna).getByRole('button', { name: 'Send to Plane' });
+    await expect(send).toBeInViewport({ ratio: 1 });
+    await shoot(anna, 'many-dialog');
+    await send.click();
+    await expect(dialog(anna)).toHaveCount(0);
+    expect(plane.comments[0]).toMatchObject({ more: 251, changes: { length: 50 } });
+
+    await goTo(anna, plane.comments[0]!.url);
+    await layersAreDrawn(anna);
+    await expect(lines(anna)).toHaveCount(301);
+    await expect(marks(anna)).toHaveCount(300);
+    await lines(anna).last().getByRole('button').click();
+    await expect.poll(() => anna.selected()).toEqual(['Tile 0']);
+    await shoot(anna, 'many-marked');
+    await anna.page.goto('about:blank');
+  });
 });
