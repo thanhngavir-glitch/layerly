@@ -4,12 +4,7 @@ import { MANIFEST_VERSION, safeFileName, TEXTS_VERSION } from '@design-studio/ps
 import type { User } from '../../db/schema.js';
 import { sendObject } from '../../storage/index.js';
 import { isBlobHash, type BlobKind, type BlobStore } from '../blobs/index.js';
-import {
-  assertMay,
-  NotAllowedError,
-  type Role,
-  type roleFor,
-} from '../permissions/index.js';
+import { assertMay, NotAllowedError, type Role, type roleFor } from '../permissions/index.js';
 import type { Project, ProjectService } from '../projects/index.js';
 import { ProcessingError } from './run-worker.js';
 import { registerReviewRoutes } from './review-routes.js';
@@ -390,7 +385,10 @@ export async function registerPsdRoutes(
       const role = options.roleFor(user, { id: asset.projectId });
       return role ? [{ asset, role }] : [];
     });
-    const files = await present(found.map(({ asset }) => asset), 'viewer');
+    const files = await present(
+      found.map(({ asset }) => asset),
+      'viewer',
+    );
     return files.map((file, index) => ({ ...file, role: found[index]!.role }));
   });
 
@@ -513,9 +511,7 @@ export async function registerPsdRoutes(
     }
     return { ...access, version };
   };
-  const publicVersions = async (
-    saved: readonly { asset: PsdAsset; version: PsdVersion }[],
-  ) => {
+  const publicVersions = async (saved: readonly { asset: PsdAsset; version: PsdVersion }[]) => {
     const names = await library.team.names(
       saved.flatMap(({ version }) => [version.createdBy, version.pickedBy]),
     );
@@ -625,7 +621,12 @@ export async function registerPsdRoutes(
     if (!access) return reply;
     const { found: asset, version, user, role } = access;
     try {
-      const picked = await library.pickVersion(asset, version, textOf(request, 'newestId'), user.id);
+      const picked = await library.pickVersion(
+        asset,
+        version,
+        textOf(request, 'newestId'),
+        user.id,
+      );
       if (!picked) return await notFound(reply);
       const [shown] = await publicVersions([picked]);
       return { version: shown, psd: await presentOne(picked.asset, role) };
@@ -830,7 +831,8 @@ export async function registerPsdRoutes(
           library.onChange(({ projectId, others = [], ...about }) => {
             const mayLook = (id: string) => options.roleFor(user, { id }) !== null;
             const [first, ...rest] = [projectId, ...others].filter(mayLook);
-            if (first) send({ projectId: first, ...(rest.length > 0 && { others: rest }), ...about });
+            if (first)
+              send({ projectId: first, ...(rest.length > 0 && { others: rest }), ...about });
           }),
           library.onAccountChange((userId) => {
             if (userId === user.id) lookAgain().catch(() => socket.close(1011, 'try again'));

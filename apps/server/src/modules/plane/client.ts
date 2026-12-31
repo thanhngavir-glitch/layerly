@@ -141,7 +141,11 @@ async function read<T>(user: PlaneUser, path: string, schema: z.ZodType<T>): Pro
 export const listProjects = (user: PlaneUser) => read(user, 'projects/', projectsSchema);
 
 export const listTasks = (user: PlaneUser, projectId: string, search: string) =>
-  read(user, `projects/${projectId}/tasks/?search=${encodeURIComponent(search.normalize('NFC'))}`, tasksSchema);
+  read(
+    user,
+    `projects/${projectId}/tasks/?search=${encodeURIComponent(search.normalize('NFC'))}`,
+    tasksSchema,
+  );
 
 /** The name as Plane takes it, without cutting a letter in two. */
 function linkName(name: string): string {

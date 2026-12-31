@@ -154,15 +154,25 @@ export async function fakePlane() {
     return { status: known ? 200 : 201, body: { id, url: address, mentioned: made.mentioned } };
   }
 
-  function answerTo(method: string, path: string, key: string | undefined, header: string | undefined, body: string): Answer {
+  function answerTo(
+    method: string,
+    path: string,
+    key: string | undefined,
+    header: string | undefined,
+    body: string,
+  ): Answer {
     if (key !== PLANE_KEY) return error(401, 'invalid_key');
     const { pathname, searchParams } = new URL(path, 'http://plane.invalid');
     if (!pathname.startsWith('/api/v1/layerly/')) return error(404, 'not_found');
     const parts = pathname.slice('/api/v1/layerly/'.length).split('/').filter(Boolean);
     if (parts.length === 0)
-      return { status: 200, body: { workspace: { id: plane.workspaceId, name: 'Example Team', slug: 'example' } } };
+      return {
+        status: 200,
+        body: { workspace: { id: plane.workspaceId, name: 'Example Team', slug: 'example' } },
+      };
     const ids = parts.filter((_part, at) => at % 2 === 1);
-    if (ids.some((id) => !UUID.test(id))) return { status: 404, body: { error: 'Page not found.' } };
+    if (ids.some((id) => !UUID.test(id)))
+      return { status: 404, body: { error: 'Page not found.' } };
 
     let name: string;
     try {
@@ -202,7 +212,13 @@ export async function fakePlane() {
       const existing = plane.links.find((link) => link.taskId === id && link.url === given.url);
       if (!existing && task.isHidden) return error(404, 'not_found');
       if (isGuest) return error(403, 'not_allowed');
-      const link = existing ?? { id: randomUUID(), url: given.url, name: '', kind: '', taskId: task.id };
+      const link = existing ?? {
+        id: randomUUID(),
+        url: given.url,
+        name: '',
+        kind: '',
+        taskId: task.id,
+      };
       link.name = given.name;
       link.kind = given.kind;
       if (!existing) plane.links.push(link);

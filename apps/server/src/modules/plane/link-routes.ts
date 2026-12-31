@@ -29,7 +29,10 @@ const taskFields = {
 const sceneSchema = z.object({ ...taskFields, nodeId: z.string().min(1), name: z.string() });
 const psdSchema = z.object(taskFields);
 const VERSION = z.number().int().positive();
-const changeSchema = z.object({ toVersion: VERSION, note: z.string().trim().max(2000).default('') });
+const changeSchema = z.object({
+  toVersion: VERSION,
+  note: z.string().trim().max(2000).default(''),
+});
 const replacedSchema = z.object({ version: VERSION });
 
 const UNCONFIRMED = 'Plane has not confirmed this link. Link it again or remove it.';
@@ -268,10 +271,20 @@ export function registerPlaneLinkRoutes(
     await refuse(reply, 409, 'not_taken', NOT_TAKEN);
     return undefined;
   };
-  const changesOf = async (reply: FastifyReply, asset: PsdAsset, found: PlaneLink, from?: number) => {
+  const changesOf = async (
+    reply: FastifyReply,
+    asset: PsdAsset,
+    found: PlaneLink,
+    from?: number,
+  ) => {
     if (asset.status === 'ready' || asset.status === 'failed')
       return work.compare(asset, found, from);
-    await refuse(reply, 409, 'not_ready', 'This version is still being read. Try again in a moment.');
+    await refuse(
+      reply,
+      409,
+      'not_ready',
+      'This version is still being read. Try again in a moment.',
+    );
     return undefined;
   };
 
@@ -330,6 +343,8 @@ export function registerPlaneLinkRoutes(
     const found = await findFor(user, code);
     if (!found) return refuse(reply, 404, 'not_found');
     if (!found.psdId) return { fileId: found.fileId, nodeId: found.nodeId };
-    return (await library.get(found.psdId)) ? { psdId: found.psdId } : refuse(reply, 410, 'deleted');
+    return (await library.get(found.psdId))
+      ? { psdId: found.psdId }
+      : refuse(reply, 410, 'deleted');
   });
 }
