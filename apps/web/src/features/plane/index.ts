@@ -1,5 +1,7 @@
 export { ChangeDialog } from './ChangeDialog.js';
 export { ChangeLine } from './ChangeLine.js';
+export { ChangePictures } from './ChangePictures.js';
+export { HAS_PICTURES, sentOnly, unsentCount } from './choosing.js';
 export { hasNews, versionInUse } from './plane-links.js';
 export type { Comparison, PlaneLinks } from './plane-links.js';
 export { PluginsPage } from './PluginsPage.js';

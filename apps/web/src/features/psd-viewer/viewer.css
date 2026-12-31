@@ -329,34 +329,9 @@
 .changes__list button[aria-current='true'] {
   background: var(--accent-soft);
 }
-.changes__pictures {
+.changes__unsent {
   display: flex;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-2) var(--sp-4);
-}
-.changes__pictures figure {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-}
-.changes__pictures :is(img, span) {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 80px;
-  padding: var(--sp-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  color: var(--text-tertiary);
-  font-size: var(--fs-11);
-  text-align: center;
-}
-.changes__pictures img {
-  object-fit: contain;
-  background: repeating-conic-gradient(var(--checker-b) 0 25%, var(--checker-a) 0 50%) 0 0 / 12px
-    12px;
-}
-.changes__pictures figcaption {
-  color: var(--text-secondary);
-  font-size: var(--fs-11);
+  align-items: center;
+  justify-content: space-between;
+  padding-right: var(--sp-5);
 }

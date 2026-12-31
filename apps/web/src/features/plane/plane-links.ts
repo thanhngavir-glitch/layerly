@@ -4,6 +4,8 @@ import { api, ApiError, send } from '../../app/api.js';
 
 /** What somebody does with a PSD for a task. */
 export type Work = {
+  /** The task it is done for, which may be another one than the linked one. */
+  task: { key: string; name: string; url: string | null };
   state: string;
   taken: { by: string[]; version: number; at: string } | null;
   /** Only when it is later than the start. */
@@ -38,6 +40,8 @@ export type Comparison = {
   more: number;
   /** The layers whose pictures the older one does not have. */
   pictures: number[];
+  /** The positions of the changes that were sent. Nothing when it was all of them, or none yet. */
+  chosen: number[] | null;
 };
 export type PlaneTask = { id: string; key: string; name: string; state: string };
 export type PlaneProject = { id: string; identifier: string; name: string };
@@ -55,10 +59,15 @@ export const planeTasks = {
 export const versionInUse = ({ work }: PlaneLink): number | undefined =>
   (work?.replaced ?? work?.taken)?.version;
 
-/** Whether nobody has said in the task yet that there is a newer version than the one in use. */
+/**
+ * Whether this person can tell somebody that there is a newer version than the one in use, and
+ * nobody has done so yet.
+ */
 export function hasNews(link: PlaneLink, version: number): boolean {
   const used = versionInUse(link);
-  return used !== undefined && used < version && (link.work!.sent?.version ?? 0) < version;
+  if (used === undefined || used >= version) return false;
+  const { sent, tells } = link.work!;
+  return tells.length > 0 && (sent?.version ?? 0) < version;
 }
 
 /** A PSD with everything marked that is new for a task. */
@@ -116,8 +125,11 @@ export class PlaneLinks {
     return this.change(send('DELETE', `/api/plane-links/${encodeURIComponent(code)}`));
   }
 
-  /** Tells whoever does the task what changed up to this version. */
-  tell(code: string, body: { toVersion: number; note: string }) {
+  /** Tells whoever does the task which of the changes between these versions matter. */
+  tell(
+    code: string,
+    body: { fromVersion: number; toVersion: number; note: string; chosen: number[] },
+  ) {
     return this.change(
       send<{ told: string[] }>(
         'POST',

@@ -5,10 +5,11 @@ const at = '2026-01-01T00:00:00.000Z';
 const linkWith = (work?: Partial<Work> | null): PlaneLink => ({
   ...{ code: 'k7m2qx', nodeId: null, isConfirmed: true, key: 'EX-42', name: 'Shop', url: null },
   work: work && {
+    task: { key: 'EX-43', name: 'Build the shop', url: null },
     state: 'In Progress',
     taken: null,
     replaced: null,
-    tells: [],
+    tells: ['Binh'],
     sent: null,
     ...work,
   },
@@ -32,6 +33,7 @@ describe('the version somebody has for a task', () => {
     expect(hasNews(linkWith({ taken, sent }), 5)).toBe(true);
     const replaced = { by: null, version: 5, at };
     expect(hasNews(linkWith({ taken, replaced, sent }), 5)).toBe(false);
+    expect(hasNews(linkWith({ taken, tells: [] }), 4)).toBe(false);
   });
   it('has a page with everything that is new', () => {
     expect(changesPath('a1', 'k7m2qx')).toBe('/psd/a1?changes=k7m2qx');
