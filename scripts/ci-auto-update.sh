@@ -73,10 +73,13 @@ compose up --detach --wait
 expect "version after a start by hand" "$(label)" two
 
 step "Files in S3"
+brew=/home/linuxbrew/.linuxbrew/bin/brew
+"$brew" install --quiet minio
 key="$(openssl rand -hex 24)"
-docker run --detach --name minio --network infra_default --entrypoint sh \
+docker run --detach --name minio --network infra_default \
+  --volume "$(readlink -f "$("$brew" --prefix minio)/bin/minio"):/bin/minio:ro" \
   --env MINIO_ROOT_USER=layerly --env MINIO_ROOT_PASSWORD="$key" \
-  quay.io/minio/minio:latest -c 'mkdir -p /data/layerly && exec minio server /data'
+  node:22-alpine sh -c 'mkdir -p /data/layerly && exec minio server /data'
 cat >>infra/.env <<SETTINGS
 STORAGE_DRIVER=s3
 S3_ENDPOINT=http://minio:9000
@@ -85,7 +88,7 @@ S3_ACCESS_KEY_ID=layerly
 S3_SECRET_ACCESS_KEY=$key
 S3_FORCE_PATH_STYLE=true
 SETTINGS
-compose up --detach --wait
+compose up --detach --wait || { docker logs minio; compose logs --tail 20 app; exit 1; }
 publish three
 update
 expect version "$(label)" three
